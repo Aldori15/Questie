@@ -619,6 +619,8 @@ local questSortHeadingKeys = {
     ["Quests (By %% Complete Reversed)"] = "By %% Complete (Reversed)",
     ["Quests (By Level)"] = "By Level",
     ["Quests (By Level Reversed)"] = "By Level (Reversed)",
+    ["Quests (By Latest)"] = "By Latest",
+    ["Quests (By Latest Reversed)"] = "By Latest (Reversed)",
     ["Quests (By Proximity)"] = "By Proximity",
     ["Quests (By Proximity Reversed)"] = "By Proximity (Reversed)",
 }

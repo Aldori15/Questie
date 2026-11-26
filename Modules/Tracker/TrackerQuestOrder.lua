@@ -25,6 +25,29 @@ local tinsert = table.insert
 -- Quest ordering and its refresh timers share one lifecycle. Sorter contains
 -- the static comparison strategies; TrackerUtils supplies localized zone names.
 local proximityTimer
+local cachedJourney, cachedJourneyLength, cachedLastEntry
+local cachedAcceptOrder = {}
+
+local function _GetAcceptOrder()
+    local journey = Questie.db.char.journey
+    local length = journey and #journey or 0
+    local lastEntry = journey and journey[length]
+    if journey == cachedJourney and length == cachedJourneyLength and lastEntry == cachedLastEntry then
+        return cachedAcceptOrder
+    end
+
+    -- The Journey position orders accepts even when their timestamps are equal.
+    local acceptOrder = {}
+    for index = 1, length do
+        local entry = journey[index]
+        if entry.Event == "Quest" and entry.SubType == "Accept" and entry.Quest then
+            acceptOrder[entry.Quest] = index
+        end
+    end
+    cachedJourney, cachedJourneyLength, cachedLastEntry = journey, length, lastEntry
+    cachedAcceptOrder = acceptOrder
+    return acceptOrder
+end
 
 ---@return table|nil position Returns Players current X/Y coordinates or nil if a Players postion can't be determined
 local function _GetWorldPlayerPosition()
@@ -145,6 +168,10 @@ local function _GetZoneName(zoneOrSort, questId)
             zoneName = "Quests (By Level)"
         elseif sortObj == "byLevelReversed" then
             zoneName = "Quests (By Level Reversed)"
+        elseif sortObj == "byLatest" then
+            zoneName = "Quests (By Latest)"
+        elseif sortObj == "byLatestReversed" then
+            zoneName = "Quests (By Latest Reversed)"
         elseif sortObj == "byProximity" then
             zoneName = "Quests (By Proximity)"
         elseif sortObj == "byProximityReversed" then
@@ -349,6 +376,8 @@ function TrackerQuestOrder:GetSortedQuestIds(quests)
         Sorter.byLevel(sortedQuestIds, questDetails)
     elseif sortObj == "byLevelReversed" then
         Sorter.byLevelReverse(sortedQuestIds, questDetails)
+    elseif sortObj == "byLatest" or sortObj == "byLatestReversed" then
+        Sorter.byAcceptOrder(sortedQuestIds, questDetails, _GetAcceptOrder(), sortObj == "byLatestReversed")
     elseif _IsProximitySort(sortObj) then
         _SortByProximity(sortedQuestIds, questDetails, sortObj)
     end

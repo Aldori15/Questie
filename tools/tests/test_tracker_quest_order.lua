@@ -160,6 +160,36 @@ for mode, wanted in pairs(expected) do
     tests = tests + 1
 end
 
+do
+    local s = populated("byLatest")
+    local char = s.env.Questie.db.char
+    order(s.sort(), {40, 20, 10, 30, 50}, "missing Journey uses the level and type tie-break")
+
+    local journey = {
+        {Event = "Quest", SubType = "Accept", Quest = 10, Timestamp = 1},
+        {Event = "Note", Timestamp = 1},
+        {Event = "Quest", SubType = "Accept", Quest = 50, Timestamp = 1},
+        {Event = "Quest", SubType = "Complete", Quest = 30, Timestamp = 2},
+    }
+    char.journey = journey
+    local ids, details = s.sort()
+    order(ids, {50, 10, 40, 20, 30}, "latest follows acceptance order when timestamps tie")
+    equal(details[50].zoneName, "Quests (By Latest)", "latest quest group key")
+    ids, details = s.sort("byLatestReversed")
+    order(ids, {40, 20, 30, 10, 50}, "oldest includes unrecorded quests first")
+    equal(details[50].zoneName, "Quests (By Latest Reversed)", "reversed quest group key")
+
+    journey[#journey + 1] = {Event = "Quest", SubType = "Abandon", Quest = 10}
+    journey[#journey + 1] = {Event = "Quest", SubType = "Accept", Quest = 10}
+    order(s.sort("byLatest"), {10, 50, 40, 20, 30}, "latest uses the most recent reaccept")
+    journey[#journey] = {Event = "Quest", SubType = "Accept", Quest = 20}
+    order(s.sort(), {20, 50, 10, 40, 30}, "cache notices last entry changes without a size change")
+    char.journey = {{Event = "Quest", SubType = "Accept", Quest = 30}}
+    order(s.sort(), {30, 40, 20, 10, 50}, "replacement Journey supplies the new order")
+    equal(#s.tickers, 0, "acceptance order needs no movement ticker")
+    tests = tests + 1
+end
+
 -- Zone/category names keep their native, localization, dungeon, and unknown fallbacks.
 do
     local s = setup("byZone")

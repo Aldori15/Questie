@@ -3,6 +3,8 @@ local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
 local _QuestieJourney = QuestieJourney.private
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
+local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
+local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 
 local AceGUI = LibStub("AceGUI-3.0")
 
@@ -172,6 +174,10 @@ StaticPopupDialogs["QUESTIE_JOURNEY_IMPORT_CONFIRM"] = {
     OnAccept = function()
         Questie.db.char.journey = _pendingJourneyImport
         _pendingJourneyImport = nil
+        local sortMode = Questie.db.profile.trackerSortObjectives
+        if sortMode == "byLatest" or sortMode == "byLatestReversed" then
+            QuestieCombatQueue:Queue(function() QuestieTracker:Update(true) end)
+        end
         if _journeyCharacterBrowserFrame then
             _journeyCharacterBrowserFrame:Hide()
         end

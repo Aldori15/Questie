@@ -385,6 +385,8 @@ do
         {"enUS", "Quests (By %% Complete Reversed)", "Quests (By % Complete (Reversed))"},
         {"enUS", "Quests (By Level)", "Quests (By Level)"},
         {"enUS", "Quests (By Level Reversed)", "Quests (By Level (Reversed))"},
+        {"enUS", "Quests (By Latest)", "Quests (By Latest)"},
+        {"koKR", "Quests (By Latest Reversed)", "퀘스트 (최신 순 (역순))"},
         {"enUS", "Quests (By Proximity)", "Quests (By Proximity)"},
         {"enUS", "Quests (By Proximity Reversed)", "Quests (By Proximity (Reversed))"},
         {"koKR", "Quests (By %% Complete)", "퀘스트 (완료율(%) 순서)"},

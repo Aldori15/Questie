@@ -32,3 +32,23 @@ function Sorter.CompareByQuestLevelAndType(questIdA, questLevelA, questIdB, ques
     end
     return questLevelA < questLevelB
 end
+
+--- Quests without a recorded acceptance count as oldest in either direction.
+---@param questIds QuestId[]
+---@param questDetails table<QuestId, QuestSortDetails>
+---@param acceptOrder table<QuestId, number>
+---@param reversed boolean
+function Sorter.byAcceptOrder(questIds, questDetails, acceptOrder, reversed)
+    table.sort(questIds, function(questIdA, questIdB)
+        local orderA = acceptOrder[questIdA] or 0
+        local orderB = acceptOrder[questIdB] or 0
+        if orderA == orderB then
+            return Sorter.CompareByQuestLevelAndType(questIdA, questDetails[questIdA].quest.level,
+                questIdB, questDetails[questIdB].quest.level)
+        end
+        if reversed then
+            return orderA < orderB
+        end
+        return orderA > orderB
+    end)
+end
