@@ -133,7 +133,12 @@ coverage without copying legacy coordinates. Eligibility calculations are unchan
 Invoke-QuestiePython tools/generate_acore_quest_base.py generate `
     --acore-source $acoreSource --spell-sql $spellSql `
     --creature-sql $creatureSql --area-group-dbc $areaGroupDbc
+Invoke-QuestiePython tools/generate_acore_quest_tags.py --acore-source $acoreSource
 ```
+
+Generate quest tags after the quest base. The tag lookup uses AzerothCore's
+`QuestInfoID` for each shipped quest. Questie's PvP exceptions are defined in
+`Database/QuestieDB.lua`.
 
 Set `$areaGroupDbc` to the matching client's `AreaGroup.dbc` (beside
 `MapDifficulty.dbc`). The creature export must retain calculated `areaId`.
