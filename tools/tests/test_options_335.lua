@@ -179,6 +179,15 @@ equal(char.dailyQuests[101], true, "daily quest history preserved")
 equal(char.weeklyQuests[102], true, "weekly quest history preserved")
 tests = tests + 1
 
+local edgeToggle = registered.args.icons_tab.args.minimap_settings_group.args.floatIconsOnMinimapEdge
+env.InCombatLockdown = function() return false end
+local prompts = popups
+edgeToggle.set({"floatIconsOnMinimapEdge"}, false)
+equal(profile.floatIconsOnMinimapEdge, false, "minimap edge setting persisted")
+equal(popups, prompts + 1, "minimap edge change prompts for reload")
+equal(reloads, 0, "minimap edge change waits for confirmation")
+tests = tests + 1
+
 local popup = env.StaticPopupDialogs.QUESTIE_RELOAD
 popup.OnAccept()
 equal(reloads, 1, "accepting reload prompt reloads UI")

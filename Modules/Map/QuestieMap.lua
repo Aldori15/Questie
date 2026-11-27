@@ -885,11 +885,11 @@ function QuestieMap:DrawManualIcon(data, areaID, x, y, typ, spawn)
         iconMinimap.FadeLogic = _MinimapIconFadeLogic
     end
 
+    local profile = Questie.db.profile
     -- add the minimap icon
-    QuestieMap:QueueDraw(QuestieMap.ICON_MINIMAP_TYPE, Questie, iconMinimap, iconMinimap.UiMapID, x / 100, y / 100, true, true);
+    QuestieMap:QueueDraw(QuestieMap.ICON_MINIMAP_TYPE, Questie, iconMinimap, iconMinimap.UiMapID, x / 100, y / 100, true, profile.floatIconsOnMinimapEdge);
     tinsert(QuestieMap.manualFrames[typ][data.id], iconMinimap:GetName())
 
-    local profile = Questie.db.profile
     local hideBoth = not profile.enabled or QuestieMap.utils.IsManualIconUnexplored(typ, uiMapId, x, y)
     if hideBoth or not profile.enableMapIcons then
         icon:FakeHide()
@@ -1013,7 +1013,7 @@ function QuestieMap:DrawWorldIcon(data, areaID, x, y, spawn, showFlag)
     local originalX, originalY = x, y
     local patrol = QuestieLoader:ImportModule("QuestieServerPatrol")
     if patrol.GetDrawCoordinates then x, y = patrol:GetDrawCoordinates(data, areaID, uiMapId, x, y, spawn) end
-    local floatOnEdge = true
+    local floatOnEdge = Questie.db.profile.floatIconsOnMinimapEdge
 
     ---@type IconFrame
     local iconMap = QuestieFramePool:GetFrame()

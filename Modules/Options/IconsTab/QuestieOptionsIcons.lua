@@ -737,6 +737,25 @@ function QuestieOptions.tabs.icons:Initialize()
                             QuestieOptions:SetProfileValue(info, value)
                         end,
                     },
+                    floatIconsOnMinimapEdge = {
+                        type = "toggle",
+                        order = 4.8,
+                        name = function() return l10n("Float Icons on Minimap Edge") end,
+                        desc = function()
+                            return l10n("Pin icons that are outside of the minimap range to the edge of the minimap.\n\nChanging this setting requires a UI reload.")
+                        end,
+                        width = "full",
+                        disabled = function()
+                            local profile = Questie.db.profile
+                            return not profile.enabled or not profile.enableMiniMapIcons or InCombatLockdown()
+                        end,
+                        get = function(info) return QuestieOptions:GetProfileValue(info) end,
+                        set = function(info, value)
+                            if InCombatLockdown() then return end
+                            QuestieOptions:SetProfileValue(info, value)
+                            StaticPopup_Show("QUESTIE_RELOAD")
+                        end,
+                    },
                 },
             },
             icon_scales_group = {
