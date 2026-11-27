@@ -6,6 +6,8 @@ local _QuestieTooltips = QuestieTooltips.private
 local l10n = QuestieLoader:ImportModule("l10n")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+local Phasing = QuestieLoader:ImportModule("Phasing")
 
 --- COMPATIBILITY ---
 local RawUnitGUID = UnitGUID
@@ -168,6 +170,30 @@ function _QuestieTooltips:AddItemDataToTooltip()
     QuestieTooltips.lastFrameName = self:GetName();
 end
 
+local function _GetObjectSpawnDistance(objectId, hbd, playerX, playerY, playerInstance)
+    local spawns = QuestieDB.QueryObjectSingle(objectId, "spawns")
+    local nearest
+    for zone, points in pairs(spawns or {}) do
+        local uiMapId = ZoneDB:GetUiMapIdByAreaId(zone)
+        for _, point in pairs(points) do
+            -- Entrance markers cannot tell us where the object is inside the dungeon.
+            if point[1] == -1 or point[2] == -1 then
+                return nil
+            end
+            if uiMapId and Phasing.IsSpawnDataVisible(point) then
+                local x, y, instance = hbd:GetWorldCoordinatesFromZone(point[1] / 100, point[2] / 100, uiMapId)
+                if instance == playerInstance then
+                    local distance = hbd:GetWorldDistance(instance, playerX, playerY, x, y)
+                    if distance and (not nearest or distance < nearest) then
+                        nearest = distance
+                    end
+                end
+            end
+        end
+    end
+    return nearest
+end
+
 function _QuestieTooltips:AddObjectDataToTooltip(name)
     if (not _AreQuestieTooltipsEnabled()) then
         return
@@ -176,7 +202,7 @@ function _QuestieTooltips:AddObjectDataToTooltip(name)
         local titleAdded = false
         local tooltipModified = false
         local lookup = l10n:GetObjectNameLookup(name)
-        local count = type(lookup) == "table" and table.getn(lookup) or (lookup and 1 or 0)
+        local count = type(lookup) == "table" and #lookup or (lookup and 1 or 0)
         local zoneFilter = count == 1 and 0 or nil
 
         if Questie.db.profile.enableTooltipsObjectID == true and count ~= 0 then
@@ -188,11 +214,41 @@ function _QuestieTooltips:AddObjectDataToTooltip(name)
             tooltipModified = true
         end
 
-        local alreadyAddedObjectiveLines = {}
-        local function _AddTooltipData(gameObjectId)
-            local tooltipData = QuestieTooltips:GetTooltip("o_" .. gameObjectId, zoneFilter)
+        local candidates = {}
+        local function _CollectTooltipData(gameObjectId)
+            local lines = QuestieTooltips:GetTooltip("o_" .. gameObjectId, zoneFilter)
+            if lines and lines[1] then
+                candidates[#candidates + 1] = {id = gameObjectId, lines = lines}
+            end
+        end
 
-            if type(gameObjectId) == "number" and tooltipData then
+        if type(lookup) == "table" then
+            for _, gameObjectId in ipairs(lookup) do
+                _CollectTooltipData(gameObjectId)
+            end
+        elseif lookup then
+            _CollectTooltipData(lookup)
+        end
+
+        local nearest
+        if #candidates > 1 then
+            local hbd = QuestieCompat.HBD
+            local x, y, instance = hbd:GetPlayerWorldPosition()
+            if x and y and instance then
+                for _, candidate in ipairs(candidates) do
+                    local distance = _GetObjectSpawnDistance(candidate.id, hbd, x, y, instance)
+                    candidate.distance = distance
+                    if distance and (not nearest or distance < nearest) then
+                        nearest = distance
+                    end
+                end
+            end
+        end
+
+        local alreadyAddedObjectiveLines = {}
+        for _, candidate in ipairs(candidates) do
+            if not candidate.distance or candidate.distance == nearest then
+                local tooltipData = candidate.lines
                 if (not titleAdded) then
                     GameTooltip:AddLine(tooltipData[1])
                     titleAdded = true
@@ -218,14 +274,6 @@ function _QuestieTooltips:AddObjectDataToTooltip(name)
             end
         end
 
-        if type(lookup) == "table" then
-            for _, gameObjectId in pairs(lookup) do
-                _AddTooltipData(gameObjectId)
-            end
-        elseif lookup then
-            _AddTooltipData(lookup)
-        end
-        
         if tooltipModified then
             GameTooltip:Show()
         end
