@@ -98,7 +98,9 @@ local _townsfolk_texturemap = {
 }
 QuestieMenu.private.townsfolk_texturemap = _townsfolk_texturemap
 
-local _spawned = {} -- used to check if we have already spawned an icon for this npc
+local _spawned = {} -- NPC ID to the category that drew its pin
+local _npcCategoryMembers = {}
+local _drawnVendorLists = {}
 local _spawnTickers = {}
 local _trackedProfessions = {}
 local _trackedStations = {}
@@ -203,7 +205,38 @@ local function _RunFastAvailableRefresh(rebuildAll)
     end, true)
 end
 
-local function toggle(key, forceRemove) -- /run QuestieLoader:ImportModule("QuestieMap"):ShowNPC(525, nil, 1, "teaste", {}, true)
+local function _DrawTownsfolkNpc(id, key, faction)
+    if _spawned[id] or not _IsTownsfolkNPCAllowed(id, key, faction) then return false end
+    local icon = _townsfolk_texturemap[key] or ("Interface\\Minimap\\tracking\\" .. strlower(key))
+    QuestieMap:ShowNPC(id, icon, 1.2, getNpcTitle(id, key), {}, true, key, true)
+    _spawned[id] = key
+    return true
+end
+
+local function _UpdateNpcCategory(key, ids, faction)
+    local previous = _npcCategoryMembers[key]
+    local members
+    if ids then
+        members = {}
+        for _, id in ipairs(ids) do members[id] = true end
+    end
+    _npcCategoryMembers[key] = members
+
+    if not previous then return end
+    for id in pairs(previous) do
+        if _spawned[id] == key and (not members or not members[id]) then
+            QuestieMap:UnloadManualFrames(id, key)
+            _spawned[id] = nil
+            for otherKey, otherMembers in pairs(_npcCategoryMembers) do
+                if otherMembers[id] and isTracked(otherKey) and _DrawTownsfolkNpc(id, otherKey, faction) then
+                    break
+                end
+            end
+        end
+    end
+end
+
+local function toggle(key, forceRemove, vendorsUpdated)
     local station = ProfessionStations.categories[key]
     if station then
         local enabled = not forceRemove and Questie.db.profile.townsfolkConfig[key]
@@ -224,12 +257,8 @@ local function toggle(key, forceRemove) -- /run QuestieLoader:ImportModule("Ques
         _spawnTickers[key] = nil
     end
 
-    if key == "Pet Food" then
-        -- A pet change can replace the vendor list since these pins were drawn.
-        QuestieMap:ResetManualFrames(key)
-    end
-
-    if Townsfolk:IsVendorCategory(key) or Questie.db.global.professionTrainers[key] then
+    local isVendor = Townsfolk:IsVendorCategory(key)
+    if not vendorsUpdated and (isVendor or Questie.db.global.professionTrainers[key]) then
         Townsfolk:EnsureVendorDataInitialized()
     end
 
@@ -239,11 +268,17 @@ local function toggle(key, forceRemove) -- /run QuestieLoader:ImportModule("Ques
             Questie.db.char.vendorList[key]
 
     if (not ids) then
+        _drawnVendorLists[key] = nil
+        _UpdateNpcCategory(key, nil, UnitFactionGroup("Player"))
+        _FlushDrawQueue()
         Questie.Debug(Questie.DEBUG_INFO, "Invalid townsfolk key", tostring(key))
         return
     end
 
     local tracked = isTracked(key) and not forceRemove
+    if isVendor then
+        _drawnVendorLists[key] = tracked and ids or nil
+    end
     if Questie.db.global.professionTrainers[key] then
         _trackedProfessions[key] = tracked
     end
@@ -267,8 +302,9 @@ local function toggle(key, forceRemove) -- /run QuestieLoader:ImportModule("Ques
             end
         end
     else
+        local faction = UnitFactionGroup("Player")
+        _UpdateNpcCategory(key, tracked and ids or nil, faction)
         if tracked then
-            local faction = UnitFactionGroup("Player")
             local timer
             local e = 1
             local maxIndex = #ids
@@ -276,11 +312,7 @@ local function toggle(key, forceRemove) -- /run QuestieLoader:ImportModule("Ques
                 local count = 0
                 while e <= maxIndex and count < batchSize do
                     local id = ids[e]
-                    if not _spawned[id] and _IsTownsfolkNPCAllowed(id, key, faction) then
-                        local npcTitle = getNpcTitle(id, key)
-                        QuestieMap:ShowNPC(id, icon, 1.2, npcTitle, {}, true, key, true)
-                        _spawned[id] = true
-                    end
+                    _DrawTownsfolkNpc(id, key, faction)
                     e = e + 1
                     count = count + 1
                 end
@@ -307,10 +339,18 @@ local function toggle(key, forceRemove) -- /run QuestieLoader:ImportModule("Ques
             end)
             _spawnTickers[key] = timer
         else
-            for _, id in pairs(ids) do
-                QuestieMap:UnloadManualFrames(id, key)
-                _spawned[id] = nil
-            end
+            _FlushDrawQueue()
+        end
+    end
+end
+
+function QuestieMenu.RefreshPlayerVendors(petOnly, stableChanged)
+    Townsfolk:UpdatePlayerVendors(petOnly, stableChanged)
+    local vendorList = Questie.db.char.vendorList
+    if not vendorList then return end
+    for key, drawn in pairs(_drawnVendorLists) do
+        if drawn ~= vendorList[key] and isTracked(key) then
+            toggle(key, false, true)
         end
     end
 end

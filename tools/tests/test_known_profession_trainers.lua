@@ -494,3 +494,73 @@ do
     assert(waypoint:find("19340", 1, true), "Find Nearest uses the new standings")
 end
 print("PASS: portal trainer reputation, pin refresh and Find Nearest")
+
+do
+    local town = module("Townsfolk")
+    town.IsVendorCategory = function(_, key) return key == "Food" or key == "Pet Food" or key == "Drink" end
+    town.UpdatePlayerVendors = noop
+    module("QuestieDB").QueryNPCSingle = function(id, field)
+        if field == "name" then return "Vendor " .. id end
+    end
+    local vendors = {Food = {9001, 9002}, ["Pet Food"] = {9001, 9003}, Drink = {9001}}
+    env.Questie.db.char.vendorList = vendors
+    local entries = menu.buildVendorMenu()
+    local food, petFood, drink = find(entries, "Food"), find(entries, "Pet Food"), find(entries, "Drink")
+
+    food.func()
+    petFood.func()
+    assert(shown.Food[9001] and not shown["Pet Food"][9001], "overlap draws one pin")
+    petFood.func()
+    assert(shown.Food[9001] and not shown["Pet Food"][9003], "turning off a non-owner preserves the shared pin")
+    petFood.func()
+    food.func()
+    assert(not shown.Food[9001] and shown["Pet Food"][9001], "turning off the owner transfers its pin")
+    assert(not shown.Food[9002], "unshared pin goes away with its category")
+
+    drink.func()
+    vendors["Pet Food"] = {9003, 9004}
+    menu.RefreshPlayerVendors(true)
+    assert(not shown["Pet Food"][9001] and shown.Drink[9001], "a live refresh transfers stale owned pins")
+    assert(shown["Pet Food"][9003] and shown["Pet Food"][9004], "unchanged and new pet vendors stay visible")
+    local previousDraws = draws
+    menu.RefreshPlayerVendors(true)
+    equal(draws, previousDraws, "unchanged lists do not redraw vendors")
+end
+
+do
+    local events, callbacks, calls = {}, {}, {}
+    env.ERR_QUEST_ACCEPTED_S, env.ERR_QUEST_COMPLETE_S = "%s accepted", "%s complete"
+    env.Questie.started = true
+    env.Questie.RegisterEvent = function(_, event, handler) events[event] = handler end
+    env.Questie.RegisterBucketEvent = noop
+    env.QuestieCompat.IsInGroup = function() return false end
+    env.UnitClass = function() return "Hunter", "HUNTER" end
+    env.UnitLevel = function() return 31 end
+    env.GetTime = function() return 1 end
+    module("QuestieNameplate").Initialize = noop
+    module("QuestiePlayer").SetPlayerLevel = noop
+    module("AvailableQuests").RefreshVisibleAvailableIcons = noop
+    module("AvailableQuests").ResetLevelRequirementCache = noop
+    module("QuestieCombatQueue").Queue = function(_, callback) callbacks[#callbacks + 1] = callback end
+    env.QuestieCompat.C_Timer.After = noop
+    menu.RefreshPlayerVendors = function(...) calls[#calls + 1] = {...} end
+    loadModule("Modules/QuestieEventHandler.lua")
+    module("QuestieEventHandler"):RegisterLateEvents()
+
+    events.UNIT_PET("UNIT_PET", "party1")
+    equal(#callbacks, 0, "unrelated pet does not queue vendor updates")
+    events.UNIT_PET("UNIT_PET", "player")
+    events.PET_STABLE_UPDATE()
+    events.UNIT_LEVEL(nil, "pet")
+    equal(#callbacks, 1, "pet events coalesce into one combat-queued refresh")
+    events.UNIT_LEVEL(nil, "player")
+    equal(#callbacks, 1, "player level event widens the pending refresh")
+    table.remove(callbacks, 1)()
+    equal(calls[1][1], false, "player level refreshes every level-sensitive list")
+    equal(calls[1][2], true, "stable change is retained")
+    events.PET_UI_UPDATE()
+    table.remove(callbacks, 1)()
+    equal(calls[2][1], true, "a pet-only event refreshes pet food only")
+end
+
+print("PASS: shared vendor pins, live list changes and pet/level event coalescing")

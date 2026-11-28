@@ -118,35 +118,56 @@ do
     runStartupTask(town.InitializePetFoodIndex, "HUNTER")
     assert(queries == 4, "hunter with a warm index skips the scan")
 
-    local active, stableDiet
+    local active, stableDiet, vehicle
+    local playerLevel, petLevel = 30, 30
     local class = "HUNTER"
     env.UnitClass = function() return nil, class end
     env.UnitFactionGroup = function() return "Alliance" end
-    env.UnitLevel = function() return 30 end
-    env.UnitExists = function(unit) return unit == "pet" and active ~= nil end
+    env.UnitLevel = function(unit) return unit == "pet" and petLevel or playerLevel end
+    modules.QuestiePlayer.GetPlayerLevel = function() return playerLevel end
+    env.UnitExists = function(unit) return unit == "pet" and (active ~= nil or vehicle) end
+    env.HasPetUI = function() return active ~= nil or vehicle, active ~= nil and not vehicle end
     env.GetPetFoodTypes = function() return active end
-    env.GetStablePetFoodTypes = function() return stableDiet end
+    env.GetStablePetInfo = function(slot)
+        assert(slot == 0, "Wrath's current pet is slot zero")
+        if stableDiet then return "pet icon", "pet", 30 end
+    end
+    env.GetStablePetFoodTypes = function(slot) assert(slot == 0); return stableDiet end
     db.npcFlags.VENDOR = 128
     db.QueryNPCSingle = function(_, field) return field == "npcFlags" and 128 or "AH" end
     db.QueryItemSingle = function(id, field)
-        return field == "requiredLevel" and 20 or {id + 100}
+        if field == "requiredLevel" then return 20 end
+        if field == "itemLevel" then return 16 end
+        return {id + 100}
     end
     env.Questie.db.char = {vendorListInitialized = true, vendorList = {Ammo = {}, ["Pet Food"] = {}}}
     local vendors = env.Questie.db.char.vendorList
     town:EnsureVendorDataInitialized()
     assert(#vendors["Pet Food"] == 0, "no known diet produces no pet-food vendors")
-    active = "Meat"
+    active = "Fleisch"
     town:EnsureVendorDataInitialized()
-    assert(vendors["Pet Food"][1] == 201, "summoned pet fixes an already initialized vendor list")
+    assert(vendors["Pet Food"][1] == 201, "localized meat works at the AzerothCore cutoff")
     local meatVendors = vendors["Pet Food"]
     town:EnsureVendorDataInitialized()
     assert(vendors["Pet Food"] == meatVendors, "unchanged diet reuses the vendor list")
+    petLevel = 31
+    town:UpdatePlayerVendors(true)
+    assert(#vendors["Pet Food"] == 0, "food 15 levels below the pet is refused")
+    petLevel, playerLevel = 30, 19
+    town:UpdatePlayerVendors(true)
+    assert(#vendors["Pet Food"] == 0, "food above the player's required level is excluded")
+    playerLevel = 30
     active = "Raw Fish"
     town:EnsureVendorDataInitialized()
     assert(vendors["Pet Food"][1] == 202 and #vendors["Pet Food"] == 1, "new diet replaces the old vendor list")
     active, stableDiet = nil, "Meat"
     town:EnsureVendorDataInitialized()
-    assert(vendors["Pet Food"][1] == 201, "dismissed pet can still use its stable diet")
+    assert(vendors["Pet Food"][1] == 202, "dismissal retains the last active pet over stale stable data")
+    town:UpdatePlayerVendors(true, true)
+    assert(vendors["Pet Food"][1] == 201, "stable update reads the current slot and pet level")
+    active, vehicle = "Raw Fish", true
+    town:EnsureVendorDataInitialized()
+    assert(vendors["Pet Food"][1] == 201, "a vehicle cannot replace the pet diet")
     class = "MAGE"
     env.GetStablePetFoodTypes = function() error("non-hunters should never query a diet") end
     town:EnsureVendorDataInitialized()

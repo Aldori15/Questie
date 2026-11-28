@@ -82,6 +82,22 @@ local function RefreshTrackerGeometry()
     end)
 end
 
+local vendorRefreshPending, refreshAllVendorLists, stableDietChanged
+local function _QueueVendorRefresh(petOnly, stableChanged)
+    if not Questie.started then return end
+    refreshAllVendorLists = refreshAllVendorLists or not petOnly
+    stableDietChanged = stableDietChanged or stableChanged
+    if vendorRefreshPending then return end
+
+    vendorRefreshPending = true
+    QuestieCombatQueue:Queue(function()
+        local onlyPet, stable = not refreshAllVendorLists, stableDietChanged
+        vendorRefreshPending, refreshAllVendorLists, stableDietChanged = nil, nil, nil
+        local ok, err = pcall(QuestieMenu.RefreshPlayerVendors, onlyPet, stable)
+        if not ok then Questie.Error("Error refreshing vendor lists:", err) end
+    end)
+end
+
 local function _RefreshAvailableAfterLevelChange(level)
     if (not level) or level <= 0 then return end
 
@@ -91,6 +107,7 @@ local function _RefreshAvailableAfterLevelChange(level)
     lastLevelRefreshed = level
     lastLevelRefreshAt = now
     QuestiePlayer:SetPlayerLevel(level)
+    _QueueVendorRefresh(false)
 
     AvailableQuests.RefreshVisibleAvailableIcons()
     AvailableQuests.ResetLevelRequirementCache()
@@ -156,6 +173,17 @@ function QuestieEventHandler:RegisterLateEvents()
     Questie:RegisterEvent("UNIT_LEVEL", _EventHandler.UnitLevel)
     Questie:RegisterEvent("PLAYER_REGEN_DISABLED", _EventHandler.PlayerRegenDisabled)
     Questie:RegisterEvent("PLAYER_REGEN_ENABLED", _EventHandler.PlayerRegenEnabled)
+
+    local _, class = UnitClass("player")
+    if class == "HUNTER" then
+        local function onPlayerPetChanged(_, unit)
+            if unit == "player" then _QueueVendorRefresh(true) end
+        end
+        Questie:RegisterEvent("UNIT_PET", onPlayerPetChanged)
+        Questie:RegisterEvent("UNIT_EXITED_VEHICLE", onPlayerPetChanged)
+        Questie:RegisterEvent("PET_UI_UPDATE", function() _QueueVendorRefresh(true) end)
+        Questie:RegisterEvent("PET_STABLE_UPDATE", function() _QueueVendorRefresh(true, true) end)
+    end
 
     -- Miscellaneous Events
     Questie:RegisterEvent("MAP_EXPLORATION_UPDATED", _EventHandler.MapExplorationUpdated)
@@ -447,6 +475,11 @@ end
 --- Fires when a unit level changed
 ---@param unit string
 function _EventHandler:UnitLevel(unit)
+    if unit == "pet" then
+        local _, class = UnitClass("player")
+        if class == "HUNTER" then _QueueVendorRefresh(true) end
+        return
+    end
     if unit ~= "player" then return end
 
     local level = UnitLevel("player")

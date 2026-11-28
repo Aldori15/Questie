@@ -8,7 +8,28 @@ local QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
 
 local playerClass
 local playerFaction
-local petFoodVendorList, petFoodDiet, petFoodLevel
+local petFoodVendorList, petFoodDiet, petFoodLevel, petFoodPlayerLevel
+local lastPetDiet, lastPetLevel
+local canReadStableDiet = true
+local petFoodCategories = {"Meat", "Fish", "Cheese", "Bread", "Fungus", "Fruit", "Raw Meat", "Raw Fish"}
+local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
+
+-- ItemPetFood names reported by the Wrath client, keyed to the numeric food type.
+local petFoodTypeByName = {
+    ["Carne"] = 1, ["Fleisch"] = 1, ["Meat"] = 1, ["Viande"] = 1, ["Мясо"] = 1, ["肉"] = 1, ["고기"] = 1,
+    ["Fisch"] = 2, ["Fish"] = 2, ["Peixe"] = 2, ["Pescado"] = 2, ["Poisson"] = 2, ["Рыба"] = 2, ["魚"] = 2,
+    ["鱼"] = 2, ["생선"] = 2,
+    ["Cheese"] = 3, ["Fromage"] = 3, ["Käse"] = 3, ["Queijo"] = 3, ["Queso"] = 3, ["Сыр"] = 3, ["乳酪"] = 3,
+    ["奶酪"] = 3, ["치즈"] = 3,
+    ["Bread"] = 4, ["Brot"] = 4, ["Pain"] = 4, ["Pan"] = 4, ["Pão"] = 4, ["Хлеб"] = 4, ["面包"] = 4, ["麵包"] = 4,
+    ["빵"] = 4,
+    ["Champignon"] = 5, ["Fungo"] = 5, ["Fungus"] = 5, ["Hongo"] = 5, ["Грибы"] = 5, ["蘑菇"] = 5, ["버섯"] = 5,
+    ["Fruit"] = 6, ["Fruta"] = 6, ["Obst"] = 6, ["Фрукты"] = 6, ["水果"] = 6, ["과일"] = 6,
+    ["Carne Crua"] = 7, ["Carne cruda"] = 7, ["Raw Meat"] = 7, ["Rohes Fleisch"] = 7, ["Viande crue"] = 7,
+    ["Сырое мясо"] = 7, ["生肉"] = 7, ["날고기"] = 7,
+    ["Peixe Cru"] = 8, ["Pescado crudo"] = 8, ["Poisson cru"] = 8, ["Raw Fish"] = 8, ["Roher Fisch"] = 8,
+    ["Сырая рыба"] = 8, ["生魚"] = 8, ["生鱼"] = 8, ["날생선"] = 8,
+}
 
 local function _UpdatePlayerIdentity()
     local _, currentPlayerClass = UnitClass("player")
@@ -243,15 +264,14 @@ function Townsfolk.InitializePetFoodIndex(class)
         return
     end
 
-    local categories = {"Meat", "Fish", "Cheese", "Bread", "Fungus", "Fruit", "Raw Meat", "Raw Fish"}
     local itemsByCategory = {}
-    for _, category in ipairs(categories) do
+    for _, category in ipairs(petFoodCategories) do
         itemsByCategory[category] = {}
     end
 
     local count = 0
     for id in pairs(QuestieDB.ItemPointers) do
-        local category = categories[QuestieDB.QueryItemSingle(id, "foodType")]
+        local category = petFoodCategories[QuestieDB.QueryItemSingle(id, "foodType")]
         if category then
             tinsert(itemsByCategory[category], id)
         end
@@ -340,32 +360,80 @@ function Townsfolk:BuildCharacterTownsfolk()
     return true
 end
 
-local function _UpdatePetFood()
-    local itemsByCategory = Questie.db.global.petFoodVendorTypes
-    if not itemsByCategory then return end
-    local diet
-    if UnitExists("pet") then
-        diet = {GetPetFoodTypes()}
-    else
-        diet = {GetStablePetFoodTypes(0)}
-    end
-
+local function _SetVendorList(key, vendors)
     local vendorList = Questie.db.char.vendorList
-    local dietKey, level = table.concat(diet, ","), UnitLevel("player")
-    if petFoodVendorList == vendorList and petFoodDiet == dietKey and petFoodLevel == level then return end
-
-    local vendors = {}
-    for _, key in ipairs(diet) do
-        if itemsByCategory[key] then
-            Townsfolk:PopulateVendors(itemsByCategory[key], vendors, true)
+    local previous = vendorList[key]
+    local updated = _reformatVendors(vendors)
+    if previous and #previous == #updated then
+        local same = true
+        for _, id in ipairs(previous) do
+            if not vendors[id] then
+                same = false
+                break
+            end
         end
+        if same then return end
     end
-    vendorList["Pet Food"] = _reformatVendors(vendors)
-    petFoodVendorList, petFoodDiet, petFoodLevel = vendorList, dietKey, level
+    vendorList[key] = updated
 end
 
-local function _UpdateAmmoVendors() -- call on change weapon
-    Questie.db.char.vendorList["Ammo"] = _reformatVendors(Townsfolk:PopulateVendors({11285,3030,19316,2515,2512,11284,19317,2519,2516,3033,28056,28053,28061,28060}, {}, true))
+local function _UpdatePetDiet(stableChanged)
+    if stableChanged then canReadStableDiet = true end
+
+    local _, isHunterPet = HasPetUI()
+    local names, level
+    if isHunterPet and UnitExists("pet") then
+        names, level = {GetPetFoodTypes()}, UnitLevel("pet")
+    elseif canReadStableDiet then
+        -- Slot zero is the current pet on the original Wrath client.
+        local _, _, stableLevel = GetStablePetInfo(0)
+        names, level = {GetStablePetFoodTypes(0)}, stableLevel
+    end
+    if not names or type(level) ~= "number" or level <= 0 then return end
+
+    local knownTypes = {}
+    for _, name in ipairs(names) do
+        local foodType = petFoodTypeByName[name]
+        if foodType then knownTypes[foodType] = true end
+    end
+    local diet = {}
+    for foodType, category in ipairs(petFoodCategories) do
+        if knownTypes[foodType] then diet[#diet + 1] = category end
+    end
+    if #diet > 0 then
+        lastPetDiet, lastPetLevel = diet, level
+        if isHunterPet then canReadStableDiet = false end
+    end
+end
+
+local function _UpdatePetFood(stableChanged)
+    local itemsByCategory = Questie.db.global.petFoodVendorTypes
+    if not itemsByCategory then return end
+    _UpdatePetDiet(stableChanged)
+
+    local vendorList = Questie.db.char.vendorList
+    local dietKey = lastPetDiet and table.concat(lastPetDiet, ",")
+    local playerLevel = QuestiePlayer.GetPlayerLevel() or 0
+    if petFoodVendorList == vendorList and petFoodDiet == dietKey
+        and petFoodLevel == lastPetLevel and petFoodPlayerLevel == playerLevel then return end
+
+    local eligible = {}
+    for _, key in ipairs(lastPetDiet or {}) do
+        for _, itemId in ipairs(itemsByCategory[key] or {}) do
+            local itemLevel = QuestieDB.QueryItemSingle(itemId, "itemLevel")
+            local requiredLevel = QuestieDB.QueryItemSingle(itemId, "requiredLevel") or 0
+            -- AzerothCore's Feed Pet rejects food more than 14 item levels below the pet.
+            if itemLevel and itemLevel + 14 >= lastPetLevel and requiredLevel <= playerLevel then
+                eligible[#eligible + 1] = itemId
+            end
+        end
+    end
+    _SetVendorList("Pet Food", Townsfolk:PopulateVendors(eligible))
+    petFoodVendorList, petFoodDiet, petFoodLevel, petFoodPlayerLevel = vendorList, dietKey, lastPetLevel, playerLevel
+end
+
+local function _UpdateAmmoVendors()
+    _SetVendorList("Ammo", Townsfolk:PopulateVendors({11285,3030,19316,2515,2512,11284,19317,2519,2516,3033,28056,28053,28061,28060}, {}, true))
 end
 
 local function _UpdateFoodDrink()
@@ -377,21 +445,22 @@ local function _UpdateFoodDrink()
         27857,27854,20857,27858,27856,29448,27855,29451,30355,28486,29450,29393,29394,29449,29452
     }
 
-    Questie.db.char.vendorList["Food"] = _reformatVendors(Townsfolk:PopulateVendors(food, {}, true))
-    Questie.db.char.vendorList["Drink"] = _reformatVendors(Townsfolk:PopulateVendors(drink, {}, true))
+    _SetVendorList("Food", Townsfolk:PopulateVendors(food, {}, true))
+    _SetVendorList("Drink", Townsfolk:PopulateVendors(drink, {}, true))
 end
 
-function Townsfolk:UpdatePlayerVendors() -- call on levelup
+function Townsfolk:UpdatePlayerVendors(petOnly, stableChanged)
     if not Questie.db.char.vendorListInitialized then
         return
     end
 
     _UpdatePlayerIdentity()
-    _UpdateFoodDrink()
-    _UpdateAmmoVendors()
-
+    if not petOnly then
+        _UpdateFoodDrink()
+        _UpdateAmmoVendors()
+    end
     if playerClass == "HUNTER" then
-        _UpdatePetFood()
+        _UpdatePetFood(stableChanged)
     end
 end
 
@@ -420,7 +489,7 @@ function Townsfolk:PopulateVendors(itemList, existingTable, restrictLevel)
     local factionCache = {}
     local flagCache = {}
 
-    local playerLevel = restrictLevel and UnitLevel("Player") or 0
+    local playerLevel = restrictLevel and (QuestiePlayer.GetPlayerLevel() or 0) or 0
     for _, id in pairs(itemList) do
         --print(id)
         local valid = true
