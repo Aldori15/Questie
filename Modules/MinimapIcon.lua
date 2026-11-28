@@ -6,6 +6,8 @@ local _MinimapIcon = {}
 -------------------------
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest");
+---@type MapIconVisibility
+local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type QuestieOptions
 local QuestieOptions = QuestieLoader:ImportModule("QuestieOptions");
 ---@type QuestieJourney
@@ -442,7 +444,7 @@ function _MinimapIcon:CreateDataBrokerObject()
                 return;
             elseif button == "RightButton" then
                 if IsControlKeyDown() then
-                    QuestieQuest:ToggleMapIcons(true)
+                    MapIconVisibility.ToggleMapIcons(true)
                     RefreshClickState()
                     return;
                 elseif IsModifierKeyDown() then

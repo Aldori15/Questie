@@ -143,6 +143,7 @@ Modules\Map\Waypoints\WaypointGeometry.lua
 Modules\Map\Waypoints\WaypointRenderer.lua
 Modules\Map\Waypoints\QuestieWaypoints.lua
 Modules\Map\QuestieMap.lua
+Modules\Map\MapIconVisibility.lua
 Modules\Map\QuestieMapUtils.lua
 #Modules\Map\HBDHooks.lua
 Modules\Map\WeaponMasterSkills.lua

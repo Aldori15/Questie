@@ -7,6 +7,8 @@ local _EventHandler = QuestieEventHandler.private
 -------------------------
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
+---@type MapIconVisibility
+local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type QuestieJourney
 local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
 ---@type QuestieComms
@@ -336,7 +338,7 @@ function QuestieEventHandler:RegisterLateEvents()
             if _ShouldSmoothResetOnPlayerEnteringWorld() then
                 QuestieQuest:SmoothReset()
             else
-                QuestieQuest:RefreshQuestIconVisibility()
+                MapIconVisibility.RefreshQuestIconVisibility()
                 AvailableQuests.CalculateAndDrawAll(nil, true)
                 QuestieCombatQueue:Queue(function()
                     QuestieTracker:Update()

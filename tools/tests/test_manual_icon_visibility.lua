@@ -24,9 +24,11 @@ local function loadModule(path)
     else assert(loadfile(path, "t", env))() end
 end
 loadModule("Modules/Map/QuestieMap.lua")
+loadModule("Modules/Map/MapIconVisibility.lua")
 loadModule("Modules/Map/QuestieMapUtils.lua")
 loadModule("Modules/Quest/QuestieQuest.lua")
 local quest = module("QuestieQuest")
+local visibility = module("MapIconVisibility")
 quest.GetAllQuestIds = noop
 local function icon(minimap)
     local frame = {miniMapIcon = minimap, hidden = false, hides = 0, shows = 0}
@@ -101,16 +103,16 @@ do
         equal(env.ManualMini.hidden, minimapHidden, "minimap manual icon")
     end
     profile.enabled, profile.enableMapIcons, profile.enableMiniMapIcons = true, true, true
-    quest:ToggleMapIcons(true)
+    visibility.ToggleMapIcons(true)
     expectPins(false, true)
-    quest:ToggleMapIcons(false)
+    visibility.ToggleMapIcons(false)
     expectPins(true, true)
-    quest:ToggleMapIcons(true)
+    visibility.ToggleMapIcons(true)
     expectPins(true, false)
     profile.enabled = false
     quest:ToggleNotes(false)
     expectPins(true, true)
-    quest:ToggleMapIcons(false)
+    visibility.ToggleMapIcons(false)
     equal(profile.enabled, true, "map shortcut restores master icon switch")
     equal(profile.enableMiniMapIcons, false, "global restoration clears the other surface setting")
     expectPins(false, true)
@@ -182,11 +184,11 @@ for index, category in ipairs({"any", "instanceDungeon", "instanceRaid"}) do
 end
 
 profile.hideUnexploredMapIcons = false
-quest:RefreshManualIconVisibility()
+visibility.RefreshManualIconVisibility()
 equal(world.hidden, false, "turning filter off shows world pin")
 equal(mini.hidden, false, "turning filter off shows minimap pin")
 profile.hideUnexploredMapIcons = true
-quest:RefreshManualIconVisibility()
+visibility.RefreshManualIconVisibility()
 equal(world.hidden, false, "enabling schedules the expensive scan")
 local beforeTick = explorationChecks
 refresh:Tick()
@@ -195,11 +197,11 @@ equal(world.hidden, true, "first batch hides the world pin")
 equal(mini.hidden, false, "next batch has not run yet")
 
 profile.hideUnexploredMapIcons = false
-quest:RefreshManualIconVisibility()
+visibility.RefreshManualIconVisibility()
 equal(refresh, nil, "disabling cancels the partial refresh")
 equal(world.hidden, false, "disabling immediately restores the first batch")
 profile.hideUnexploredMapIcons = true
-quest:RefreshManualIconVisibility()
+visibility.RefreshManualIconVisibility()
 finishRefresh()
 equal(world.hidden, true, "turning filter on hides existing world pin")
 equal(mini.hidden, true, "turning filter on hides existing minimap pin")
@@ -209,7 +211,7 @@ end
 
 explored = true
 profile.enableMiniMapIcons = false
-quest:RefreshManualIconVisibility()
+visibility.RefreshManualIconVisibility()
 map.utils.MapExplorationUpdate()
 finishRefresh()
 equal(world.hidden, false, "discovery makes the world pin visible")
@@ -220,7 +222,7 @@ finishRefresh()
 equal(mini.hidden, false, "explored minimap pin can be shown")
 
 explored = false
-quest:RefreshManualIconVisibility()
+visibility.RefreshManualIconVisibility()
 map.manualFrames.Inn[6727] = nil
 local beforeRemoval = explorationChecks
 finishRefresh()
@@ -284,7 +286,7 @@ do
 
     profile.hideUnfocusedQuestObjectiveIcons = true
     char.TrackerFocus = "202 1"
-    quest:RefreshQuestIconVisibility(201)
+    visibility.RefreshQuestIconVisibility(201)
     local ok, err = coroutine.resume(pending)
     assert(ok, err)
     equal(coroutine.status(pending), "dead", "focus switch finishes in one refresh tick")
@@ -300,7 +302,7 @@ do
 
     map.questIdFrames = {[201] = {"OldWorld", "OldMini"}, [202] = {"NewWorld", "NewMini"}}
     char.TrackerFocus = nil
-    quest:RefreshQuestIconVisibility()
+    visibility.RefreshQuestIconVisibility()
     ok, err = coroutine.resume(pending)
     assert(ok, err)
     equal(oldWorld.hidden, false, "clearing focus restores other world pins")
@@ -337,7 +339,7 @@ do
         end
     end
     local function toggleMinimap()
-        quest:ToggleMapIcons(true)
+        visibility.ToggleMapIcons(true)
         local success, message = coroutine.resume(pending)
         assert(success, message)
     end

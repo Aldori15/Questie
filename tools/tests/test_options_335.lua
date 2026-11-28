@@ -58,10 +58,11 @@ loadModule("Modules/Libs/QuestieLoader.lua")
 local loader = env.QuestieLoader
 local quest = loader:CreateModule("QuestieQuest")
 quest.ToggleNotes = forbidden
-quest.RefreshManualIconVisibility = function()
+local visibility = loader:CreateModule("MapIconVisibility")
+visibility.RefreshManualIconVisibility = function()
     manualVisibilityCalls = manualVisibilityCalls + 1
 end
-quest.RefreshQuestIconVisibility = function()
+visibility.RefreshQuestIconVisibility = function()
     visibilityCalls = visibilityCalls + 1
 end
 loader:CreateModule("QuestieNameplate").HideCurrentFrames = forbidden

@@ -23,6 +23,8 @@ local MeetingStones = QuestieLoader:ImportModule("MeetingStones")
 local QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
+---@type MapIconVisibility
+local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type ThreadLib
 local ThreadLib = QuestieLoader:ImportModule("ThreadLib")
 ---@type InstanceLocations
@@ -903,11 +905,11 @@ function QuestieMenu.buildQuestMenu()
                         if not success then
                             return
                         end
-                        QuestieQuest:RefreshQuestIconVisibility()
+                        MapIconVisibility.RefreshQuestIconVisibility()
                     end)
                     return
                 end
-                QuestieQuest:RefreshQuestIconVisibility()
+                MapIconVisibility.RefreshQuestIconVisibility()
             end,
             icon = QuestieLib.AddonPath.."Icons\\event.blp",
             notCheckable = false,

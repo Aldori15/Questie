@@ -35,6 +35,8 @@ local AutoRoute = QuestieLoader:ImportModule("AutoRoute")
 -------------------------
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
+---@type MapIconVisibility
+local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type ThreadLib
 local ThreadLib = QuestieLoader:ImportModule("ThreadLib")
 ---@type QuestieMap
@@ -124,8 +126,8 @@ RefreshDisabledWatches = function()
                 end
             end
 
-            QuestieQuest:ShowQuestIcons()
-            QuestieQuest:HideQuestIcons()
+            MapIconVisibility.ShowQuestIcons()
+            MapIconVisibility.HideQuestIcons()
 
             for questId in pairs(QuestiePlayer.currentQuestlog) do
                 if not QuestieQuest:ShouldShowQuestNotes(questId) then
@@ -2070,7 +2072,7 @@ function QuestieTracker:UntrackQuestId(questId)
 
     if Questie.db.profile.hideUntrackedQuestsMapIcons then
         ThreadLib.ThreadInstant(function()
-            QuestieQuest:HideQuestIcons()
+            MapIconVisibility.HideQuestIcons()
             QuestieTooltips:RemoveQuest(questId)
         end)
     end
@@ -2151,7 +2153,7 @@ function QuestieTracker:AQW_Insert(index, expire, keepCollapsed)
             -- Unhide quest icons when retracking quests.
             if not quest.NativeOnly and Questie.db.profile.hideUntrackedQuestsMapIcons then
                 ThreadLib.ThreadInstant(function()
-                    QuestieQuest:ShowQuestIcons()
+                    MapIconVisibility.ShowQuestIcons()
                     QuestieQuest:PopulateObjectiveNotes(quest)
                 end)
             end

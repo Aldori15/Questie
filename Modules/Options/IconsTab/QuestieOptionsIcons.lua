@@ -12,6 +12,8 @@ local QuestieMap = QuestieLoader:ImportModule("QuestieMap");
 local l10n = QuestieLoader:ImportModule("l10n")
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest");
+---@type MapIconVisibility
+local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type ThreadLib
 local ThreadLib = QuestieLoader:ImportModule("ThreadLib");
 ---@type QuestiePlayer
@@ -77,7 +79,7 @@ local function _FlushDrawQueue()
 end
 
 local function _RefreshQuestIconsOnly()
-    QuestieQuest:RefreshQuestIconVisibility()
+    MapIconVisibility.RefreshQuestIconVisibility()
 end
 
 local function _RunFastAvailableRefresh(rebuildAll)
@@ -508,9 +510,9 @@ function QuestieOptions.tabs.icons:Initialize()
                     Questie.db.profile.hideUntrackedQuestsMapIcons = value
                     ThreadLib.ThreadInstant(function()
                         if value then
-                            QuestieQuest:HideQuestIcons()
+                            MapIconVisibility.HideQuestIcons()
                         else
-                            QuestieQuest:ShowQuestIcons()
+                            MapIconVisibility.ShowQuestIcons()
                         end
 
                         -- Hides tooltips for untracked quests
@@ -614,8 +616,8 @@ function QuestieOptions.tabs.icons:Initialize()
                         get = function() return Questie.db.profile.hideUnexploredMapIcons; end,
                         set = function(info, value)
                             Questie.db.profile.hideUnexploredMapIcons = value
-                            QuestieQuest:RefreshManualIconVisibility()
-                            QuestieQuest:RefreshQuestIconVisibility()
+                            MapIconVisibility.RefreshManualIconVisibility()
+                            MapIconVisibility.RefreshQuestIconVisibility()
                         end,
                     },
                     hideIconsOnContinents = {

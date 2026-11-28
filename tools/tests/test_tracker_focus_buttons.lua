@@ -43,7 +43,7 @@ local function setup()
         equal(quest, s.quest, "map action retains quest identity")
         s.mapCalls = s.mapCalls + 1
     end
-    module("QuestieQuest").RefreshQuestIconVisibility = function() s.refreshes = s.refreshes + 1 end
+    module("MapIconVisibility").RefreshQuestIconVisibility = function() s.refreshes = s.refreshes + 1 end
     module("QuestieTracker").Update = function(_, force)
         equal(force, true, "button bypasses the normal layout throttle")
         s.updates = s.updates + 1

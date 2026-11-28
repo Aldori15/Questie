@@ -47,7 +47,7 @@ local function setup()
     local questModule = module("QuestieQuest")
     questModule.ToggleQuestNotes = function(show) equal(show, true, "show action reveals notes"); s.toggles = s.toggles + 1 end
     questModule.ClearLootedSpawns, questModule.PopulateQuestLogInfo, questModule.PopulateObjectiveNotes = noop, noop, noop
-    questModule.RefreshQuestIconVisibility = noop
+    module("MapIconVisibility").RefreshQuestIconVisibility = noop
     module("QuestieTooltips").RemoveQuest = noop
     module("QuestieCombatQueue").Queue = function(_, callback) callback() end
     module("QuestieTracker").Update, module("QuestieTracker").RemoveQuest = noop, noop

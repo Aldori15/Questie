@@ -8,6 +8,8 @@ local l10n = QuestieLoader:ImportModule("l10n")
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
+---@type MapIconVisibility
+local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type QuestieOptions
 local QuestieOptions = QuestieLoader:ImportModule("QuestieOptions")
 ---@type QuestieJourney
@@ -282,7 +284,7 @@ QuestieWorldMapButtonMixin = {
             QuestieJourney:ToggleJourneyWindow()
         elseif button == "RightButton" then
             if IsControlKeyDown() then
-                QuestieQuest:ToggleMapIcons(false)
+                MapIconVisibility.ToggleMapIcons(false)
                 RefreshClickState(self)
                 return
             elseif IsModifierKeyDown() then

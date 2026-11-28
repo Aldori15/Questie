@@ -16,6 +16,8 @@ local AutoRoute = QuestieLoader:ImportModule("AutoRoute")
 -------------------------
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
+---@type MapIconVisibility
+local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type QuestieMap
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
 ---@type QuestieCombatQueue
@@ -38,7 +40,7 @@ TrackerMenu.menuFrame = LibDropDown:Create_UIDropDownMenu("QuestieTrackerMenuFra
 local tinsert = table.insert
 
 local function _RefreshFocus(previousFocus)
-    QuestieQuest:RefreshQuestIconVisibility(previousFocus)
+    MapIconVisibility.RefreshQuestIconVisibility(previousFocus)
     QuestieCombatQueue:Queue(function() QuestieTracker:Update(true) end)
 end
 

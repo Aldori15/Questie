@@ -1,6 +1,7 @@
 ---@type QuestieMap
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap");
-local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
+---@type MapIconVisibility
+local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@class QuestieMapUtils
 QuestieMap.utils = QuestieMap.utils or {}
 
@@ -189,7 +190,7 @@ function QuestieMap.utils.MapExplorationUpdate()
             end
         end
     end
-    QuestieQuest:RefreshManualIconVisibility()
+    MapIconVisibility.RefreshManualIconVisibility()
 end
 
 local function _GetManualScaleProfile(frame, isMinimap)
