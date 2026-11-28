@@ -18,6 +18,7 @@ local QuestieIconVisibility = QuestieLoader:ImportModule("QuestieIconVisibility"
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type TrackerUtils
 local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
+local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 
 --- COMPATIBILITY ---
 local C_Map = QuestieCompat.C_Map
@@ -455,6 +456,18 @@ function _QuestieFrame:ShouldBeHidden()
     local iconType = data.Type -- v6.5.1 values: available, complete, manual, monster, object, item, event. This function is not called with manual.
     local questId = data.Id
     local isMinimap = self.miniMapIcon
+    local isObjective = iconType == "monster" or iconType == "object" or iconType == "event" or iconType == "item"
+
+    if profile.hideUnfocusedQuestObjectiveIcons and isObjective then
+        local focus = Questie.db.char.TrackerFocus
+        local focusType = type(focus)
+        -- Objective focus is saved as "questId objectiveIndex".
+        local focusedQuestId = focusType == "number" and focus
+            or (focusType == "string" and tonumber(focus:match("^(%d+)%s+%d+$")))
+        if focusedQuestId and questId ~= focusedQuestId and QuestiePlayer.currentQuestlog[focusedQuestId] then
+            return true
+        end
+    end
 
     --investigate quest and cache results to minimize DB lookups
     local repeatable = QuestieDB.IsRepeatable(questId)
@@ -473,7 +486,7 @@ function _QuestieFrame:ShouldBeHidden()
         or ((not profile.enableMapIcons) and (not isMinimap))
         or ((not profile.enableMiniMapIcons) and isMinimap)
         or ((not QuestieIconVisibility:IsEnabled("turnin", isMinimap)) and iconType == "complete")
-        or ((not QuestieIconVisibility:IsEnabled("objective", isMinimap)) and (iconType == "monster" or iconType == "object" or iconType == "event" or iconType == "item"))
+        or (isObjective and not QuestieIconVisibility:IsEnabled("objective", isMinimap))
         or (profile.hideUnexploredMapIcons and not QuestieMap.utils.IsExplored(self.UiMapID, self.x, self.y)) -- Hides unexplored map icons
         or (profile.hideUntrackedQuestsMapIcons and not QuestieQuest:ShouldShowQuestNotes(questId))           -- Hides untracked map icons
         or (data.ObjectiveData and data.ObjectiveData.HideIcons)

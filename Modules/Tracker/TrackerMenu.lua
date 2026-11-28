@@ -37,8 +37,8 @@ TrackerMenu.menuFrame = LibDropDown:Create_UIDropDownMenu("QuestieTrackerMenuFra
 
 local tinsert = table.insert
 
-local function _RefreshFocus()
-    QuestieQuest:RefreshQuestIconVisibility()
+local function _RefreshFocus(previousFocus)
+    QuestieQuest:RefreshQuestIconVisibility(previousFocus)
     QuestieCombatQueue:Queue(function() QuestieTracker:Update(true) end)
 end
 
@@ -58,8 +58,9 @@ TrackerMenu.addFocusOption = function(menu, quest, objective)
             text = l10n('Focus Objective'),
             func = function()
                 LibDropDown:CloseDropDownMenus()
+                local previousFocus = Questie.db.char.TrackerFocus
                 TrackerUtils:FocusObjective(quest.Id, objective.Index)
-                _RefreshFocus()
+                _RefreshFocus(previousFocus)
             end
         })
     end
@@ -420,8 +421,9 @@ TrackerMenu.addFocusUnfocusOption = function(menu, quest)
             text = l10n('Focus Quest'),
             func = function()
                 LibDropDown:CloseDropDownMenus()
+                local previousFocus = Questie.db.char.TrackerFocus
                 TrackerUtils:FocusQuest(quest.Id)
-                _RefreshFocus()
+                _RefreshFocus(previousFocus)
             end
         })
     end

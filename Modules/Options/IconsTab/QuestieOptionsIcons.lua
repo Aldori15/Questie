@@ -531,6 +531,19 @@ function QuestieOptions.tabs.icons:Initialize()
                     end)
                 end,
             },
+            hideUnfocusedQuestObjectiveIcons = {
+                type = "toggle",
+                order = 1.4,
+                name = function() return l10n("Only show focused quest objective icons") end,
+                desc = function() return l10n("When a quest is focused, hide other quests' objective icons.") end,
+                width = "full",
+                disabled = function() return not Questie.db.profile.enabled end,
+                get = function(info) return QuestieOptions:GetProfileValue(info) end,
+                set = function(info, value)
+                    QuestieOptions:SetProfileValue(info, value)
+                    _RefreshQuestIconsOnly()
+                end,
+            },
             quest_icon_toggles_group = {
                 type = "group",
                 order = 2,

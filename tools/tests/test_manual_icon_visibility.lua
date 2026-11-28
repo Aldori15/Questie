@@ -186,4 +186,86 @@ map.manualFrames.Inn[6727] = nil
 local beforeRemoval = explorationChecks
 finishRefresh()
 equal(explorationChecks, beforeRemoval, "removed pins are skipped during a pending refresh")
+
+do
+    local char = env.Questie.db.char
+    local pending
+    module("ThreadLib").Thread = function(callback) pending = coroutine.create(callback) end
+    module("QuestiePlayer").currentQuestlog = {[201] = true, [202] = true}
+    local partyUpdates = 0
+    module("QuestiePartyObjectives").ScheduleUpdate = function() partyUpdates = partyUpdates + 1 end
+
+    local function questIcon(questId, label, minimap, hidden)
+        local frame = icon(minimap)
+        frame.data = {Id = questId, Type = "monster", QuestData = {}}
+        frame.hidden = hidden
+        frame.FadeIn, frame.FadeOut = noop, noop
+        function frame:ShouldBeHidden()
+            return profile.hideUnfocusedQuestObjectiveIcons and char.TrackerFocus ~= nil and questId ~= 202
+        end
+        env[label] = frame
+        return frame
+    end
+
+    local oldWorld, oldMini = questIcon(201, "OldWorld", false, false), questIcon(201, "OldMini", true, false)
+    local newWorld, newMini = questIcon(202, "NewWorld", false, true), questIcon(202, "NewMini", true, true)
+    -- HBD has already dropped these pins from its displayed set while they were filtered.
+    env.pins = env.QuestieCompat.HBDPins
+    env.minimapPins, env.worldmapPins = {[newMini] = {}}, {[newWorld] = {}}
+    env.WorldMapFrame = {IsVisible = function() return true end}
+    env.WorldMapButton = {GetWidth = function() return 100 end, GetHeight = function() return 100 end}
+    env.QuestieCompat.GetCurrentUiMapID = function() return 1433 end
+    newWorld.Hide = function(self) self.visible = false end
+    env.HandleWorldMapPin = function(frame, _, mapID)
+        equal(frame, newWorld, "only restored world pin re-positioned")
+        equal(mapID, 1433, "restored pin uses displayed map")
+        frame.visible = true
+    end
+    local minimapTick
+    env.C_Timer = {After = function(_, callback) minimapTick = callback end}
+    env._StartMinimapOnUpdate = noop
+    env.UpdateMinimapPins = function(force)
+        equal(force, true, "restored minimap pin requests a forced sweep while stationary")
+        newMini.visible = not newMini.hidden
+    end
+    local file = assert(io.open("Compat/HBD.lua", "r"))
+    local source = file:read("*a")
+    file:close()
+    local refreshSource = assert(source:match("(local function QueueMinimapRefresh%(%).-)%s*local function ScheduleInitialMinimapZoomProbe"))
+    if setfenv then setfenv(assert(loadstring(refreshSource)), env)()
+    else assert(load(refreshSource, "HBD pin refresh", "t", env))() end
+
+    map.questIdFrames = {[201] = {"OldWorld", "OldMini"}, [202] = {"NewWorld", "NewMini"}}
+    for id = 1, 120 do
+        local name = "Unrelated" .. id
+        local frame = questIcon(id, name, false, true)
+        frame.FadeIn = function() error("focus switch should skip unrelated frames") end
+        map.questIdFrames[id] = {name}
+    end
+
+    profile.hideUnfocusedQuestObjectiveIcons = true
+    char.TrackerFocus = "202 1"
+    quest:RefreshQuestIconVisibility(201)
+    local ok, err = coroutine.resume(pending)
+    assert(ok, err)
+    equal(coroutine.status(pending), "dead", "focus switch finishes in one refresh tick")
+    equal(oldWorld.hidden, true, "previous world pins hide in the focus switch")
+    equal(oldMini.hidden, true, "previous minimap pins hide in the focus switch")
+    equal(newWorld.hidden, false, "new world pins show in the same tick")
+    equal(newMini.hidden, false, "new minimap pins show in the same tick")
+    equal(newWorld.visible, true, "world pin is re-positioned during the focus refresh")
+    assert(minimapTick, "restored minimap pin schedules a fresh placement")
+    minimapTick()
+    equal(newMini.visible, true, "minimap pin is visible without player movement")
+    equal(partyUpdates, 1, "party notes are still refreshed")
+
+    map.questIdFrames = {[201] = {"OldWorld", "OldMini"}, [202] = {"NewWorld", "NewMini"}}
+    char.TrackerFocus = nil
+    quest:RefreshQuestIconVisibility()
+    ok, err = coroutine.resume(pending)
+    assert(ok, err)
+    equal(oldWorld.hidden, false, "clearing focus restores other world pins")
+    equal(oldMini.hidden, false, "clearing focus restores other minimap pins")
+end
+
 print("Manual icon visibility: map toggles, quest-filter isolation, exploration and exemptions passed")

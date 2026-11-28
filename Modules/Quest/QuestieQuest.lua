@@ -208,11 +208,34 @@ function QuestieQuest.ToggleQuestNotes(showIcons)
     end)
 end
 
----Refreshes visibility for existing quest icons without rebuilding quest notes
-function QuestieQuest:RefreshQuestIconVisibility()
+local function _GetFocusQuestId(focus)
+    if type(focus) == "number" then return focus end
+    if type(focus) == "string" then return tonumber(focus:match("^(%d+)%s+%d+$")) end
+end
+
+---Refreshes visibility for existing quest icons without rebuilding quest notes.
+---@param previousFocus number|string|nil @The tracker focus before a focus change, if supplied
+function QuestieQuest:RefreshQuestIconVisibility(previousFocus)
     ThreadLib.Thread(function()
-        _QuestieQuest:_HideQuestIcons()
-        _QuestieQuest:_ShowQuestIcons()
+        local frames
+        if Questie.db.profile.hideUnfocusedQuestObjectiveIcons and previousFocus then
+            local previousId = _GetFocusQuestId(previousFocus)
+            local focusedId = _GetFocusQuestId(Questie.db.char.TrackerFocus)
+            local questLog = QuestiePlayer.currentQuestlog
+            if previousId and focusedId and questLog[previousId] and questLog[focusedId] then
+                -- Other quests stay filtered. Swap the two affected groups before either pass can yield.
+                frames = {
+                    [previousId] = QuestieMap.questIdFrames[previousId],
+                    [focusedId] = QuestieMap.questIdFrames[focusedId],
+                }
+            end
+        end
+        local restored = frames and {}
+        _QuestieQuest:_HideQuestIcons(frames)
+        _QuestieQuest:_ShowQuestIcons(frames, restored)
+        if restored and #restored > 0 then
+            QuestieCompat.HBDPins:RefreshRestoredPins(restored)
+        end
         if QuestiePartyObjectives.ScheduleUpdate then QuestiePartyObjectives:ScheduleUpdate() end
     end, 0, "Error in QuestieQuest.RefreshQuestIconVisibility")
 end
@@ -234,10 +257,10 @@ local function _GetValidQuestFrame(questId, frameList, frameName)
     return nil
 end
 
-function _QuestieQuest:_ShowQuestIcons()
+function _QuestieQuest:_ShowQuestIcons(frames, restored)
     local trackerHiddenQuests = Questie.db.char.TrackerHiddenQuests
     local yieldCount = 0
-    for questId, frameList in pairs(QuestieMap.questIdFrames) do
+    for questId, frameList in pairs(frames or QuestieMap.questIdFrames) do
         if (not trackerHiddenQuests) or (not trackerHiddenQuests[questId]) then -- Skip quests which are completely hidden from the Tracker menu
             for _, frameName in pairs(frameList) do -- this may seem a bit expensive, but its actually really fast due to the order things are checked
                 ---@type IconFrame
@@ -247,6 +270,7 @@ function _QuestieQuest:_ShowQuestIcons()
                     if (not Questie.db.char.TrackerHiddenObjectives) or (not Questie.db.char.TrackerHiddenObjectives[objectiveString]) then
                         if icon.hidden and (not icon:ShouldBeHidden()) then
                             icon:FakeShow()
+                            if restored then restored[#restored + 1] = icon end
                         end
                         if (icon.data.QuestData.FadeIcons or (icon.data.ObjectiveData and icon.data.ObjectiveData.FadeIcons)) and icon.data.Type ~= "complete" then
                             icon:FadeOut()
@@ -291,9 +315,9 @@ function _QuestieQuest:ShowManualIcons()
     end
 end
 
-function _QuestieQuest:_HideQuestIcons()
+function _QuestieQuest:_HideQuestIcons(frames)
     local yieldCount = 0
-    for questId, frameList in pairs(QuestieMap.questIdFrames) do
+    for questId, frameList in pairs(frames or QuestieMap.questIdFrames) do
         for _, frameName in pairs(frameList) do -- this may seem a bit expensive, but its actually really fast due to the order things are checked
             local icon = _GetValidQuestFrame(questId, frameList, frameName)
             if icon and (not icon.hidden) and icon:ShouldBeHidden() then -- check for function to make sure its a frame
