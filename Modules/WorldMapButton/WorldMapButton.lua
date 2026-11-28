@@ -235,7 +235,18 @@ local function UpdateTooltip(self)
     tooltip:AddLine(" ")
     local toggleLabel = Questie.db.profile.enabled and l10n('Hide Questie') or l10n('Show Questie')
     tooltip:AddDoubleLine(Questie:Colorize(l10n('Ctrl + Shift + Left Click'), 'lightBlue'), Questie:Colorize(toggleLabel, 'white'))
+    local worldMapShown = Questie.db.profile.enabled and Questie.db.profile.enableMapIcons
+    local worldMapLabel = worldMapShown and l10n('Hide Map Icons') or l10n('Show Map Icons')
+    tooltip:AddDoubleLine(Questie:Colorize(l10n('Ctrl + Right Click'), 'lightBlue'), Questie:Colorize(worldMapLabel, 'white'))
     tooltip:Show()
+end
+
+local function RefreshClickState(self)
+    local tooltip = GetTooltip(self)
+    if tooltip:IsShown() and tooltip:GetOwner() == self then
+        UpdateTooltip(self)
+    end
+    QuestieOptions:RefreshIfShown()
 end
 
 local function CloseFullscreenWorldMap()
@@ -250,17 +261,12 @@ end
 QuestieWorldMapButtonMixin = {
     OnLoad = function() end,
     OnHide = function() end,
-    OnMouseDown = function(_, button)
+    OnMouseDown = function(self, button)
         if button == "LeftButton" then
             if IsControlKeyDown() and IsShiftKeyDown() then
                 Questie.db.profile.enabled = (not Questie.db.profile.enabled)
                 QuestieQuest:ToggleNotes(Questie.db.profile.enabled)
-                local tooltip = GetTooltip(mapButton)
-                if tooltip:IsShown() and tooltip:GetOwner() == mapButton then
-                    UpdateTooltip(mapButton)
-                end
-
-                QuestieOptions:RefreshIfShown()
+                RefreshClickState(self)
                 return
             elseif IsShiftKeyDown() then
                 QuestieJourney:HideJourneyWindow()
@@ -275,7 +281,11 @@ QuestieWorldMapButtonMixin = {
             CloseFullscreenWorldMap()
             QuestieJourney:ToggleJourneyWindow()
         elseif button == "RightButton" then
-            if IsModifierKeyDown() then
+            if IsControlKeyDown() then
+                QuestieQuest:ToggleMapIcons(false)
+                RefreshClickState(self)
+                return
+            elseif IsModifierKeyDown() then
                 return
             end
 

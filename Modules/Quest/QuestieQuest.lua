@@ -193,6 +193,23 @@ function QuestieQuest:ToggleNotes(showIcons)
     end)
 end
 
+---Toggles icons on one map. When globally hidden, restore only the requested map.
+function QuestieQuest:ToggleMapIcons(minimap)
+    local profile = Questie.db.profile
+    local key = minimap and "enableMiniMapIcons" or "enableMapIcons"
+    if not profile.enabled then
+        local otherKey = minimap and "enableMapIcons" or "enableMiniMapIcons"
+        profile[otherKey] = false
+        profile[key] = true
+        profile.enabled = true
+    else
+        profile[key] = not profile[key]
+    end
+
+    self:RefreshQuestIconVisibility()
+    self:RefreshManualIconVisibility()
+end
+
 ---Updates all quest icons to ensure they are correctly shown/hidden
 ---@param showIcons boolean @ Whether to show or hide the icons
 function QuestieQuest.ToggleQuestNotes(showIcons)

@@ -445,6 +445,9 @@ function _QuestieFrame:FakeShow()
         if self.shouldBeShowing then
             self:Show();
         end
+        if self.miniMapIcon and HBDPins.RequestMinimapPinRefresh then
+            HBDPins:RequestMinimapPinRefresh(self)
+        end
     end
 end
 

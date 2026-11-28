@@ -16,6 +16,7 @@ local profile = {enabled = true, enableMapIcons = true, enableMiniMapIcons = tru
 env.Questie = {db = {profile = profile, char = {hidden = {}}}, Debug = noop}
 env.QuestieCompat = {HBD = {}, HBDPins = {}, C_Timer = {}}
 module("ThreadLib").ThreadInstant = function(callback) coroutine.wrap(callback)() end
+module("ThreadLib").Thread = module("ThreadLib").ThreadInstant
 module("AvailableQuests").CalculateAndDrawAll = noop
 local map = module("QuestieMap")
 local function loadModule(path)
@@ -77,6 +78,44 @@ for _, category in ipairs({{group = "any", id = -31}, {group = "Repair", id = 29
     quest:ToggleNotes(false)
     equal(world.hidden, false, "quest filters leave manual world markers visible")
     equal(mini.hidden, false, "quest filters leave manual minimap markers visible")
+end
+
+do
+    local function questIcon(minimap)
+        local frame = icon(minimap)
+        frame.data = {Id = 15, QuestData = {}, Type = "monster", ObjectiveIndex = 1}
+        frame.FadeIn = noop
+        function frame:ShouldBeHidden()
+            return not (profile.enabled and profile[self.miniMapIcon and "enableMiniMapIcons" or "enableMapIcons"])
+        end
+        return frame
+    end
+    env.QuestWorld, env.QuestMini = questIcon(false), questIcon(true)
+    env.ManualWorld, env.ManualMini = icon(false), icon(true)
+    map.questIdFrames = {[15] = {"QuestWorld", "QuestMini"}}
+    map.manualFrames = {Repair = {[2994] = {"ManualWorld", "ManualMini"}}}
+    local function expectPins(worldHidden, minimapHidden)
+        equal(env.QuestWorld.hidden, worldHidden, "world quest icon")
+        equal(env.ManualWorld.hidden, worldHidden, "world manual icon")
+        equal(env.QuestMini.hidden, minimapHidden, "minimap quest icon")
+        equal(env.ManualMini.hidden, minimapHidden, "minimap manual icon")
+    end
+    profile.enabled, profile.enableMapIcons, profile.enableMiniMapIcons = true, true, true
+    quest:ToggleMapIcons(true)
+    expectPins(false, true)
+    quest:ToggleMapIcons(false)
+    expectPins(true, true)
+    quest:ToggleMapIcons(true)
+    expectPins(true, false)
+    profile.enabled = false
+    quest:ToggleNotes(false)
+    expectPins(true, true)
+    quest:ToggleMapIcons(false)
+    equal(profile.enabled, true, "map shortcut restores master icon switch")
+    equal(profile.enableMiniMapIcons, false, "global restoration clears the other surface setting")
+    expectPins(false, true)
+    map.questIdFrames = {}
+    profile.enableMiniMapIcons = true
 end
 
 local explored = false
@@ -266,6 +305,54 @@ do
     assert(ok, err)
     equal(oldWorld.hidden, false, "clearing focus restores other world pins")
     equal(oldMini.hidden, false, "clearing focus restores other minimap pins")
+
+    -- With the minimap off, HBD clears the active pins and stops updating.
+    -- Use real frame hide/show methods so a visibility-flag change alone cannot pass.
+    loadModule("Modules/FramePool/QuestieFrame.lua")
+    local frameMethods = module("QuestieFrame").private
+    local function useRealVisibility(frame)
+        frame.FakeHide, frame.FakeShow = frameMethods.FakeHide, frameMethods.FakeShow
+        function frame:IsShown() return self.visible end
+        function frame:Show() self.visible = true end
+        function frame:Hide() self.visible = false end
+        frame.visible = true
+    end
+    newMini.ShouldBeHidden = function() return not profile.enableMiniMapIcons end
+    env.ManualMini = icon(true)
+    useRealVisibility(newMini)
+    useRealVisibility(env.ManualMini)
+    env.minimapPins[env.ManualMini] = {}
+    map.questIdFrames = {[202] = {"NewMini"}}
+    map.manualFrames = {Repair = {[2994] = {"ManualMini"}}}
+    profile.hideUnexploredMapIcons = false
+    profile.enabled, profile.enableMiniMapIcons = true, true
+    env._ShouldProcessQuestieMinimapPins = function() return profile.enabled and profile.enableMiniMapIcons end
+    local queued = 0
+    env.C_Timer.After = function(_, callback) queued = queued + 1; minimapTick = callback end
+    env._StartMinimapOnUpdate = function() env.minimapUpdating = true end
+    env.UpdateMinimapPins = function(force)
+        equal(force, true, "visibility restore forces the minimap sweep")
+        for pin in pairs(env.minimapPins) do
+            if not pin.hidden then pin:Show() end
+        end
+    end
+    local function toggleMinimap()
+        quest:ToggleMapIcons(true)
+        local success, message = coroutine.resume(pending)
+        assert(success, message)
+    end
+    toggleMinimap()
+    env.minimapUpdating = false
+    newMini:Hide()
+    env.ManualMini:Hide()
+    equal(queued, 0, "hiding minimap pins does not request a placement sweep")
+    toggleMinimap()
+    equal(env.minimapUpdating, true, "showing minimap pins restarts the updater")
+    equal(queued, 1, "quest and manual pins share one placement sweep")
+    equal(newMini.visible, false, "quest pin still needs HBD to place it")
+    minimapTick()
+    equal(newMini.visible, true, "stationary quest pin is restored")
+    equal(env.ManualMini.visible, true, "stationary manual pin is restored")
 end
 
 print("Manual icon visibility: map toggles, quest-filter isolation, exploration and exemptions passed")

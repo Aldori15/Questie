@@ -399,6 +399,17 @@ function MinimapIcon:Init()
     end
 end
 
+local function RefreshClickState()
+    if minimapButton and minimapButton:IsMouseOver() then
+        local onEnter = minimapButton:GetScript("OnEnter")
+        if onEnter then
+            GameTooltip:Hide()
+            onEnter(minimapButton)
+        end
+    end
+    QuestieOptions:RefreshIfShown()
+end
+
 function _MinimapIcon:CreateDataBrokerObject()
     local LDBDataObject = LibStub("LibDataBroker-1.1"):NewDataObject("Questie", {
         type = "data source",
@@ -415,15 +426,7 @@ function _MinimapIcon:CreateDataBrokerObject()
                     Questie.db.profile.enabled = (not Questie.db.profile.enabled)
                     QuestieQuest:ToggleNotes(Questie.db.profile.enabled)
 
-                    if minimapButton and minimapButton:IsMouseOver() then
-                        local onEnter = minimapButton:GetScript("OnEnter")
-                        if onEnter then
-                            GameTooltip:Hide()
-                            onEnter(minimapButton)
-                        end
-                    end
-
-                    QuestieOptions:RefreshIfShown()
+                    RefreshClickState()
                     return;
                 elseif IsShiftKeyDown() then
                     QuestieJourney:HideJourneyWindow()
@@ -439,7 +442,8 @@ function _MinimapIcon:CreateDataBrokerObject()
                 return;
             elseif button == "RightButton" then
                 if IsControlKeyDown() then
-                    MinimapIcon:SetShown(false)
+                    QuestieQuest:ToggleMapIcons(true)
+                    RefreshClickState()
                     return;
                 elseif IsModifierKeyDown() then
                     return;
@@ -465,7 +469,9 @@ function _MinimapIcon:CreateDataBrokerObject()
             tooltip:AddLine(" ")
             local toggleLabel = Questie.db.profile.enabled and l10n('Hide Questie') or l10n('Show Questie')
             tooltip:AddDoubleLine(Questie:Colorize(l10n('Ctrl + Shift + Left Click'), 'lightBlue'), Questie:Colorize(toggleLabel, 'white'))
-            tooltip:AddDoubleLine(Questie:Colorize(l10n('Ctrl + Right Click'), 'lightBlue'), Questie:Colorize(l10n('Hide Minimap Button'), 'white'))
+            local minimapShown = Questie.db.profile.enabled and Questie.db.profile.enableMiniMapIcons
+            local minimapLabel = minimapShown and l10n('Hide Minimap Icons') or l10n('Show Minimap Icons')
+            tooltip:AddDoubleLine(Questie:Colorize(l10n('Ctrl + Right Click'), 'lightBlue'), Questie:Colorize(minimapLabel, 'white'))
         end,
     });
 

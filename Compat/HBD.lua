@@ -916,6 +916,13 @@ local function QueueMinimapRefresh()
     end)
 end
 
+-- Restoring a registered pin must wake the updater if minimap icons were off.
+function pins:RequestMinimapPinRefresh(pin)
+    if minimapPins[pin] and _ShouldProcessQuestieMinimapPins() then
+        QueueMinimapRefresh()
+    end
+end
+
 -- A pin can become eligible again without a map event or player movement.
 function pins:RefreshRestoredPins(restored)
     local minimapChanged
