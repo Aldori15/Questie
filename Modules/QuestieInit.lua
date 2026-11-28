@@ -115,6 +115,20 @@ local startupFailed = false
 local startupTicker, optionsTicker, groupSyncTicker
 local startupComplete, optionsComplete = false, false
 
+local compiledDatabaseKeys = {
+    "npcBin", "npcPtrs", "questBin", "questPtrs", "objBin", "objPtrs", "itemBin", "itemPtrs",
+}
+
+local function HasCompleteCompiledDatabase(global)
+    for _, key in ipairs(compiledDatabaseKeys) do
+        local data = global[key]
+        if type(data) ~= "string" or data == "" then
+            return false
+        end
+    end
+    return true
+end
+
 local function StopStartup(id, report)
     if startupFailed then return end
     startupFailed = true
@@ -251,15 +265,14 @@ QuestieInit.Stages[1] = function() -- run as a coroutine
 
     local dbCompiled = false
 
-    local dbIsCompiled, dbCompiledOnVersion, dbCompiledLang, dbCompiledSchemaVersion
-
-    dbIsCompiled = Questie.db.global.dbIsCompiled or false
-    dbCompiledOnVersion = Questie.db.global.dbCompiledOnVersion
-    dbCompiledLang = Questie.db.global.dbCompiledLang
-    dbCompiledSchemaVersion = Questie.db.global.dbCompiledSchemaVersion
-
-    -- Check if the DB needs to be recompiled
-    if (not dbIsCompiled) or (QuestieLib:GetAddonVersionString() ~= dbCompiledOnVersion) or (l10n:GetUILocale() ~= dbCompiledLang) or (dbCompiledSchemaVersion ~= QuestieDBCompiler.compiledSchemaVersion) then
+    local global = Questie.db.global
+    if not global.dbIsCompiled
+        or global.dbCompiledOnVersion ~= QuestieLib:GetAddonVersionString()
+        or global.dbCompiledLang ~= l10n:GetUILocale()
+        or global.dbCompiledSchemaVersion ~= QuestieDBCompiler.compiledSchemaVersion
+        or not HasCompleteCompiledDatabase(global) then
+        -- A partial or interrupted rebuild must be retried on the next startup.
+        global.dbIsCompiled = false
         Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieInit:Stage1] DB compile beginning.")
         print("\124cFFAAEEFF" .. l10n("Questie DB has updated!") .. "\124r\124cFFFF6F22 " .. l10n("Data is being processed, this may take a few moments and cause some lag..."))
         loadFullDatabase()
