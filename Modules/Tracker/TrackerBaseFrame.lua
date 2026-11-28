@@ -518,6 +518,8 @@ function TrackerBaseFrame:OnProfileChange()
         return
     end
 
+    TrackerFadeTicker.RefreshTrackerAlpha()
+
     if QuestieTrackerLoc then
         baseFrame:ClearAllPoints()
         baseFrame:SetPoint(QuestieTrackerLoc[1], QuestieTrackerLoc[2], QuestieTrackerLoc[3], QuestieTrackerLoc[4], QuestieTrackerLoc[5])

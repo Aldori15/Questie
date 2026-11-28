@@ -125,6 +125,7 @@ function QuestieOptionsDefaults:Load()
             trackerBorderEnabled = false,
             currentBorderEnabled = false,
             trackerBackdropFader = false,
+            trackerFadeTracker = false,
             currentBackdropFader = false,
             sizerHidden = false,
             listAchievementsFirst = false,

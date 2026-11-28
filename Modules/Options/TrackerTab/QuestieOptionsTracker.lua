@@ -9,6 +9,8 @@ local QuestieOptionsUtils = QuestieLoader:ImportModule("QuestieOptionsUtils")
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
 ---@type TrackerBaseFrame
 local TrackerBaseFrame = QuestieLoader:ImportModule("TrackerBaseFrame")
+---@type TrackerFadeTicker
+local TrackerFadeTicker = QuestieLoader:ImportModule("TrackerFadeTicker")
 ---@type TrackerLinePool
 local TrackerLinePool = QuestieLoader:ImportModule("TrackerLinePool")
 ---@type TrackerUtils
@@ -599,6 +601,19 @@ function QuestieOptions.tabs.tracker:Initialize()
                         set = function(_, value)
                             Questie.db.profile.trackerShowPlayButtons = value
                             QuestieTracker:Update(true)
+                        end,
+                    },
+                    fadeTracker = {
+                        type = "toggle",
+                        order = 6.4,
+                        width = 1.5,
+                        name = function() return l10n("Fade Tracker") end,
+                        desc = function() return l10n("If checked, the whole Questie Tracker will fade and become fully transparent when not in use.") end,
+                        disabled = function() return not Questie.db.profile.trackerEnabled end,
+                        get = function() return Questie.db.profile.trackerFadeTracker end,
+                        set = function(_, value)
+                            Questie.db.profile.trackerFadeTracker = value
+                            TrackerFadeTicker.RefreshTrackerAlpha()
                         end,
                     },
                     disableHoverFade = {
