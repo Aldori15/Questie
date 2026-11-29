@@ -329,6 +329,22 @@ do
     tests = tests + 1
 end
 
+-- Redrawing a completed quest can repopulate special objectives without their own completion flags.
+for _, inferred in ipairs({false, true}) do
+    local s = setup(false)
+    s.module:UpdateObjectiveNotes(s.quest); s.runJobs()
+    s.finish(inferred); s.runJobs()
+    equal(s.count("item"), 0, "completion clears the source pins")
+
+    -- SmoothReset also repopulates special objectives through this same draw path.
+    s.module:UpdateObjectiveNotes(s.quest); s.runJobs()
+    local case = inferred and "inferred completion" or "native completion"
+    equal(s.count("item"), 0, "source pins stay hidden after redrawing: " .. case)
+    equal(s.count("complete"), 2, "the turn-in pins stay visible: " .. case)
+    equal(s.tooltips.m_1, true, "redraw preserves objective tooltips: " .. case)
+    tests = tests + 1
+end
+
 -- An asynchronous completion callback must not revive a rewarded/abandoned quest.
 do
     local s = setup(true)

@@ -1285,6 +1285,8 @@ local function _IsCurrentObjectiveDraw(quest, objective, spawnCache, acceptance)
 
     local status = quest:IsComplete()
     if QuestiePlayer.currentQuestlog[quest.Id] ~= quest
+        -- Questie can finish the quest before the client updates its completion flag.
+        or (quest.WasComplete and not objective.Optional)
         or (objective.Optional and (not _IsQuestInLog(quest.Id) or quest.HideIcons
             or (Questie.db.char.hidden and Questie.db.char.hidden[quest.Id]) or not QuestieQuest:ShouldShowQuestNotes(quest.Id)))
         or (status ~= 0 and not (objective.Optional and status == 1 and not next(quest.ObjectiveData or {}))) then
