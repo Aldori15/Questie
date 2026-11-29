@@ -634,6 +634,43 @@ function QuestieOptions.tabs.general:Initialize()
                             Questie.db.profile.objectiveProgressSoundChoiceName = value
                         end,
                     },
+                    questItemLootedSound = {
+                        type = "toggle",
+                        order = 9.11,
+                        name = function() return l10n('Quest starting item looted'); end,
+                        desc = function() return l10n('Play a short sound when you loot an item that starts a quest.'); end,
+                        width = 1.2,
+                        get = function() return Questie.db.profile.soundOnQuestItemLooted; end,
+                        set = function(_, value)
+                            Questie.db.profile.soundOnQuestItemLooted = value
+                        end,
+                    },
+                    questItemLootedSoundButton = {
+                        type = "execute",
+                        order = 9.12,
+                        name = "",
+                        width = 0.5,
+                        image = function()
+                            return "Interface\\OptionsFrame\\VoiceChat-Play", 15, 15
+                        end,
+                        func = function()
+                            PlaySoundFile(Sounds.GetSelectedSoundFile(Questie.db.profile.questItemLootedSoundChoiceName), "Master")
+                        end,
+                    },
+                    questItemLootedSoundChoice = {
+                        type = "select",
+                        order = 9.13,
+                        values = _GetObjectiveProgressSoundChoices,
+                        sorting = _GetSortedOptions(_GetObjectiveProgressSoundChoices),
+                        style = 'dropdown',
+                        name = function() return l10n('Quest Starting Item Sound Selection'); end,
+                        desc = function() return l10n('The sound you hear when you loot an item that starts a quest'); end,
+                        get = function() return Questie.db.profile.questItemLootedSoundChoiceName; end,
+                        disabled = function() return not Questie.db.profile.soundOnQuestItemLooted; end,
+                        set = function(_, value)
+                            Questie.db.profile.questItemLootedSoundChoiceName = value
+                        end,
+                    },
                     soundDelay = {
                         type = "range",
                         order = 10.0,

@@ -51,6 +51,13 @@ function Sounds.PlayQuestComplete()
     PlaySoundFile(Sounds.GetSelectedSoundFile(Questie.db.profile.questCompleteSoundChoiceName), "Master")
 end
 
+function Sounds.PlayQuestItemLooted()
+    local profile = Questie.db.profile
+    if profile.soundOnQuestItemLooted then
+        PlaySoundFile(Sounds.GetSelectedSoundFile(profile.questItemLootedSoundChoiceName), "Master")
+    end
+end
+
 function Sounds.GetSelectedSoundFile(typeSelected)
     local soundFile = soundTable[typeSelected] or LSM30:Fetch("sound", typeSelected)
     -- The 3.3.5 game archive uses .wav names for built-in sounds.

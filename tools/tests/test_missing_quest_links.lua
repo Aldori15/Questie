@@ -65,6 +65,8 @@ module("QuestieEvent").IsEventQuest = function() return false end
 loadModule("Compat/QuestLog.lua")
 loadModule("Modules/QuestLinks/Link.lua")
 loadModule("Modules/QuestLinks/ChatFilter.lua")
+env.LibStub = function() return {} end
+loadModule("Modules/Sounds.lua")
 loadModule("Modules/QuestieAnnounce.lua")
 loadModule("Modules/Quest/BreadcrumbQuests.lua")
 local link, announce = module("QuestieLink"), module("QuestieAnnounce")
@@ -140,6 +142,28 @@ for _, items in ipairs({true, false}) do
     end
 end
 env.GetItemInfo = getItemInfo
+
+-- The quest starter sound uses the same loot lookup, independently of chat preferences.
+local sounds = {}
+env.PlaySoundFile = function(path, channel)
+    equal(channel, "Master", "quest starter sound uses the Wrath sound channel")
+    sounds[#sounds + 1] = path
+end
+profile.questAnnounceItems = false
+profile.questItemLootedSoundChoiceName = "Window Close"
+local starterLoot = "|Hitem:1972|h[Westfall Deed]|h"
+announce:ItemLooted(starterLoot, "Player", nil, nil, "Player")
+equal(#sounds, 0, "starter sound is opt-in")
+profile.soundOnQuestItemLooted = true
+local beforeSound = #printed
+announce:ItemLooted(starterLoot, "Player", nil, nil, "Player")
+equal(sounds[1], "Sound/Interface/AuctionWindowClose.wav", "own starter loot plays the selected Wrath sound")
+equal(#printed, beforeSound, "sound does not enable chat announcements")
+announce:ItemLooted(starterLoot, "OtherPlayer", nil, nil, "")
+itemQuestId = 0
+announce:ItemLooted("|Hitem:117|h[Tough Jerky]|h", "Player", nil, nil, "Player")
+equal(#sounds, 1, "another player's loot and ordinary loot stay silent")
+profile.soundOnQuestItemLooted = false
 
 -- Exercise quest-link progress with the original sparse objective indices.
 local addPlayerProgress
