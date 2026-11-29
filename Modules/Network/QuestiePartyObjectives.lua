@@ -37,7 +37,6 @@ local GetQuestLogIndexByID = QuestieCompat.GetQuestLogIndexByID
 local CallErrorHandler = CallErrorHandler or geterrorhandler()
 
 local MAX_GROUP_SIZE = 5
-local MAX_PARTY_ICONS = 500
 local CHUNK_SIZE = 10
 local ICONS_PER_FRAME = 50
 
@@ -50,6 +49,7 @@ local typeCharToFull = {
 local drawnByQuest = {}
 local spawnListCache = {}
 local drawnIconCount = 0
+local lastPartyIconLimit, lastPartyFilterDistance
 
 -- Scheduling state.
 local dirtyQuests = {}
@@ -272,7 +272,8 @@ end
 
 -- Draw only objectives not already supplied by the local quest pipeline.
 local function _DrawQuest(questId, generation, neededIndices, reportedIndices, drawSpecials, signature)
-    if drawnIconCount >= MAX_PARTY_ICONS then return end
+    local iconLimit = Questie.db.profile.partyIconLimit
+    if drawnIconCount >= iconLimit then return end
 
     local quest = QuestieDB.GetQuest(questId)
     if not (quest and quest.ObjectiveData) then
@@ -299,7 +300,7 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
     end
 
     for objectiveIndex, remoteObjective in pairs(neededIndices) do
-        if drawnIconCount + iconCount >= MAX_PARTY_ICONS then
+        if drawnIconCount + iconCount >= iconLimit then
             completeDraw = false
             break
         end
@@ -364,7 +365,7 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
                 return
             end
             local objectiveIconCount = _CountIcons(objective)
-            if drawnIconCount + iconCount + objectiveIconCount > MAX_PARTY_ICONS then
+            if drawnIconCount + iconCount + objectiveIconCount > iconLimit then
                 completeDraw = false
                 _UnloadObjectivesLater({objective})
                 objectives[#objectives] = nil
@@ -397,7 +398,7 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
 
     local specialCounter = 0
     for _, special in ipairs(visibleSpecialObjectives) do
-        if drawnIconCount + iconCount >= MAX_PARTY_ICONS then
+        if drawnIconCount + iconCount >= iconLimit then
             completeDraw = false
             break
         end
@@ -434,7 +435,7 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
             return
         end
         local objectiveIconCount = _CountIcons(objective)
-        if drawnIconCount + iconCount + objectiveIconCount > MAX_PARTY_ICONS then
+        if drawnIconCount + iconCount + objectiveIconCount > iconLimit then
             completeDraw = false
             _UnloadObjectivesLater({objective})
             objectives[#objectives] = nil
@@ -550,6 +551,14 @@ _ProcessQueue = function(queue, index, generation)
 end
 
 _ProcessScheduled = function()
+    local profile = Questie.db.profile
+    if lastPartyIconLimit ~= profile.partyIconLimit or lastPartyFilterDistance ~= profile.partyObjectiveFilterDistance then
+        -- Quest signatures only describe objectives. A settings change invalidates the shared pin budget and layout.
+        lastPartyIconLimit, lastPartyFilterDistance = profile.partyIconLimit, profile.partyObjectiveFilterDistance
+        QuestiePartyObjectives:Clear()
+        fullRefreshPending = true
+    end
+
     if processing then
         _ScheduleProcessing()
         return

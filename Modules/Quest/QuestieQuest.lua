@@ -1758,9 +1758,9 @@ end
 ---Returns true if coords are far enough from every already-placed icon in the same zone.
 ---@param coords table  {x, y} in zone-local coordinates (numeric indices)
 ---@param placed table  array of {x, y} coords already placed in this zone
+---@param minDist number minimum distance between objective pins
 ---@return boolean
-local function _HasProperDistanceToAlreadyPlacedObjectives(coords, placed)
-    local minDist = Questie.db.profile.objectiveFilterDistance
+local function _HasProperDistanceToAlreadyPlacedObjectives(coords, placed, minDist)
     if minDist == 0 then
         return true
     end
@@ -1775,6 +1775,8 @@ end
 _DrawObjectiveIcons = function(questId, iconsToDraw, objective, maxPerType)
     Questie.Debug(Questie.DEBUG_INFO, "[QuestieQuest:_DrawObjectiveIcons] Adding Icons for quest:", questId)
 
+    local profile = Questie.db.profile
+    local minDist = objective.IsPartyObjective and profile.partyObjectiveFilterDistance or profile.objectiveFilterDistance
     local spawnedIconCount = 0
     local icon
     local iconPerZone = {}
@@ -1818,7 +1820,7 @@ _DrawObjectiveIcons = function(questId, iconsToDraw, objective, maxPerType)
             end
 
             local coords = {icon.x, icon.y}
-            if _HasProperDistanceToAlreadyPlacedObjectives(coords, alreadyPlacedByZone[zoneKey]) then
+            if _HasProperDistanceToAlreadyPlacedObjectives(coords, alreadyPlacedByZone[zoneKey], minDist) then
                 local spawnedObjective = objective.AlreadySpawned[icon.AlreadySpawnedId]
                 if (not spawnedObjective) then
                     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest] Skipping malformed objective icon with missing spawn cache:", questId, icon.AlreadySpawnedId, icon.zone)

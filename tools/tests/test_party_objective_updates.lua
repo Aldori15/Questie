@@ -57,7 +57,8 @@ local function setup()
         end
         return count
     end
-    env.Questie = {db = {profile = {showPartyQuestObjectives = true, enableObjectives = true}}, Debug = function() end}
+    env.Questie = {db = {profile = {showPartyQuestObjectives = true, enableObjectives = true,
+        partyIconLimit = 500, partyObjectiveFilterDistance = 2}}, Debug = function() end}
     env.QUEST_MONSTERS_KILLED, env.QUEST_ITEMS_NEEDED, env.QUEST_OBJECTS_FOUND = "%s slain: %d/%d", "%s: %d/%d", "%s: %d/%d"
     env.UnitIsConnected = function() return s.online end
     env.CallErrorHandler = function(message) s.errors[#s.errors + 1] = tostring(message) end
@@ -325,4 +326,28 @@ do
     big.update()
     assert(big.active() <= 500, "party icon limit remains enforced")
 end
-print("Party objective updates passed: reuse, shared quests, extras, visibility, batched cleanup and cancellation")
+do
+    local s = setup()
+    s.quest(1)
+    s.quest(2)
+    s.update()
+    equal(s.active(), 2, "both party quests are drawn at the default limit")
+    local profile = s.env.Questie.db.profile
+    profile.partyIconLimit = 1
+    s.update()
+    equal(s.active(), 1, "lowering the limit removes existing excess pins")
+    profile.partyIconLimit = 0
+    s.update()
+    equal(s.active(), 0, "a zero limit removes all party pins")
+    profile.partyIconLimit = 500
+    s.update()
+    equal(s.active(), 2, "raising the limit restores unchanged objectives")
+
+    local draws = s.draws
+    profile.partyObjectiveFilterDistance = 0
+    s.update()
+    equal(s.draws, draws + 2, "spacing changes rebuild both already drawn quests")
+    s.update()
+    equal(s.draws, draws + 2, "routine refresh still reuses unchanged pins")
+end
+print("Party objective updates passed: reuse, settings, shared quests, extras, visibility, batched cleanup and cancellation")

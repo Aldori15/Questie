@@ -67,7 +67,7 @@ visibility.RefreshQuestIconVisibility = function()
 end
 loader:CreateModule("QuestieNameplate").HideCurrentFrames = forbidden
 loader:CreateModule("QuestieOptionsDefaults").Load = function() return {profile = {}} end
-loader:CreateModule("QuestieOptionsUtils").Spacer = function() return {} end
+loadModule("Modules/Options/QuestieOptionsUtils.lua")
 local l10n = loader:CreateModule("l10n")
 setmetatable(l10n, {__call = function(_, value) return value end})
 

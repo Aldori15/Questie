@@ -7,6 +7,8 @@ function QuestieOptionsDefaults:Load()
             resetDailyQuests = true,
             weeklyResetDay = 4,
             objectiveFilterDistance = 2,
+            partyObjectiveFilterDistance = 2,
+            partyIconLimit = 500,
             spawnFilterDistance = 28,
             availableIconLimit = 30,
             enableIconLimit = false,

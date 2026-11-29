@@ -480,7 +480,7 @@ assert(#sent == beforeSolo + 1 and sent[#sent].message == "HELLO~1", "solo roste
 comms:ResetAll()
 roster, connected = {"Tankbot", "Human"}, {}
 loadAddon(); hello()
-local coordinates = {[12]={{40,50}}}
+local coordinates = {[12]={{40,50}, {41,50}}}
 quests[400] = {Id=400, Objectives={}, ObjectiveData={
     {Type="killcredit", RootId=900, IdList={901,902}, Text="Credit target"},
     {Type="event", Text="Explore here", Coordinates=coordinates},
@@ -506,6 +506,8 @@ Questie.Debug = function() end
 Questie.Error = function(...) renderErrors[#renderErrors+1] = table.concat({...}, " ") end
 Questie.db.profile.showPartyQuestObjectives = true
 Questie.db.profile.objectiveFilterDistance = 0
+Questie.db.profile.partyObjectiveFilterDistance = 2
+Questie.db.profile.partyIconLimit = 500
 QuestieCompat.C_Timer = {After=function() end}
 QuestieCompat.C_QuestLog = {}
 QuestieCompat.GetQuestLogIndexByID = function() return nil end
@@ -524,10 +526,13 @@ module("CommsVisibility").ShouldShowPartyObjective = function() return true end
 module("QuestieLib").ColorWheel = function() return {} end
 module("QuestieLib").GetFullObjectiveText = function(text) return text end
 module("QuestieLib").Euclid = function(_, x1,y1,x2,y2) return math.sqrt((x1-x2)^2+(y1-y2)^2) end
+module("QuestieLib").GetSpawnDistance = function(a, b)
+    return math.sqrt(((a[1] - b[1]) * 1.5)^2 + (a[2] - b[2])^2)
+end
 module("QuestieCorrections").questNPCBlacklist = {}
 module("QuestieDB").QueryNPCSingle = function(id, field)
     if field == "name" then return "NPC"..id end
-    if field == "spawns" then return coordinates end
+    if field == "spawns" then return id == 902 and {[12]={{50,50}}} or coordinates end
     if field == "rank" then return 0 end
     if field == "waypoints" then return {} end
 end
@@ -570,4 +575,13 @@ for _, pin in ipairs(mapPins) do
 end
 assert(creditTargets[901] and creditTargets[902], "native kill-credit party targets were not drawn")
 assert(events == 1 and specials == 1, "native event/special map rendering failed")
+local firstNewPin = #mapPins + 1
+Questie.db.profile.partyObjectiveFilterDistance = 0
+module("QuestiePartyObjectives"):Update()
+assert(#renderErrors == 0, table.concat(renderErrors, "\n"))
+local newEvents = 0
+for index = firstNewPin, #mapPins do
+    if mapPins[index].data.ObjectiveIndex == 2 then newEvents = newEvents + 1 end
+end
+assert(newEvents == 2, "zero party spacing restored both event pins")
 print("Questie Playerbots: native comms, tooltips, map rendering, objectives and lifecycle passed")
