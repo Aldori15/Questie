@@ -473,6 +473,7 @@ do
     db.DoableStates = {WRONG_RACE = 1, WRONG_CLASS = 2, PROFESSION_MISSING = 3, PROFESSION_SPECIALIZATION = 4}
     db.GetQuest = function() end
     db.QueryQuestSingle = function(id, field) if field == "nextQuestInChain" then return id < 3 and id + 1 or 0 end end
+    db.GetQuestChainSuccessor = function(id) return db.QueryQuestSingle(id, "nextQuestInChain") or 0 end
     db.IsDoableVerbose = function(id) return "Unavailable", true, reasons[id] end
     mods.QuestieCorrections.hiddenQuests, mods.QuestieCorrections.questTooltipHints = {}, {}
     mods.QuestieReputation.GetReputationReward = function() end

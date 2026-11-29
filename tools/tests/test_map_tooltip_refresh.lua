@@ -186,6 +186,7 @@ local function renderChain(links, config)
     db.DoableStates = {WRONG_RACE = "race", WRONG_CLASS = "class",
         PROFESSION_MISSING = "profession", PROFESSION_SPECIALIZATION = "specialization"}
     db.QueryQuestSingle = function(id, field) return links[id] and links[id][field] end
+    db.GetQuestChainSuccessor = function(id) return db.QueryQuestSingle(id, "nextQuestInChain") or 0 end
     db.IsDoableVerbose = function(id) return false, nil, config.reasons and config.reasons[id] end
     s.modules.QuestXP.GetQuestRewardMoney = function() return 0 end
     s.modules.QuestieCorrections.hiddenQuests = config.hidden or {}

@@ -1570,6 +1570,7 @@ modules.QuestieDB.QueryQuestSingle = function(_, field)
     if field == "requiredLevel" or field == "questLevel" then return 70 end
 end
 modules.QuestieDB.IsRepeatable = function() return false end
+modules.QuestieDB.GetQuestChainSuccessor = function() return 0 end
 modules.QuestieDB.IsDoableVerbose = function() return "", false end
 modules.QuestieDB.GetNPC = function() return {id = 1, name = "NPC"} end
 assert(loadfile("Modules/Journey/QuestDetailsFrame.lua", "t", env))()

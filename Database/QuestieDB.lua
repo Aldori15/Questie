@@ -2074,6 +2074,15 @@ function QuestieDB.HasQuestData(questId)
     return type(name) == "string" and name:find("%S") ~= nil
 end
 
+--- Returns the follow-up shown in Journey and tooltips.
+function QuestieDB.GetQuestChainSuccessor(questId)
+    local successor = QuestieDB.QueryQuestSingle(questId, "nextQuestInChain")
+    if successor and successor ~= 0 then
+        return successor
+    end
+    return QuestieDB.questDisplayChainLinks and QuestieDB.questDisplayChainLinks[questId] or 0
+end
+
 local questStartQueryOrder = {"name", "startedBy", "objectivesText", "specialFlags"}
 
 ---Available icons need starter/display data, not objective spawn lists.

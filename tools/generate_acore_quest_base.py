@@ -300,18 +300,21 @@ def _chain_actors(relation):
             for actor in relation.get(kind, {}).values()}
 
 
+def _chain_successors(source, active, fields):
+    successors = {}
+    for child in active:
+        for field in fields:
+            for parent in source[child].get(field, {}).values():
+                successors.setdefault(parent, set()).add(child)
+    return successors
+
+
 def build_chain_selections(source, records, excluded=()):
     """Infer faction handoffs from completed prerequisites and shared quest givers."""
     faction_masks = {"Alliance": 1101, "Horde": 690}
     result = {team: {} for team in faction_masks}
     active = set(source) - set(excluded)
-    successors = {}
-    for child in active:
-        row = source[child]
-        for field in ("s:preQuestSingle", "s:preQuestGroup"):
-            for parent in row.get(field, {}).values():
-                successors.setdefault(parent, set()).add(child)
-
+    successors = _chain_successors(source, active, ("s:preQuestSingle", "s:preQuestGroup"))
     for parent, children in sorted(successors.items()):
         if parent not in active or parent not in records or len(children) != 2 or not children <= records.keys():
             continue
@@ -336,6 +339,33 @@ def build_chain_selections(source, records, excluded=()):
             if handoff:
                 for team, mask in faction_masks.items():
                     result[team][parent] = {"s:nextQuestInChain": by_race_mask[mask]}
+    return result
+
+
+def build_display_chain_links(source, records, addon_handoffs, faction_chains, excluded=()):
+    """Use corroborated addon links for the UI without changing quest eligibility."""
+    active = set(source) - set(excluded)
+    shipped = active & records.keys()
+    faction_parents = set().union(*(links.keys() for links in faction_chains.values()))
+    successors = _chain_successors(source, active, ("s:preQuestSingle", "s:preQuestGroup"))
+    result = {}
+    for key, child in addon_handoffs.items():
+        parent = int(key)
+        if parent not in shipped or child not in shipped or parent in faction_parents:
+            continue
+        parent_row, child_row = records[parent], records[child]
+        if (source[parent].get("s:nextQuestInChain") or parent_row.get("s:nextQuestInChain")
+                or source[parent].get("s:breadcrumbForQuestId") or successors.get(parent) != {child}):
+            continue
+        if any(set(row.get("s:preQuestSingle", {}).values()) != {parent}
+               or row.get("s:preQuestGroup") or row.get("s:parentQuest") or row.get("s:breadcrumbForQuestId")
+               for row in (source[child], child_row)):
+            continue
+        if any(child_row.get(field, 0) not in (0, parent_row.get(field, 0))
+               for field in ("s:requiredRaces", "s:requiredClasses")):
+            continue
+        if _chain_actors(parent_row.get("s:finishedBy", {})) & _chain_actors(child_row.get("s:startedBy", {})):
+            result[parent] = child
     return result
 
 
@@ -377,7 +407,8 @@ def compact_guide_labels(row):
     return {**row, "s:extraObjectives": encoded}
 
 
-def write_stream(stream, records, starter_selections=None, event_tooltips=None, optional_objectives=None):
+def write_stream(stream, records, starter_selections=None, event_tooltips=None, optional_objectives=None,
+                 display_chain_links=None):
     stream.write('-- Generated from AzerothCore source and explicit Questie compatibility data.\n')
     stream.write('-- Generator: tools/generate_acore_quest_base.py\n')
     stream.write('local QuestieDB = QuestieLoader:ImportModule("QuestieDB")\n\nQuestieDB.questKeys = {\n')
@@ -408,16 +439,23 @@ def write_stream(stream, records, starter_selections=None, event_tooltips=None, 
             for quest_id, fields in sorted(starter_selections[faction].items()):
                 stream.write(f'    [{quest_id}] = {lua_value({"n:" + str(KEYS[field]): value for field, value in fields.items()})},\n')
             stream.write(ending)
+    if display_chain_links:
+        stream.write("\n-- Source-backed quest follow-ups for Journey and map tooltips.\n")
+        stream.write('QuestieDB.questDisplayChainLinks = {\n')
+        for parent, child in sorted(display_chain_links.items()):
+            stream.write(f'    [{parent}] = {child},\n')
+        stream.write('}\n')
 
 
-def candidate_size(records, starter_selections=None, event_tooltips=None, optional_objectives=None):
+def candidate_size(records, starter_selections=None, event_tooltips=None, optional_objectives=None,
+                   display_chain_links=None):
     class ByteCounter:
         size = 0
 
         def write(self, value):
             self.size += len(value.encode("utf-8"))
     counter = ByteCounter()
-    write_stream(counter, records, starter_selections, event_tooltips, optional_objectives)
+    write_stream(counter, records, starter_selections, event_tooltips, optional_objectives, display_chain_links)
     return counter.size
 
 
@@ -497,7 +535,9 @@ def main(argv=None):
     starter_selections = build_starter_selections(model, records, saved.get("starterTeams", {}),
                                                 saved.get("scriptQuestStarters", {}))
     starter_ids = sorted(starter_selections["Alliance"])
-    chain_selections = build_chain_selections(model, records, set(saved.get("disabledQuestIds", [])) | set(saved.get("moduleQuestIds", [])))
+    excluded = set(saved.get("disabledQuestIds", [])) | set(saved.get("moduleQuestIds", []))
+    chain_selections = build_chain_selections(model, records, excluded)
+    display_chain_links = build_display_chain_links(model, records, saved["addonQuestHandoffs"], chain_selections, excluded)
     for team in starter_selections:
         for quest_id, fields in chain_selections[team].items():
             starter_selections[team].setdefault(quest_id, {}).update(fields)
@@ -511,7 +551,7 @@ def main(argv=None):
             shared.write_json(targets[1], {"comparison": comparison})
         ids = [row["questId"] for row in comparison["differences"][:20]]
         raise ValueError(f"Quest candidate differs from baseline ({comparison['changedRecords']} records; IDs {ids}); no candidate or manifest published")
-    if candidate_size(records, starter_selections, event_tooltips, optional_objectives) > manifest["limits"]["maxOutputBytes"]:
+    if candidate_size(records, starter_selections, event_tooltips, optional_objectives, display_chain_links) > manifest["limits"]["maxOutputBytes"]:
         raise ValueError("Quest candidate exceeds its baseline size budget")
     if audit.source_signature(source, spell, args.spell_table, tool_candidates, creature_sql, area_group_dbc) != signature:
         raise ValueError("Quest source inputs changed during generation")
@@ -522,6 +562,7 @@ def main(argv=None):
                "changedRecords": comparison["changedRecords"] if comparison else None,
                "parityScope": "shared quest rows; faction selections require runtime snapshot review",
                 "factionStarterQuests": starter_ids, "factionChainQuests": sorted(chain_selections["Alliance"]),
+                "displayChainQuests": sorted(display_chain_links),
                 "optionalTravelQuests": sorted(optional_objectives)}
     if args.command == "bootstrap":
         write_manifest(manifest_path, manifest)
@@ -536,7 +577,7 @@ def main(argv=None):
         with db_snapshot.temporary_directory(output.parent) as directory:
             candidate = directory / "acoreQuestDB.lua"
             with candidate.open("w", encoding="utf-8", newline="\n") as stream:
-                write_stream(stream, records, starter_selections, event_tooltips, optional_objectives)
+                write_stream(stream, records, starter_selections, event_tooltips, optional_objectives, display_chain_links)
             if candidate.stat().st_size > manifest["limits"]["maxOutputBytes"]:
                 raise ValueError("Serialized quest candidate exceeds size budget")
             shared.write_json(report, {"sourceInputs": signature, "manifestSha256": manifest_sha,

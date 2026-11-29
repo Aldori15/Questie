@@ -152,6 +152,14 @@ end
 
 -- Warm each branch, then change live state without clearing the requirement cache.
 verify(1, true, "ordinary quest")
+db.questDisplayChainLinks = {[1] = 2, [5] = 2}
+equal(db.GetQuestChainSuccessor(1), 2, "display fallback supplies the follow-up")
+equal(db.GetQuestChainSuccessor(5), 301, "explicit link takes precedence")
+verify(2, false, "display fallback does not bypass the successor's prerequisite")
+modules.QuestiePlayer.currentQuestlog[2] = true
+verify(1, true, "display fallback does not suppress a parent's available pin")
+modules.QuestiePlayer.currentQuestlog[2] = nil
+db.questDisplayChainLinks = nil
 verify(2, false, "missing prerequisite")
 state.rewarded[200] = true
 verify(2, true, "rewarded repeatable prerequisite")

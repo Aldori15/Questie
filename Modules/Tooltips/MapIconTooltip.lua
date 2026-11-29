@@ -293,7 +293,7 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
 
     local function _AddNextInChainRows(tooltipRows, questId)
         local DoableStates = QuestieDB.DoableStates
-        local nextQuestId = QuestieDB.QueryQuestSingle(questId, "nextQuestInChain") or 0
+        local nextQuestId = QuestieDB.GetQuestChainSuccessor(questId)
         if nextQuestId == 0 then nextQuestId = QuestieDB.QueryQuestSingle(questId, "breadcrumbForQuestId") or 0 end
 
         local firstInChain = true
@@ -316,7 +316,7 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
                 nextQuestId, nextQuestLevel, nestedQuestTitleIndent)
             tooltipRows:AddDoubleLine(nextQuestTitle, nextQuestReward, 1, 1, 1)
 
-            local nextNextQuestId = QuestieDB.QueryQuestSingle(nextQuestId, "nextQuestInChain") or 0
+            local nextNextQuestId = QuestieDB.GetQuestChainSuccessor(nextQuestId)
             if nextNextQuestId == 0 then nextNextQuestId = QuestieDB.QueryQuestSingle(nextQuestId, "breadcrumbForQuestId") or 0 end
             nextQuestId = nextNextQuestId
         end

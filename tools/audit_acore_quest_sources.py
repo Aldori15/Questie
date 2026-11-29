@@ -192,6 +192,8 @@ def model_digest(saved):
     payload["starterTeams"] = saved.get("starterTeams", {})
     payload["scriptQuestStarters"] = saved.get("scriptQuestStarters", {})
     payload["factionReputationRewards"] = saved.get("factionReputationRewards", {})
+    if "addonQuestHandoffs" in saved:
+        payload["addonQuestHandoffs"] = saved["addonQuestHandoffs"]
     if "objectiveCreditSources" in saved:
         payload["objectiveCreditSources"] = saved["objectiveCreditSources"]
     if "objectiveEventSources" in saved:
@@ -382,6 +384,19 @@ def missing_spell_references(missing_ids, items, quests):
                            "requiredSourceItemQuestIds": sorted(source_quests),
                            "startItemQuestIds": sorted(start_quests), "requiredItemQuestIds": sorted(required_quests)})
     return references
+
+
+def derive_addon_quest_handoffs(rows):
+    """Find SQL rows where NextQuestID and the successor's PrevQuestID agree."""
+    by_id = {int(row["ID"]): row for row in rows}
+    handoffs = {}
+    for quest_id, row in by_id.items():
+        successor = int(row.get("NextQuestID") or 0)
+        if (successor and successor != quest_id and successor in by_id
+                and int(row.get("ExclusiveGroup") or 0) >= 0
+                and int(by_id[successor].get("PrevQuestID") or 0) == quest_id):
+            handoffs[str(quest_id)] = successor
+    return handoffs
 
 
 def load_source(source, spell_sql, spell_table, signature, cache, refresh=False, tool_candidates=None,
@@ -662,6 +677,7 @@ def load_source(source, spell_sql, spell_table, signature, cache, refresh=False,
                              "missingRequiredSourceItemSpellIds": unresolved_source_spells},
              "disabledQuestIds": sorted(disabled_ids), "moduleQuestIds": sorted(module_ids), "spellCoverage": spell_coverage,
              "starterTeams": teams, "scriptQuestStarters": script_starters,
+             "addonQuestHandoffs": derive_addon_quest_handoffs(rows("quest_template_addon")),
              "factionReputationRewards": faction_rewards, "objectiveCreditSources": credit_sources,
               "objectiveEventSources": event_sources,
               "questGuides": {"version": 1, "area": area_guides, "escort": escort_guides, "extra": extra_guides,

@@ -184,6 +184,25 @@ class QuestBaseTests(unittest.TestCase):
         self.assertEqual(exporter.build_chain_selections(source, {1: source[1], 2: source[2]}, {4}), empty)
         self.assertEqual(exporter.build_chain_selections(source, source, {3, 4}), empty)
 
+    def test_addon_handoff_is_display_only_and_requires_matching_prerequisites(self):
+        source = {
+            112: quest(finishedBy=typed({1: [1]})),
+            114: quest(startedBy=typed({1: [1]}), preQuestSingle=typed([112])),
+            116: quest(startedBy=typed({1: [1]}), preQuestSingle=typed([112, 114])),
+        }
+        addon = [{"ID": 112, "NextQuestID": 114}, {"ID": 114, "PrevQuestID": 112},
+                 {"ID": 116, "NextQuestID": 114}]
+        handoffs = exporter.audit.derive_addon_quest_handoffs(addon)
+        self.assertEqual(handoffs, {"112": 114})
+        self.assertEqual(exporter.build_display_chain_links(source, source, handoffs, {}), {})
+        links = exporter.build_display_chain_links(source, source, handoffs, {}, {116})
+        self.assertEqual(links, {112: 114})
+        self.assertFalse(source[112]["s:nextQuestInChain"])
+        stream = io.StringIO()
+        exporter.write_stream(stream, source, display_chain_links=links)
+        self.assertIn("QuestieDB.questDisplayChainLinks = {\n    [112] = 114,\n}", stream.getvalue())
+        self.assertEqual(exporter.build_display_chain_links(source, source, handoffs, {"Alliance": {112: {}}}, {116}), {})
+
     def test_script_letter_starters_refresh_and_preserve_item_starter(self):
         source = {6681: quest(startedBy=typed({3: [17126]}))}
         selections = exporter.build_starter_selections(source, source,
@@ -420,7 +439,8 @@ class QuestBaseTests(unittest.TestCase):
             source = {1: quest()}
             manifest = bootstrap(source, source)
             (directory / "tools/data/acore_quest_compatibility.json").write_text(json.dumps(manifest), encoding="utf-8")
-            saved = {"quests": {str(k): v for k, v in source.items()}, "diagnostics": {}, "tableCoverage": {}}
+            saved = {"quests": {str(k): v for k, v in source.items()}, "diagnostics": {}, "tableCoverage": {},
+                     "addonQuestHandoffs": {}}
             with patch.object(exporter, "ROOT", directory), \
                  patch.object(exporter.audit, "source_signature", return_value={}), \
                  patch.object(exporter.audit, "load_source", return_value=saved), \

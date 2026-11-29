@@ -81,6 +81,7 @@ lib.GetRaceString, lib.GetClassString = function() return "" end, function() ret
 lib.GetColoredQuestName = function(_, id) return "Quest " .. id end
 module("QuestieLink").GetQuestInsertStringById = function(_, id) return "335-link:" .. id end
 local db = module("QuestieDB")
+db.GetQuestChainSuccessor = function(id) return db.QueryQuestSingle(id, "nextQuestInChain") or 0 end
 db.GetQuest = function(id) return {Id = id, name = "Quest " .. id, level = 80} end
 db.QueryQuestSingle = function(_, key)
     if key == "requiredLevel" or key == "questLevel" then return 80 end
