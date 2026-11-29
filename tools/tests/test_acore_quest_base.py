@@ -147,21 +147,42 @@ class QuestBaseTests(unittest.TestCase):
         raw[2] = quest(parentQuest=1)
         self.assertEqual(exporter.build_records(raw, manifest)[1]["s:childQuests"], typed([2]))
 
-    def test_chain_routing_refreshes_children_and_rejects_ambiguity(self):
-        source = {2954: quest(), 2967: quest(requiredRaces=690, preQuestSingle=typed([2954])),
-                  2977: quest(requiredRaces=1101, preQuestSingle=typed([2954]))}
-        selected = exporter.build_chain_selections(source, source)
-        self.assertEqual(selected["Alliance"][2954]["s:nextQuestInChain"], 2977)
-        self.assertEqual(selected["Horde"][2954]["s:nextQuestInChain"], 2967)
-        source[10001] = source.pop(2977)
-        self.assertEqual(exporter.build_chain_selections(source, source)["Alliance"][2954]["s:nextQuestInChain"], 10001)
-        source[10002] = quest(requiredRaces=1101, preQuestSingle=typed([2954]))
-        with self.assertRaisesRegex(ValueError, "ambiguous Alliance"):
-            exporter.build_chain_selections(source, source)
-        source[2954]["s:nextQuestInChain"] = 10001
-        selected = exporter.build_chain_selections(source, source)
-        self.assertEqual(selected["Alliance"][2954]["s:nextQuestInChain"], 10001)
-        self.assertEqual(selected["Horde"][2954]["s:nextQuestInChain"], 0)
+    def test_chain_routing_infers_same_actor_faction_handoffs(self):
+        for parent, actors in ((652, typed({2: [2688]})), (10000, typed({1: [500]}))):
+            with self.subTest(parent=parent):
+                source = {
+                    parent: quest(finishedBy=actors),
+                    parent + 1: quest(requiredRaces=1101, preQuestSingle=typed([parent]), startedBy=actors),
+                    parent + 2: quest(requiredRaces=690, preQuestSingle=typed([parent]), startedBy=actors),
+                }
+                self.assertEqual(exporter.build_chain_selections(source, source), {
+                    "Alliance": {parent: {"s:nextQuestInChain": parent + 1}},
+                    "Horde": {parent: {"s:nextQuestInChain": parent + 2}},
+                })
+
+    def test_chain_routing_leaves_ambiguous_or_incomplete_evidence_alone(self):
+        source = {
+            1: quest(finishedBy=typed({2: [10]})),
+            2: quest(requiredRaces=1101, preQuestSingle=typed([1]), startedBy=typed({2: [10]})),
+            3: quest(requiredRaces=690, preQuestSingle=typed([1]), startedBy=typed({2: [10]})),
+        }
+        empty = {"Alliance": {}, "Horde": {}}
+        for quest_id, field, value in (
+            (1, "nextQuestInChain", 2),
+            (2, "requiredRaces", 1),
+            (2, "requiredClasses", 32),
+            (2, "startedBy", typed({1: [10]})),
+            (2, "preQuestSingle", typed([1, 8])),
+            (2, "preQuestGroup", typed([8])),
+        ):
+            with self.subTest(field=field):
+                changed = copy.deepcopy(source)
+                changed[quest_id]["s:" + field] = value
+                self.assertEqual(exporter.build_chain_selections(changed, changed), empty)
+        source[4] = quest(preQuestGroup=typed([1, 8]))
+        self.assertEqual(exporter.build_chain_selections(source, source), empty)
+        self.assertEqual(exporter.build_chain_selections(source, {1: source[1], 2: source[2]}, {4}), empty)
+        self.assertEqual(exporter.build_chain_selections(source, source, {3, 4}), empty)
 
     def test_script_letter_starters_refresh_and_preserve_item_starter(self):
         source = {6681: quest(startedBy=typed({3: [17126]}))}

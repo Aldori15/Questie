@@ -295,25 +295,47 @@ def build_starter_selections(source, records, teams, script_starters=None):
     return selections
 
 
+def _chain_actors(relation):
+    return {(kind, actor) for kind in ("n:1", "n:2")
+            for actor in relation.get(kind, {}).values()}
+
+
 def build_chain_selections(source, records, excluded=()):
-    """Route the audited neutral chains using current child prerequisites/races."""
-    result = {"Alliance": {}, "Horde": {}}
+    """Infer faction handoffs from completed prerequisites and shared quest givers."""
+    faction_masks = {"Alliance": 1101, "Horde": 690}
+    result = {team: {} for team in faction_masks}
     active = set(source) - set(excluded)
-    for parent in sorted({2954, 5021, 6981, 8928, 8996} & set(records) & active):
-        direct = source[parent].get("s:nextQuestInChain", 0)
-        children = {direct} if direct else {child for child in active
-                    if parent in source[child].get("s:preQuestSingle", {}).values()}
-        for team, mask in (("Alliance", 1101), ("Horde", 690)):
-            eligible = []
-            for child in sorted(children & active):
-                races = source[child].get("s:requiredRaces", 0)
-                if not races or races & mask:
-                    if child not in records:
-                        raise ValueError(f"Quest {parent}: {team} child {child} is excluded from the base; review chain routing")
-                    eligible.append(child)
-            if len(eligible) > 1:
-                raise ValueError(f"Quest {parent}: ambiguous {team} successors {eligible}; review chain routing")
-            result[team][parent] = {"s:nextQuestInChain": eligible[0] if eligible else 0}
+    successors = {}
+    for child in active:
+        row = source[child]
+        for field in ("s:preQuestSingle", "s:preQuestGroup"):
+            for parent in row.get(field, {}).values():
+                successors.setdefault(parent, set()).add(child)
+
+    for parent, children in sorted(successors.items()):
+        if parent not in active or parent not in records or len(children) != 2 or not children <= records.keys():
+            continue
+        row = source[parent]
+        if (row.get("s:nextQuestInChain") or records[parent].get("s:nextQuestInChain")
+                or row.get("s:requiredRaces", 0) not in (0, sum(faction_masks.values()))):
+            continue
+
+        by_race_mask = {source[child].get("s:requiredRaces", 0): child for child in children}
+        if set(by_race_mask) != set(faction_masks.values()):
+            continue
+        handoff = _chain_actors(row.get("s:finishedBy", {}))
+        for child in children:
+            quest = source[child]
+            if (set(quest.get("s:preQuestSingle", {}).values()) != {parent}
+                    or quest.get("s:preQuestGroup") or quest.get("s:parentQuest")
+                    or quest.get("s:breadcrumbForQuestId")
+                    or quest.get("s:requiredClasses", 0) not in (0, row.get("s:requiredClasses", 0))):
+                break
+            handoff &= _chain_actors(quest.get("s:startedBy", {}))
+        else:
+            if handoff:
+                for team, mask in faction_masks.items():
+                    result[team][parent] = {"s:nextQuestInChain": by_race_mask[mask]}
     return result
 
 
