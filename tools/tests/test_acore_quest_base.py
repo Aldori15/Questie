@@ -221,6 +221,32 @@ class QuestBaseTests(unittest.TestCase):
         source[1]["s:requiredClasses"] = 1
         self.assertEqual(exporter.build_display_chain_links(source, source, handoffs, {}), {})
 
+    def test_prev_quest_handoffs_require_corroboration_and_preserve_explicit_routes(self):
+        source = {
+            21: quest(name="Skirmish at Echo Ridge"),
+            54: quest(name="Report to Goldshire", preQuestSingle=typed([21])),
+            60: quest(name="A series"),
+            61: quest(name="A series", preQuestSingle=typed([60])),
+            70: quest(name="A different quest"),
+            71: quest(name="An optional unlock", preQuestSingle=typed([70])),
+        }
+        addon = [
+            {"ID": 21}, {"ID": 54, "PrevQuestID": 21},
+            {"ID": 60}, {"ID": 61, "PrevQuestID": 60},
+            {"ID": 70}, {"ID": 71, "PrevQuestID": 70}, {"ID": 72, "PrevQuestID": -70},
+        ]
+        candidates = exporter.audit.derive_prev_quest_candidates(addon)
+        self.assertEqual(candidates, {"54": 21, "61": 60, "71": 70})
+        handoffs = exporter.build_prev_quest_handoffs(source, source, candidates)
+        self.assertEqual(handoffs, {"21": 54, "60": 61})
+        self.assertEqual(exporter.build_display_chain_links(source, source, handoffs, {}), {21: 54, 60: 61})
+        source[21]["s:nextQuestInChain"] = 71
+        self.assertEqual(exporter.build_display_chain_links(source, source, handoffs, {}), {60: 61})
+        source[61]["s:specialFlags"] = 1
+        self.assertEqual(exporter.build_prev_quest_handoffs(source, source, candidates), {"21": 54})
+        addon[0]["NextQuestID"] = 71
+        self.assertNotIn("54", exporter.audit.derive_prev_quest_candidates(addon))
+
     def test_script_letter_starters_refresh_and_preserve_item_starter(self):
         source = {6681: quest(startedBy=typed({3: [17126]}))}
         selections = exporter.build_starter_selections(source, source,

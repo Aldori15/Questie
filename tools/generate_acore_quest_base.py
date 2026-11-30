@@ -24,6 +24,13 @@ ID_LIST_FIELDS = {field for field, kind in audit.metadata_reader.FIELD_KIND.item
 RELATION_FIELDS = {"startedBy", "finishedBy"}
 DEFAULT_MANIFEST = Path("tools/data/acore_quest_compatibility.json")
 
+# Different-title continuations corroborated by AzerothCore quest text.
+REVIEWED_PREV_QUEST_FOLLOWUPS = {
+    18: 6,     # Deputy Willem's two Northshire bandit quests at the vineyards.
+    21: 54,    # McBride's turn-in introduces his next assignment, the Goldshire dispatch.
+    871: 872,  # Thork's second attack on the Razormane takes out their leader.
+}
+
 
 def id_list(value):
     return isinstance(value, dict) and all(isinstance(k, str) and k.startswith("n:") and k[2:].isdigit() and int(k[2:]) > 0
@@ -342,13 +349,13 @@ def build_chain_selections(source, records, excluded=()):
     return result
 
 
-def build_display_chain_links(source, records, addon_handoffs, faction_chains, excluded=()):
-    """Display mutually declared handoffs while preserving explicit reward and faction routes."""
+def build_display_chain_links(source, records, handoffs, faction_chains, excluded=()):
+    """Display source-backed handoffs while preserving explicit reward and faction routes."""
     active = set(source) - set(excluded)
     shipped = active & records.keys()
     faction_parents = set().union(*(links.keys() for links in faction_chains.values()))
     result = {}
-    for key, child in addon_handoffs.items():
+    for key, child in handoffs.items():
         parent = int(key)
         if parent not in shipped or child not in shipped or parent in faction_parents:
             continue
@@ -363,9 +370,34 @@ def build_display_chain_links(source, records, addon_handoffs, faction_chains, e
         if any(parent_row.get(field) and child_row.get(field) and not (parent_row[field] & child_row[field])
                for field in ("s:requiredRaces", "s:requiredClasses")):
             continue
-        # Reciprocal SQL fields identify the route even across questgivers,
-        # alongside side quests, or when the successor requires a whole group.
         result[parent] = child
+    return result
+
+
+def build_prev_quest_handoffs(source, records, candidates, excluded=()):
+    """Identify distinct steps of a named series or a reviewed story handoff."""
+    active = (source.keys() & records.keys()) - set(excluded)
+    successors = _chain_successors(source, active, ("s:preQuestSingle", "s:preQuestGroup"))
+    result = {}
+    for key, parent in candidates.items():
+        child = int(key)
+        if parent not in active or child not in active or successors.get(parent) != {child}:
+            continue
+        before, after = records[parent], records[child]
+        if any((row.get("s:specialFlags", 0) or 0) & 1 or (row.get("s:questFlags", 0) or 0) & 0x9000
+               for row in (before, after)):
+            continue
+        if any(set((row.get("s:preQuestSingle") or {}).values()) != {parent}
+               or row.get("s:preQuestGroup") or row.get("s:parentQuest") or row.get("s:breadcrumbForQuestId")
+               for row in (source[child], after)):
+            continue
+        if any(after.get(field, 0) not in (0, before.get(field, 0))
+               for field in ("s:requiredRaces", "s:requiredClasses")):
+            continue
+        title = before["s:name"]
+        if (title and title.casefold() == after["s:name"].casefold()
+                or REVIEWED_PREV_QUEST_FOLLOWUPS.get(parent) == child):
+            result[str(parent)] = child
     return result
 
 
@@ -549,7 +581,9 @@ def main(argv=None):
         if records[quest_id].get("s:preQuestGroup") and model[quest_id].get("s:preQuestGroupAlternatives")
     }
     chain_selections = build_chain_selections(model, records, excluded)
-    display_chain_links = build_display_chain_links(model, records, saved["addonQuestHandoffs"], chain_selections, excluded)
+    prev_quest_handoffs = build_prev_quest_handoffs(model, records, saved.get("addonPrevQuestCandidates", {}), excluded)
+    display_chain_links = build_display_chain_links(
+        model, records, {**prev_quest_handoffs, **saved["addonQuestHandoffs"]}, chain_selections, excluded)
     for team in starter_selections:
         for quest_id, fields in chain_selections[team].items():
             starter_selections[team].setdefault(quest_id, {}).update(fields)

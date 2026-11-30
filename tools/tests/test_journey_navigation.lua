@@ -81,6 +81,10 @@ lib.GetRaceString, lib.GetClassString = function() return "" end, function() ret
 lib.GetColoredQuestName = function(_, id) return "Quest " .. id end
 module("QuestieLink").GetQuestInsertStringById = function(_, id) return "335-link:" .. id end
 local db = module("QuestieDB")
+local player = module("QuestiePlayer")
+player.HasRequiredRace = function(race) return race ~= 2 end
+player.HasRequiredClass = function(class) return class ~= 4 end
+db.GetQuestUnlocks = noop
 db.GetQuestChainSuccessor = function(id) return db.QueryQuestSingle(id, "nextQuestInChain") or 0 end
 db.GetQuest = function(id) return {Id = id, name = "Quest " .. id, level = 80} end
 db.QueryQuestSingle = function(_, key)
@@ -136,6 +140,26 @@ drawQuest(details, create(nil, "SimpleGroup"), {Id = 2851, name = "Wild Leather 
 for offset, id in ipairs({2847, 2848, 2849, 2850}) do
     equal(links[firstAlternativeLink + offset - 1]:GetUserData("id"), id, "mixed prerequisite link")
 end
+
+local originalQuery = db.QueryQuestSingle
+db.QueryQuestSingle = function(id, key)
+    if id == 5 and key == "nextQuestInChain" then return 6 end
+    if id == 70 and key == "requiredClasses" then return 4 end
+    if id == 71 and key == "requiredRaces" then return 2 end
+    return originalQuery(id, key)
+end
+db.GetQuestUnlocks = function(id) return id == 5 and {[6] = false, [8] = false, [9] = true, [70] = false, [71] = true, [72] = false} end
+modules.QuestieCorrections.hiddenQuests[72] = true
+local unlockContainer = create(nil, "SimpleGroup")
+drawQuest(details, unlockContainer, {Id = 5, name = "Parent"})
+local groups = {}
+for _, child in ipairs(unlockContainer.children) do groups[child.title or ""] = child end
+equal(#groups["Unlocks"].children, 1, "chain duplicates, hidden quests and wrong classes are omitted")
+equal(groups["Unlocks"].children[1]:GetUserData("id"), 8, "individual unlock is linked")
+equal(#groups["Unlocks with other quests"].children, 1, "wrong races are omitted")
+equal(groups["Unlocks with other quests"].children[1]:GetUserData("id"), 9, "grouped unlock is linked")
+db.QueryQuestSingle, db.GetQuestUnlocks = originalQuery, noop
+modules.QuestieCorrections.hiddenQuests[72] = nil
 
 -- Automatic navigation opens exactly one detail panel of the requested type, even with Shift held.
 shift = true

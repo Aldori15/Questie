@@ -305,6 +305,7 @@ local Questiedbcharhidden
 
 local questRequirementQuery
 local questRequirementQuerySource
+local questUnlocks
 
 local function CreateQuestRequirementQuery(querySingle, questKeys, overrides)
     local cache = {}
@@ -411,6 +412,7 @@ function QuestieDB:Initialize()
     -- Rebuild with each database handle. Cache requirement data, never eligibility.
     questRequirementQuerySource = QuestieDB.QueryQuestSingle
     questRequirementQuery = CreateQuestRequirementQuery(questRequirementQuerySource, QuestieDB.questKeys, QuestieDB.questDataOverrides)
+    questUnlocks = nil
     QuestieDB.QueryObjectSingle = QuestieDB.QueryObject.QuerySingle
     QuestieDB.QueryItemSingle = QuestieDB.QueryItem.QuerySingle
 
@@ -2092,6 +2094,37 @@ function QuestieDB.GetQuestChainSuccessor(questId)
         return successor
     end
     return QuestieDB.questDisplayChainLinks and QuestieDB.questDisplayChainLinks[questId] or 0
+end
+
+local unlockPrerequisiteFields = {"preQuestSingle", "preQuestGroup"}
+local noUnlockPrerequisites = {}
+
+function QuestieDB.GetQuestUnlocks(questId)
+    if not questUnlocks then
+        questUnlocks = {}
+        for childId in pairs(QuestieDB.QuestPointers) do
+            local requirements = QuestieDB.QueryQuest(childId, unlockPrerequisiteFields)
+            local single, group = requirements[1], requirements[2]
+            local usesGroup = not (single and next(single)) and group and next(group)
+            local alternatives = usesGroup and QuestieDB.GetQuestGroupPrerequisiteAlternatives(childId) or single
+            for _, requirement in pairs(usesGroup and group or noUnlockPrerequisites) do
+                local parentId = math.abs(requirement)
+                if parentId ~= childId and QuestieDB.QuestPointers[parentId] then
+                    local children = questUnlocks[parentId] or {}
+                    children[childId] = #group > 1
+                    questUnlocks[parentId] = children
+                end
+            end
+            for _, parentId in pairs(alternatives or noUnlockPrerequisites) do
+                if parentId ~= childId and QuestieDB.QuestPointers[parentId] then
+                    local children = questUnlocks[parentId] or {}
+                    children[childId] = false
+                    questUnlocks[parentId] = children
+                end
+            end
+        end
+    end
+    return questUnlocks[questId]
 end
 
 local questStartQueryOrder = {"name", "startedBy", "objectivesText", "specialFlags"}

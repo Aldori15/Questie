@@ -113,6 +113,7 @@ add(34, {requiredRaces = 2, availableUntilCompleted = 306})
 add(2851, {preQuestGroup = {2848, 2849, 2850}, preQuestSingle = {}})
 add(2852, {preQuestGroup = {2848, 2849, 2850}})
 db.questGroupPrerequisiteAlternatives = {[2851] = {2847}, [2852] = {2847}}
+for id = 2847, 2850 do add(id) end
 add(14107)
 local function compile()
     local global = env.Questie.db.global
@@ -131,6 +132,9 @@ local function initialize()
 end
 compile()
 initialize()
+assert(db.GetQuestUnlocks(2847)[2851] == false and db.GetQuestUnlocks(2847)[2852] == false)
+assert(db.GetQuestUnlocks(2850)[2851] == true and db.GetQuestUnlocks(2850)[2852] == true)
+assert(db.GetQuestUnlocks(2852) == nil)
 local source = db.QueryQuestSingle
 local function uncached(id, field) return source(id, field) end
 local comparisons = 0

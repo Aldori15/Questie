@@ -194,6 +194,8 @@ def model_digest(saved):
     payload["factionReputationRewards"] = saved.get("factionReputationRewards", {})
     if "addonQuestHandoffs" in saved:
         payload["addonQuestHandoffs"] = saved["addonQuestHandoffs"]
+    if "addonPrevQuestCandidates" in saved:
+        payload["addonPrevQuestCandidates"] = saved["addonPrevQuestCandidates"]
     if "objectiveCreditSources" in saved:
         payload["objectiveCreditSources"] = saved["objectiveCreditSources"]
     if "objectiveEventSources" in saved:
@@ -396,6 +398,18 @@ def derive_addon_quest_handoffs(rows):
                 and int(by_id[successor].get("PrevQuestID") or 0) == quest_id):
             handoffs[str(quest_id)] = successor
     return handoffs
+
+
+def derive_prev_quest_candidates(rows):
+    """Find completed-quest prerequisites whose parent declares no NextQuestID."""
+    outgoing = {int(row["ID"]): int(row.get("NextQuestID") or 0) for row in rows}
+    candidates = {}
+    for row in rows:
+        child = int(row["ID"])
+        parent = int(row.get("PrevQuestID") or 0)
+        if parent > 0 and parent != child and not outgoing.get(parent):
+            candidates[str(child)] = parent
+    return candidates
 
 
 def load_source(source, spell_sql, spell_table, signature, cache, refresh=False, tool_candidates=None,
@@ -679,6 +693,7 @@ def load_source(source, spell_sql, spell_table, signature, cache, refresh=False,
              "disabledQuestIds": sorted(disabled_ids), "moduleQuestIds": sorted(module_ids), "spellCoverage": spell_coverage,
              "starterTeams": teams, "scriptQuestStarters": script_starters,
              "addonQuestHandoffs": derive_addon_quest_handoffs(rows("quest_template_addon")),
+             "addonPrevQuestCandidates": derive_prev_quest_candidates(rows("quest_template_addon")),
              "factionReputationRewards": faction_rewards, "objectiveCreditSources": credit_sources,
               "objectiveEventSources": event_sources,
               "questGuides": {"version": 1, "area": area_guides, "escort": escort_guides, "extra": extra_guides,

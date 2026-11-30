@@ -12,6 +12,7 @@ local QuestieJourneyUtils = QuestieLoader:ImportModule("QuestieJourneyUtils")
 local QuestieSearchResults = QuestieLoader:ImportModule("QuestieSearchResults")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 ---@type QuestieReputation
 local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
 ---@type QuestieCorrections
@@ -469,6 +470,30 @@ function QuestDetailsFrame:Draw(container, quest)
     if #nextQuestIds > 0 then
         QuestieJourneyUtils:Spacer(container)
         _AddLinkedQuestParagraph(container, nextQuestIds, l10n("Next in chain:"))
+    end
+
+    local unlocks = QuestieDB.GetQuestUnlocks(quest.Id)
+    if unlocks then
+        local unlocked, grouped = {}, {}
+        for childId, requiresOtherQuests in pairs(unlocks) do
+            if not visitedQuestIds[childId] and not QuestieCorrections.hiddenQuests[childId]
+                and QuestiePlayer.HasRequiredRace(QuestieDB.QueryQuestSingle(childId, "requiredRaces"))
+                and QuestiePlayer.HasRequiredClass(QuestieDB.QueryQuestSingle(childId, "requiredClasses"))
+            then
+                local list = requiresOtherQuests and grouped or unlocked
+                list[#list + 1] = childId
+            end
+        end
+        if #unlocked > 0 then
+            table.sort(unlocked)
+            QuestieJourneyUtils:Spacer(container)
+            _AddLinkedQuestParagraph(container, unlocked, l10n("Unlocks"))
+        end
+        if #grouped > 0 then
+            table.sort(grouped)
+            QuestieJourneyUtils:Spacer(container)
+            _AddLinkedQuestParagraph(container, grouped, l10n("Unlocks with other quests"))
+        end
     end
 
     QuestieJourneyUtils:Spacer(container)
