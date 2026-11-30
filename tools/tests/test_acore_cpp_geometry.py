@@ -8,7 +8,7 @@ from _test_paths import ADDON_ROOT
 from db_snapshot import temporary_directory
 import acore_cpp_geometry as cpp
 import acore_transport_geometry as transport
-import generate_acore_npc_corrections as reader
+import acore_npc_source_reader as reader
 
 
 class CppGeometryTests(unittest.TestCase):
@@ -138,6 +138,15 @@ class CppGeometryTests(unittest.TestCase):
         entries, _ = self.collect(files)
         self.assertTrue(entries["12051"]["failures"]["spawns"])
         self.assertFalse(entries["36955"]["failures"]["spawns"])
+
+    def test_scourge_circle_catalog_ignores_only_unrelated_event_subqueries(self):
+        delete = "DELETE FROM `game_event_gameobject` WHERE (`eventEntry` = {}) " \
+                 "AND (`guid` IN (SELECT `guid` FROM `gameobject` WHERE `id` IN (201940)))"
+        insert = "INSERT INTO `game_event_gameobject` (SELECT {}, `guid` FROM `gameobject` WHERE `id` IN (201940))"
+        for statement in (delete, insert):
+            self.assertTrue(cpp.is_unrelated_gameobject_event_mutation(statement.format(8)))
+            self.assertFalse(cpp.is_unrelated_gameobject_event_mutation(statement.format(121)))
+        self.assertFalse(cpp.is_unrelated_gameobject_event_mutation(delete.format(8) + " OR eventEntry = 121"))
 
     def object_fixture(self):
         files = {

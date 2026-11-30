@@ -36,7 +36,11 @@ for category in pairs(visibility.CATEGORY_CONFIG) do visibility:SetBoth(category
 local kinds = {"normal", "repeatable", "event", "dungeon", "raid", "pvp", "trivialRepeatable"}
 db.IsRepeatable = function(id) return id == 2 or id == 7 end
 db.IsActiveEventQuest = function(id) return id == 3 end
-db.IsDungeonQuest = function(id) return id == 4 end
+env.QuestieDB = db
+db.questTagIds = {DUNGEON = 81, HEROIC = 85}
+db.GetQuestTagInfo = function(id) return ({[4] = 81, [8] = 85})[id] end
+run(assert(read("Database/QuestieDB.lua"):match("function QuestieDB.IsDungeonQuest%(questId%).-\nend")),
+    "@QuestieDB.IsDungeonQuest")
 db.IsRaidQuest = function(id) return id == 5 end
 db.IsPvPQuest = function(id) return id == 6 end
 db.QueryQuestSingle = function(id) return id == 7 and 1 or 70 end
@@ -68,6 +72,11 @@ local function checkAll(expected)
     end
 end
 checkAll(false)
+equal(hidden(8, false), false, "Heroic starter is visible with dungeon pins enabled")
+visibility:SetEnabled("dungeon", false, false)
+equal(hidden(8, false), true, "world-map dungeon toggle hides Heroic starter")
+equal(hidden(8, true), false, "minimap dungeon preference stays independent for Heroic starter")
+visibility:SetEnabled("dungeon", false, true)
 profile.showAvailableQuests = nil
 equal(master.checked(), true, "missing saved master value defaults to enabled")
 checkAll(false)

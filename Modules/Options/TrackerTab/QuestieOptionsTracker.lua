@@ -9,6 +9,8 @@ local QuestieOptionsUtils = QuestieLoader:ImportModule("QuestieOptionsUtils")
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
 ---@type TrackerBaseFrame
 local TrackerBaseFrame = QuestieLoader:ImportModule("TrackerBaseFrame")
+---@type TrackerFadeTicker
+local TrackerFadeTicker = QuestieLoader:ImportModule("TrackerFadeTicker")
 ---@type TrackerLinePool
 local TrackerLinePool = QuestieLoader:ImportModule("TrackerLinePool")
 ---@type TrackerUtils
@@ -189,7 +191,7 @@ function QuestieOptions.tabs.tracker:Initialize()
                         disabled = function() return not Questie.db.profile.trackerEnabled end,
                         get = function() return Questie.db.profile.trackerbindOpenQuestLog end,
                         set = function(_, key)
-                            Questie.db.profile.trackerbindOpenQuestLog = key
+                            TrackerUtils.SetShortcut("trackerbindOpenQuestLog", key)
                         end
                     },
                     Space_Y = QuestieOptionsUtils:HorizontalSpacer(7.1, 0.1),
@@ -199,15 +201,15 @@ function QuestieOptions.tabs.tracker:Initialize()
                         values = _GetShortcuts(),
                         style = 'dropdown',
                         name = function()
-                            return l10n('Untrack / Link')
+                            return l10n('Untrack')
                         end,
                         desc = function()
-                            return l10n('This shortcut removes a Quest or an Achievement from the Questie Tracker when the chat input box is NOT visible, otherwise this will link a Quest or an Achievement to chat.')
+                            return l10n('This shortcut removes a Quest or an Achievement from the Questie Tracker.')
                         end,
                         disabled = function() return not Questie.db.profile.trackerEnabled end,
                         get = function() return Questie.db.profile.trackerbindUntrack end,
                         set = function(_, key)
-                            Questie.db.profile.trackerbindUntrack = key
+                            TrackerUtils.SetShortcut("trackerbindUntrack", key)
                         end
                     },
                     Spacer_Share = QuestieOptionsUtils:Spacer(8.1),
@@ -217,12 +219,12 @@ function QuestieOptions.tabs.tracker:Initialize()
                         values = _GetShortcuts(),
                         style = "dropdown",
                         width = 1.5,
-                        name = function() return l10n("Share / Link Quest") end,
-                        desc = function() return l10n("This shortcut shares a Quest with your group when the chat input box is NOT visible, otherwise this will link a Quest to chat.") end,
+                        name = function() return l10n("Share Quest") end,
+                        desc = function() return l10n("This shortcut shares a Quest with your group.") end,
                         disabled = function() return not Questie.db.profile.trackerEnabled end,
                         get = function() return Questie.db.profile.trackerbindShareQuest end,
                         set = function(_, key)
-                            Questie.db.profile.trackerbindShareQuest = key
+                            TrackerUtils.SetShortcut("trackerbindShareQuest", key)
                         end
                     },
                     Spacer_Sliders = QuestieOptionsUtils:Spacer(9),
@@ -389,6 +391,8 @@ function QuestieOptions.tabs.tracker:Initialize()
                                         ['byCompleteReversed'] = l10n('By %% Complete (Reversed)'),
                                         ['byLevel'] = l10n('By Level'),
                                         ['byLevelReversed'] = l10n('By Level (Reversed)'),
+                                        ['byLatest'] = l10n('By Latest'),
+                                        ['byLatestReversed'] = l10n('By Latest (Reversed)'),
                                         ['byProximity'] = l10n('By Proximity'),
                                         ['byProximityReversed'] = l10n('By Proximity (Reversed)'),
                                         ['byZone'] = l10n('By Zone'),
@@ -599,6 +603,19 @@ function QuestieOptions.tabs.tracker:Initialize()
                             QuestieTracker:Update(true)
                         end,
                     },
+                    fadeTracker = {
+                        type = "toggle",
+                        order = 6.4,
+                        width = 1.5,
+                        name = function() return l10n("Fade Tracker") end,
+                        desc = function() return l10n("If checked, the whole Questie Tracker will fade and become fully transparent when not in use.") end,
+                        disabled = function() return not Questie.db.profile.trackerEnabled end,
+                        get = function() return Questie.db.profile.trackerFadeTracker end,
+                        set = function(_, value)
+                            Questie.db.profile.trackerFadeTracker = value
+                            TrackerFadeTicker.RefreshTrackerAlpha()
+                        end,
+                    },
                     disableHoverFade = {
                         type = "toggle",
                         order = 7,
@@ -677,7 +694,7 @@ function QuestieOptions.tabs.tracker:Initialize()
                         name = function() return l10n("Automatic |cFF54e33bTomTom|r Route") end,
                         desc = function() return l10n("Automatically point TomTom at the next tracked quest. Quests added to an ordered route from the Tracker are visited first; otherwise Questie uses distance and quest level. Manually set Questie waypoints take priority.") end,
                         disabled = function() return not Questie.db.profile.trackerEnabled end,
-                        hidden = function() return not IsAddOnLoaded("TomTom") end,
+                        hidden = function() return not TrackerUtils.IsTomTomAvailable() end,
                         get = function() return Questie.db.profile.autoRouteEnabled end,
                         set = function(_, value)
                             AutoRoute.SetEnabled(value)
@@ -694,10 +711,10 @@ function QuestieOptions.tabs.tracker:Initialize()
                             return l10n('This shortcut will set the TomTom arrow to point to either an NPC or the first incomplete Quest Objective (if location data is available).\n\nNOTE: This will not work with Achievements.')
                         end,
                         disabled = function() return not Questie.db.profile.trackerEnabled end,
-                        hidden = function() return not IsAddOnLoaded("TomTom") end,
+                        hidden = function() return not TrackerUtils.IsTomTomAvailable() end,
                         get = function() return Questie.db.profile.trackerbindSetTomTom end,
                         set = function(_, key)
-                            Questie.db.profile.trackerbindSetTomTom = key
+                            TrackerUtils.SetShortcut("trackerbindSetTomTom", key)
                         end
                     },
                     trackerSetpoint = {

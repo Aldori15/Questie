@@ -41,13 +41,14 @@ function QuestieOptionsUtils:HorizontalSpacer(order, width, hidden)
     }
 end
 
-local _optionsTimer = nil;
-function QuestieOptionsUtils:Delay(time, func, message)
-    if(_optionsTimer) then
-        Questie:CancelTimer(_optionsTimer, true)
-        _optionsTimer = nil;
+local _optionsTimers = {}
+function QuestieOptionsUtils:Delay(time, func, message, channel)
+    channel = channel or "default"
+    if _optionsTimers[channel] then
+        Questie:CancelTimer(_optionsTimers[channel], true)
     end
-    _optionsTimer = Questie:ScheduleTimer(function()
+    _optionsTimers[channel] = Questie:ScheduleTimer(function()
+        _optionsTimers[channel] = nil
         func()
         Questie.Debug(Questie.DEBUG_DEVELOP, message)
     end, time)

@@ -57,9 +57,6 @@ module("QuestieCorrections").questNPCBlacklist = {}
 module("Townsfolk").IsVendorCategory = function() return false end
 module("Townsfolk").EnsureVendorDataInitialized = noop
 module("InstanceLocations").OnLogin = noop
-local moonwells = false
-module("Moonwell").ShowAll = function() moonwells = true end
-module("Moonwell").HideAll = function() moonwells = false end
 module("QuestieDB").QueryNPCSingle = function(id, field)
     return field == "name" and ("Trainer " .. id) or nil
 end
@@ -71,6 +68,11 @@ map.ShowNPC = function(_, id, _, _, _, _, _, key)
     shown[key][id] = true
     draws = draws + 1
 end
+map.ShowObject = function(_, id, icon, _, title, body, persistent, key)
+    shown[key] = shown[key] or {}
+    shown[key][id] = {icon = icon, title = title, body = body, persistent = persistent}
+end
+map.ResetManualFrames = function(_, key) shown[key] = nil end
 map.UnloadManualFrames = function(_, id, key)
     if shown[key] then shown[key][id] = nil end
 end
@@ -90,6 +92,7 @@ end
 env.UIParent = {CreateFontString = region}
 loadModule("Compat/UI.lua")
 loadModule("Modules/QuestieProfessions.lua")
+loadModule("Modules/Map/ProfessionStations.lua")
 loadModule("Modules/QuestieMenu/QuestieMenu.lua")
 local professions, menu = module("QuestieProfessions"), module("QuestieMenu")
 professions:Init()
@@ -186,13 +189,14 @@ professions:Update()
 equal(draws, before, "unchanged skills never redraw trainers")
 setSkills(alchemy, mining, cooking, tailoring)
 assert(visible(tailoring), "learning updates map immediately")
-local tailoringEntries = findProfession(entries, tailoring).menuList
-display(tailoringEntries, 3)
-assert(tailoringEntries[1].checked() and tailoringEntries[1].disabled)
-tailoringEntries[2].func()
-assert(moonwells, "Moonwell toggle remains independent")
-tailoringEntries[2].func()
-assert(not moonwells)
+local tailoringEntry = findProfession(entries, tailoring)
+assert(tailoringEntry.checked() and tailoringEntry.disabled)
+assert(not tailoringEntry.hasArrow and not tailoringEntry.menuList, "Tailoring is a direct trainer toggle")
+local moonwellEntry = find(menu.buildTownsfolkMenu(), "Moonwell")
+moonwellEntry.func()
+assert(visible("Moonwell"), "Moonwell toggle remains independent")
+moonwellEntry.func()
+assert(not visible("Moonwell"))
 local miningIndex
 for index, data in ipairs(skills) do if data[1] == professions:GetProfessionName(mining) then miningIndex = index + 1 end end
 local resetsBeforeAbandon, redrawsBeforeAbandon = skillResets, questRedraws
@@ -408,4 +412,155 @@ equal(env.UIDROPDOWNMENU_OPEN_MENU, menu.menuProfs, "switching uses the new nati
 menu:ShowVendors(1)
 equal(env.UIDROPDOWNMENU_OPEN_MENU, menu.menuVendors, "vendor button also switches an existing flyout")
 assert(env.DropDownList1:IsShown() and menuCloses > 0, "switching never leaves the requested flyout hidden")
-print("PASS: profession trainers, immediate/external unlearning, shared skill-event bucket, collapsed headers, progression and cache invalidation")
+
+setSkills(alchemy, keys.ENGINEERING, tailoring)
+local townsfolk = menu.buildTownsfolkMenu()
+local stations = {
+    {"Anvil", 141840, "INV_Hammer_20"},
+    {"Forge", 141841, "Spell_Fire_FlameBlades"},
+    {"Alchemy Lab", 183848, "Trade_Alchemy"},
+    {"Moonwell", 20806, "inv_fabric_moonrag_01.blp"},
+}
+for _, station in ipairs(stations) do
+    local key, id, texture = station[1], station[2], "Interface\\Icons\\" .. station[3]
+    local row = find(townsfolk, key)
+    equal(row.icon, texture, key .. " menu texture")
+    row.func()
+    local pin = assert(shown[key][id], key .. " draws the AzerothCore object")
+    equal(pin.icon, texture, key .. " pin texture")
+    equal(pin.title, key, key .. " pin title")
+    equal(pin.persistent, true, key .. " pin is controlled by its toggle")
+    equal(pin.body == nil, key == "Moonwell", key .. " default object ID tooltip")
+end
+
+skills = {{professions:GetProfessionName(mining), 1}}
+skillEvent("SKILL_LINES_CHANGED")
+advance(6)
+equal(visible("Anvil"), false, "unlearning engineering hides anvils")
+equal(visible("Alchemy Lab"), false, "unlearning alchemy hides labs")
+equal(profile.townsfolkConfig["Alchemy Lab"], true, "unlearning retains the saved setting")
+equal(visible("Moonwell"), false, "unlearning tailoring hides moonwells")
+equal(profile.townsfolkConfig["Moonwell"], true, "unlearning retains the old Moonwell preference")
+equal(visible("Forge"), true, "mining keeps forges visible")
+townsfolk = menu.buildTownsfolkMenu()
+for _, row in ipairs(townsfolk) do
+    assert(row.text ~= "Anvil" and row.text ~= "Alchemy Lab" and row.text ~= "Moonwell",
+        "unavailable station rows are hidden")
+end
+find(townsfolk, "Forge").func()
+equal(visible("Forge"), false, "unchecking a station removes its pins")
+
+skills = {{professions:GetProfessionName(alchemy), 1}, {professions:GetProfessionName(tailoring), 1}}
+skillEvent("SKILL_LINES_CHANGED")
+advance(6)
+equal(visible("Alchemy Lab"), true, "learning alchemy restores the saved pins")
+equal(visible("Moonwell"), true, "learning tailoring restores the saved moonwell pins")
+equal(find(menu.buildTownsfolkMenu(), "Moonwell").checked(), true, "Moonwell is checked in Townsfolk")
+equal(visible("Forge"), false, "the forge stays unchecked")
+print("PASS: profession trainers and stations, learning and unlearning, shared skill-event bucket, progression and cache invalidation")
+
+do
+    local key = "Portal Trainer"
+    local db = module("QuestieDB")
+    local standing = {[934] = 3, [935] = 4, [1090] = 4}
+    module("QuestieReputation").GetFactionStandingId = function(_, id) return standing[id] end
+    env.Questie.db.char.townsfolk[key] = {19340, 20791, 29156, 2485}
+    local xs = {[19340] = 1, [20791] = 2, [29156] = 3, [2485] = 0.5}
+    db.QueryNPCSingle = function(id, field)
+        if field == "friendlyToFaction" then return id == 2485 and "A" or "" end
+        if field == "name" then return tostring(id) end
+        if field == "spawns" then return {[12] = {{xs[id], 1}}} end
+    end
+    find(menu.buildTownsfolkMenu(), key).func()
+    assert(shown[key][20791] and shown[key][29156], "neutral reputation allows portal trainers")
+    assert(not shown[key][19340] and not shown[key][2485], "unfriendly and opposing faction trainers stay hidden")
+
+    env.TomTom = {AddWaypoint = noop}
+    env.Questie.Print = noop
+    env.QuestieCompat.GetCurrentPlayerMinimapWorldPosition = function() return 0, 0, 1 end
+    env.QuestieCompat.HBD.GetWorldCoordinatesFromZone = function(_, x, y) return x, y, 1 end
+    env.QuestieCompat.HBD.GetWorldDistance = function(_, _, px, py, nx, ny) return (px - nx)^2 + (py - ny)^2 end
+    module("ZoneDB").GetUiMapIdByAreaId = function(_, id) return id end
+    module("Phasing").IsSpawnDataVisible = function() return true end
+    local waypoint
+    module("TrackerUtils").SetTomTomTarget = function(_, title) waypoint = title end
+    menu.FindNearest(key, key)
+    assert(waypoint:find("20791", 1, true), "Find Nearest skips inaccessible portal trainers")
+
+    standing[934], standing[935] = 4, 3
+    menu.RefreshPortalTrainers()
+    assert(shown[key][19340] and not shown[key][20791], "standing changes refresh enabled trainer pins")
+    menu.FindNearest(key, key)
+    assert(waypoint:find("19340", 1, true), "Find Nearest uses the new standings")
+end
+print("PASS: portal trainer reputation, pin refresh and Find Nearest")
+
+do
+    local town = module("Townsfolk")
+    town.IsVendorCategory = function(_, key) return key == "Food" or key == "Pet Food" or key == "Drink" end
+    town.UpdatePlayerVendors = noop
+    module("QuestieDB").QueryNPCSingle = function(id, field)
+        if field == "name" then return "Vendor " .. id end
+    end
+    local vendors = {Food = {9001, 9002}, ["Pet Food"] = {9001, 9003}, Drink = {9001}}
+    env.Questie.db.char.vendorList = vendors
+    local entries = menu.buildVendorMenu()
+    local food, petFood, drink = find(entries, "Food"), find(entries, "Pet Food"), find(entries, "Drink")
+
+    food.func()
+    petFood.func()
+    assert(shown.Food[9001] and not shown["Pet Food"][9001], "overlap draws one pin")
+    petFood.func()
+    assert(shown.Food[9001] and not shown["Pet Food"][9003], "turning off a non-owner preserves the shared pin")
+    petFood.func()
+    food.func()
+    assert(not shown.Food[9001] and shown["Pet Food"][9001], "turning off the owner transfers its pin")
+    assert(not shown.Food[9002], "unshared pin goes away with its category")
+
+    drink.func()
+    vendors["Pet Food"] = {9003, 9004}
+    menu.RefreshPlayerVendors(true)
+    assert(not shown["Pet Food"][9001] and shown.Drink[9001], "a live refresh transfers stale owned pins")
+    assert(shown["Pet Food"][9003] and shown["Pet Food"][9004], "unchanged and new pet vendors stay visible")
+    local previousDraws = draws
+    menu.RefreshPlayerVendors(true)
+    equal(draws, previousDraws, "unchanged lists do not redraw vendors")
+end
+
+do
+    local events, callbacks, calls = {}, {}, {}
+    env.ERR_QUEST_ACCEPTED_S, env.ERR_QUEST_COMPLETE_S = "%s accepted", "%s complete"
+    env.Questie.started = true
+    env.Questie.RegisterEvent = function(_, event, handler) events[event] = handler end
+    env.Questie.RegisterBucketEvent = noop
+    env.QuestieCompat.IsInGroup = function() return false end
+    env.UnitClass = function() return "Hunter", "HUNTER" end
+    env.UnitLevel = function() return 31 end
+    env.GetTime = function() return 1 end
+    module("QuestieNameplate").Initialize = noop
+    module("QuestiePlayer").SetPlayerLevel = noop
+    module("AvailableQuests").RefreshVisibleAvailableIcons = noop
+    module("AvailableQuests").ResetLevelRequirementCache = noop
+    module("QuestieCombatQueue").Queue = function(_, callback) callbacks[#callbacks + 1] = callback end
+    env.QuestieCompat.C_Timer.After = noop
+    menu.RefreshPlayerVendors = function(...) calls[#calls + 1] = {...} end
+    loadModule("Modules/QuestieEventHandler.lua")
+    module("QuestieEventHandler"):RegisterLateEvents()
+
+    events.UNIT_PET("UNIT_PET", "party1")
+    equal(#callbacks, 0, "unrelated pet does not queue vendor updates")
+    events.UNIT_PET("UNIT_PET", "player")
+    events.PET_STABLE_UPDATE()
+    events.UNIT_LEVEL(nil, "pet")
+    equal(#callbacks, 1, "pet events coalesce into one combat-queued refresh")
+    events.UNIT_LEVEL(nil, "player")
+    equal(#callbacks, 1, "player level event widens the pending refresh")
+    table.remove(callbacks, 1)()
+    equal(calls[1][1], false, "player level refreshes every level-sensitive list")
+    equal(calls[1][2], true, "stable change is retained")
+    events.PET_UI_UPDATE()
+    table.remove(callbacks, 1)()
+    equal(calls[2][1], true, "a pet-only event refreshes pet food only")
+end
+
+print("PASS: shared vendor pins, live list changes and pet/level event coalescing")

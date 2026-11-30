@@ -57,7 +57,8 @@ local function setup()
         end
         return count
     end
-    env.Questie = {db = {profile = {showPartyQuestObjectives = true, enableObjectives = true}}, Debug = function() end}
+    env.Questie = {db = {profile = {showPartyQuestObjectives = true, enableObjectives = true,
+        partyIconLimit = 500, partyObjectiveFilterDistance = 2}}, Debug = function() end}
     env.QUEST_MONSTERS_KILLED, env.QUEST_ITEMS_NEEDED, env.QUEST_OBJECTS_FOUND = "%s slain: %d/%d", "%s: %d/%d", "%s: %d/%d"
     env.UnitIsConnected = function() return s.online end
     env.CallErrorHandler = function(message) s.errors[#s.errors + 1] = tostring(message) end
@@ -94,8 +95,12 @@ local function setup()
     module("QuestieLib").GetFullObjectiveText = function(text) return text end
     local db = module("QuestieDB")
     db.GetQuest = function(id) return s.quests[id] end
-    db.GetNPC, db.GetItem, db.GetObject = function(_, id) return {name = "Target " .. tostring(id)} end,
-        function(_, id) return {name = "Item " .. tostring(id)} end, function(_, id) return {name = "Object " .. tostring(id)} end
+    db.GetNPC = function(_, id) return {name = "Target " .. tostring(id)} end
+    db.GetItem = function(_, id) return {name = "Item " .. tostring(id)} end
+    db.QueryObjectSingle = function(id, field)
+        equal(field, "name", "party fallback queries only the object name")
+        return "Object " .. tostring(id)
+    end
     module("MapIconTooltip").RefreshQuest = function() s.refreshes = s.refreshes + 1 end
     module("QuestieFramePool").UnloadFrame = function(_, pin)
         assert(pin.data, "already released icon unloaded again")
@@ -163,6 +168,25 @@ do
     s.modules.QuestieComms.remoteQuestLogs[1] = nil
     s.update()
     equal(s.active(1), 0, "full refresh removes quests no longer reported")
+end
+
+do
+    local s = setup()
+    s.modules.QuestieLib.GetFullObjectiveText = function(text)
+        return text:match("^(.*): %d+/%d+$")
+    end
+    s.quest(1)
+    s.update()
+    equal(s.pins[1].data.ObjectiveData.FullDescription, "Target 1 slain", "party fallback uses the client objective wording")
+end
+
+do
+    local s = setup()
+    local quest, remote = s.quest(12)
+    quest.ObjectiveData[1].Type, quest.ObjectiveData[1].Text = "object", nil
+    remote[1].type = "o"
+    s.update()
+    equal(s.pins[1].data.ObjectiveData.Description, "Object 121", "party map fallback shows the object name")
 end
 
 do
@@ -302,4 +326,28 @@ do
     big.update()
     assert(big.active() <= 500, "party icon limit remains enforced")
 end
-print("Party objective updates passed: reuse, shared quests, extras, visibility, batched cleanup and cancellation")
+do
+    local s = setup()
+    s.quest(1)
+    s.quest(2)
+    s.update()
+    equal(s.active(), 2, "both party quests are drawn at the default limit")
+    local profile = s.env.Questie.db.profile
+    profile.partyIconLimit = 1
+    s.update()
+    equal(s.active(), 1, "lowering the limit removes existing excess pins")
+    profile.partyIconLimit = 0
+    s.update()
+    equal(s.active(), 0, "a zero limit removes all party pins")
+    profile.partyIconLimit = 500
+    s.update()
+    equal(s.active(), 2, "raising the limit restores unchanged objectives")
+
+    local draws = s.draws
+    profile.partyObjectiveFilterDistance = 0
+    s.update()
+    equal(s.draws, draws + 2, "spacing changes rebuild both already drawn quests")
+    s.update()
+    equal(s.draws, draws + 2, "routine refresh still reuses unchanged pins")
+end
+print("Party objective updates passed: reuse, settings, shared quests, extras, visibility, batched cleanup and cancellation")

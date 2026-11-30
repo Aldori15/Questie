@@ -98,9 +98,17 @@ local function verifyTag(id, expectedId, expectedName, reads)
     equal(#tagTimers, 0, "tag lookup never schedules an API retry")
 end
 verifyTag(844, nil, nil, 1)
-verifyTag(1318, 81, "Dungeon", 1) -- Uncorrected tag exercises the real static adapter.
-verifyTag(166, 81, "Dungeon", 0)
-verifyTag(19, 1, "Elite", 0) -- Native tag name is Group; the correction remains authoritative.
+verifyTag(1318, 81, "Dungeon", 1)
+verifyTag(166, 81, "Dungeon", 1)
+verifyTag(19, 1, "Elite", 1) -- Questie labels the native Group tag Elite.
+verifyTag(7181, 41, "PvP", 0) -- Alterac Valley override takes precedence over the native Raid tag.
+equal(env.QuestieCompat.QuestTag[7181], 62, "generated table keeps the server tag")
+verifyTag(9525, 85, "Heroic", 1)
+equal(db.IsDungeonQuest(9525), true, "Heroic starters are covered by the dungeon filter")
+equal(db.IsDungeonQuest(166), true, "regular dungeon starters are covered by the dungeon filter")
+equal(db.IsDungeonQuest(6403), false, "raid starters retain their separate filter")
+verifyTag(11087, nil, nil, 1)
+verifyTag(11115, nil, nil, 1)
 verifyTag(999999, nil, nil, 1)
 local readsBeforeNil = totalTagReads
 verifyTag(nil, nil, nil)

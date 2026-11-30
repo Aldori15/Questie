@@ -22,7 +22,7 @@ local function harness()
     env.QuestieCompat = {HBD = {}, HBDPins = pins}
     env.CreateFrame, env.StaticPopupDialogs = function() return {} end, {}
     env.tremove, env.tinsert = table.remove, table.insert
-    env.Questie = {db = {profile = {}}, Debug = noop}
+    env.Questie = {db = {profile = {}, char = {}}, Debug = noop}
     setmetatable(module("l10n"), {__call = function(_, text) return text end})
     module("QuestieDBMIntegration").UnregisterHudQuestIcon = noop
     local function loadModule(path)
@@ -40,7 +40,7 @@ local function harness()
     loadModule("Modules/Map/QuestieMap.lua")
     local pool, map = modules.QuestieFramePool, modules.QuestieMap
     map.utils.SetDrawOrder = noop
-    return {pool = pool, map = map, visible = visible, draw = function(frame, id, surface)
+    return {pool = pool, map = map, visible = visible, db = env.Questie.db, module = module, draw = function(frame, id, surface)
         frame.data = {Id = id}
         map:QueueDraw(surface, env.Questie, frame)
     end}
@@ -104,4 +104,43 @@ for _, surface in ipairs({"MAP", "MINIMAP"}) do
     equal(h.visible[reused], true, surface .. " cancelled frame can draw another icon")
 end
 
-print("Frame pool regressions passed (duplicate unloads, reuse/flash flags and deferred map/minimap draws)")
+do
+    local h = harness()
+    local profile, char = h.db.profile, h.db.char
+    profile.enabled, profile.enableMapIcons, profile.enableMiniMapIcons = true, true, true
+    local questDB = h.module("QuestieDB")
+    for _, method in ipairs({"IsRepeatable", "IsActiveEventQuest", "IsDungeonQuest", "IsRaidQuest", "IsPvPQuest"}) do
+        questDB[method] = function() return false end
+    end
+    h.module("QuestieIconVisibility").IsEnabled = function() return true end
+    local player = h.module("QuestiePlayer")
+    player.currentQuestlog = {[844] = true, [868] = true}
+    local shouldHide = h.module("QuestieFrame").private.ShouldBeHidden
+
+    for _, isMinimap in ipairs({false, true}) do
+        local frame = {data = {Id = 868, Type = "monster"}, miniMapIcon = isMinimap}
+        char.TrackerFocus = 844
+        profile.hideUnfocusedQuestObjectiveIcons = false
+        equal(shouldHide(frame), false, "default focus keeps other objectives visible")
+        profile.hideUnfocusedQuestObjectiveIcons = true
+        for _, iconType in ipairs({"monster", "object", "event", "item"}) do
+            frame.data.Type = iconType
+            equal(shouldHide(frame), true, "focused filter hides other " .. iconType .. " objectives")
+        end
+        for _, iconType in ipairs({"available", "complete"}) do
+            frame.data.Type = iconType
+            equal(shouldHide(frame), false, "focused filter leaves " .. iconType .. " visibility alone")
+        end
+        frame.data.Type = "object"
+        char.TrackerFocus = "868 2"
+        equal(shouldHide(frame), false, "objective focus retains its whole quest")
+        char.TrackerFocus = "844 1"
+        equal(shouldHide(frame), true, "objective focus hides other quests")
+        char.TrackerFocus = nil
+        equal(shouldHide(frame), false, "clearing focus restores visibility")
+        char.TrackerFocus = "999 1"
+        equal(shouldHide(frame), false, "stale focus does not hide active objectives")
+    end
+end
+
+print("Frame pool regressions passed (reuse, deferred draws and focused objective visibility)")

@@ -62,39 +62,60 @@ local function _SortedIndices(objectives)
     return indices
 end
 
-local function _AddPlayer(name, status)
-    tooltip:AddLine(" ")
-    local player = QuestiePlayer:GetPartyMemberByName(name)
-    local text = player and ("|c" .. player.colorHex .. name .. "|r") or name
-    if status == -1 or status == "F" then
-        text = text .. " |cFFFF4444(" .. l10n("Failed") .. ")|r"
-    elseif status == 1 or status == "C" then
-        text = text .. " |cFF28FF28" .. l10n("Quest Complete!") .. "|r"
-    end
-    tooltip:AddLine(text, 1, 1, 1)
-end
-
-local function _AddObjective(text, collected, needed, finished)
+local function _FormatObjective(text, collected, needed, finished)
     local counted = type(collected) == "number" and type(needed) == "number" and needed > 0
     local color = QuestieLib:GetRGBForObjective(counted and {Collected = collected, Needed = needed} or {})
     if counted then
         text = tostring(collected) .. "/" .. tostring(needed) .. " " .. text
     end
     if finished then text = text .. " |cFF28FF28(" .. l10n("Complete") .. ")|r" end
-    tooltip:AddLine("  " .. color .. text .. "|r", 1, 1, 1, true)
+    return color .. text .. "|r"
+end
+
+local function _AddMember(rowsByIndex, name, status, objectives, localObjectives)
+    local player = QuestiePlayer:GetPartyMemberByName(name)
+    local playerName = player and ("|c" .. player.colorHex .. name .. "|r") or name
+    local suffix = " (" .. playerName .. ")"
+    if status == -1 or status == "F" then
+        tooltip:AddLine("  |cFFFF4444" .. l10n("Failed") .. "|r" .. suffix, 1, 1, 1, false)
+        return
+    elseif status == 1 or status == "C" then
+        tooltip:AddLine("  |cFF28FF28" .. l10n("Quest Complete!") .. "|r" .. suffix, 1, 1, 1, false)
+        return
+    end
+
+    local hasObjectives = false
+    for index, objective in pairs(objectives) do
+        if type(index) == "number" then
+            local label = localObjectives[index]
+            local text = _FormatObjective(label and label.text or l10n("Unknown"),
+                objective.numFulfilled or objective.fulfilled, objective.numRequired or objective.required, objective.finished)
+            local rows = rowsByIndex[index]
+            if not rows then
+                rows = {}
+                rowsByIndex[index] = rows
+            end
+            rows[#rows + 1] = "  " .. text .. suffix
+            hasObjectives = true
+        end
+    end
+    if not hasObjectives then tooltip:AddLine("  " .. l10n("Player is on quest") .. suffix, 1, 1, 1, false) end
 end
 
 local function _AddShareHint(quest)
     local bind = Questie.db.profile.trackerbindShareQuest
     if not bind or bind == "disabled"
-        or (not quest.NativeOnly and bind == Questie.db.profile.trackerbindSetTomTom) then return end
+        or (not quest.NativeOnly and bind == Questie.db.profile.trackerbindSetTomTom and TrackerUtils.IsTomTomAvailable()) then return end
     local modifier, button = bind:match("^(%a-)(left)$")
     if not button then modifier, button = bind:match("^(%a-)(right)$") end
     local modifiers = {shift = "Shift", ctrl = "Control", alt = "Alt"}
-    if not button or (modifier ~= "" and not modifiers[modifier]) or not TrackerUtils.CanShareQuest(quest.Id) then return end
+    if not button or (modifier ~= "" and not modifiers[modifier]) then return end
+    if not TrackerUtils.CanShareQuest(quest.Id) then
+        tooltip:AddLine(l10n("(") .. l10n("Quest can't be shared") .. l10n(")"), 0.6, 0.6, 0.6)
+        return
+    end
     local text = l10n(button == "left" and "Left Click" or "Right Click")
     if modifiers[modifier] then text = l10n(modifiers[modifier]) .. " + " .. text end
-    tooltip:AddLine(" ")
     tooltip:AddLine("(" .. text .. l10n(": ") .. l10n("Share Quest") .. ")", 0.6, 0.6, 0.6)
 end
 
@@ -116,13 +137,13 @@ local function _Refresh()
     tooltip:ClearAllPoints()
     tooltip:SetPoint("BOTTOMLEFT", titleLine, "TOPLEFT")
     tooltip:ClearLines()
-    tooltip:AddLine(TrackerData.GetColoredQuestName(quest, Questie.db.profile.enableTooltipsQuestLevel, true), 1, 1, 1, true)
-    _AddPlayer(UnitName("player"), quest:IsComplete())
+    tooltip:AddLine(TrackerData.GetColoredQuestName(quest, Questie.db.profile.enableTooltipsQuestLevel, false), 1, 1, 1, true)
+    local rowsByIndex = {}
     local objectives = cached.objectives or {}
-    for _, index in ipairs(_SortedIndices(objectives)) do
-        local objective = objectives[index]
-        _AddObjective(objective.text or l10n("Unknown"), objective.numFulfilled, objective.numRequired, objective.finished)
-    end
+    local status = quest:IsComplete()
+    -- Match the tracker title's completion fallback for quests without native objectives.
+    if status == 0 and quest.isComplete == true then status = 1 end
+    _AddMember(rowsByIndex, UnitName("player"), status, objectives, objectives)
 
     -- Read the existing cache only: hovering never requests or broadcasts progress.
     local remote = QuestieComms:GetQuest(quest.Id) or {}
@@ -140,12 +161,11 @@ local function _Refresh()
             status = progress[index].status or status
             if status == "F" then break end
         end
-        _AddPlayer(name, status)
-        for _, index in ipairs(indices) do
-            local objective = progress[index]
-            local localObjective = objectives[index]
-            _AddObjective(localObjective and localObjective.text or l10n("Unknown"),
-                objective.fulfilled, objective.required, objective.finished)
+        _AddMember(rowsByIndex, name, status, progress, objectives)
+    end
+    for _, index in ipairs(_SortedIndices(rowsByIndex)) do
+        for _, text in ipairs(rowsByIndex[index]) do
+            tooltip:AddLine(text, 1, 1, 1, false)
         end
     end
     _AddShareHint(quest)

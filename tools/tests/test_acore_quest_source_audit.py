@@ -165,7 +165,8 @@ class QuestSourceAuditTests(unittest.TestCase):
                 self.assertEqual(saved["quests"]["13221"]["s:triggerEnd"], expected)
                 self.assertEqual(saved["quests"]["13229"]["s:triggerEnd"], expected)
                 fishing = audit.typed([{1: {3518: [[62, 35]]}, 2: 20,
-                                       3: "Fish for World's Largest Mudfish", 4: 1}])
+                                       3: "Fish for World's Largest Mudfish", 4: 1,
+                                       6: ["Fish for %s", ["item", 34868]]}])
                 self.assertEqual(saved["quests"]["11667"]["s:extraObjectives"], fishing)
                 self.assertIn({"questId": 11667, "rule": "reviewedFishingLocation", "itemId": 34868,
                                "fishingItemId": 34868, "fishingAreaIds": [3614]},
@@ -173,7 +174,7 @@ class QuestSourceAuditTests(unittest.TestCase):
                 ghostfish = saved["quests"]["13830"]
                 self.assertEqual(ghostfish["s:extraObjectives"], audit.typed([
                     {1: {3711: [[48.2, 63.4]]}, 2: 20, 3: "Fish for Phantom Ghostfish", 4: 0,
-                     5: [["item", 45902]]}]))
+                     5: [["item", 45902]], 6: ["Fish for %s", ["item", 45902]]}]))
                 self.assertEqual(ghostfish["s:requiredSourceItems"], audit.typed([45902]))
                 self.assertNotIn("s:triggerEnd", ghostfish)
                 self.assertEqual(saved["quests"]["13833"]["s:extraObjectives"]["n:1"]["n:4"], 1)
@@ -525,6 +526,22 @@ class QuestSourceAuditTests(unittest.TestCase):
             self.assertIs(audit.metadata_reader.load_acore_sql_table, original_table)
             self.assertIs(audit.sql_reader.apply_multirow_update, original_update)
             self.assertFalse(cache.exists())
+
+
+class SpellGuideNormalizationTests(unittest.TestCase):
+    def test_sql_only_summon_keeps_native_target_aliases(self):
+        result = audit.guide_spell_fields({"Effect_1": 28, "EffectMiscValue_1": 11064,
+                                          "ImplicitTargetA_1": 22, "ImplicitTargetB_1": 18,
+                                          "EffectMiscValueB_1": 64})
+        self.assertEqual(result["EffectImplicitTargetA1"], 22)
+        self.assertEqual(result["EffectImplicitTargetB1"], 18)
+        self.assertEqual(result["EffectMiscValueB1"], 64)
+
+    def test_explicit_zero_sql_target_overrides_export_target(self):
+        result = audit.guide_spell_fields({"EffectImplicitTargetA1": 6, "ImplicitTargetA_1": 0,
+                                          "EffectImplicitTargetB1": 46, "ImplicitTargetB_1": 18})
+        self.assertEqual(result["EffectImplicitTargetA1"], 0)
+        self.assertEqual(result["EffectImplicitTargetB1"], 18)
 
 
 if __name__ == "__main__":

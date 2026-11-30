@@ -14,6 +14,18 @@ local trackerUILocales = {
         ["zhCN"] = "共享任务",
         ["zhTW"] = "分享任務",
     },
+    ["Quest can't be shared"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Quest kann nicht geteilt werden",
+        ["esES"] = "La misión no se puede compartir",
+        ["esMX"] = "La misión no se puede compartir",
+        ["frFR"] = "La quête ne peut pas être partagée",
+        ["koKR"] = "퀘스트를 공유할 수 없습니다",
+        ["ptBR"] = "A missão não pode ser compartilhada",
+        ["ruRU"] = "Заданием нельзя поделиться",
+        ["zhCN"] = "任务无法共享",
+        ["zhTW"] = "任務無法分享",
+    },
     ["Can't share a Quest while in combat."] = {
         ["enUS"] = true,
         ["deDE"] = "Quests können im Kampf nicht geteilt werden.",

@@ -916,6 +916,33 @@ local function QueueMinimapRefresh()
     end)
 end
 
+-- Restoring a registered pin must wake the updater if minimap icons were off.
+function pins:RequestMinimapPinRefresh(pin)
+    if minimapPins[pin] and _ShouldProcessQuestieMinimapPins() then
+        QueueMinimapRefresh()
+    end
+end
+
+-- A pin can become eligible again without a map event or player movement.
+function pins:RefreshRestoredPins(restored)
+    local minimapChanged
+    local uiMapID = WorldMapFrame and WorldMapFrame:IsVisible() and QuestieCompat.GetCurrentUiMapID()
+    if uiMapID then
+        worldmapWidth, worldmapHeight = WorldMapButton:GetWidth(), WorldMapButton:GetHeight()
+    end
+
+    for _, pin in ipairs(restored) do
+        if minimapPins[pin] then
+            minimapChanged = true
+        elseif uiMapID and worldmapPins[pin] and not pin._hidden_by_flash then
+            pin:Hide()
+            HandleWorldMapPin(pin, worldmapPins[pin], uiMapID)
+        end
+    end
+
+    if minimapChanged then QueueMinimapRefresh() end
+end
+
 local function ScheduleInitialMinimapZoomProbe()
     if minimapZoomProbeReady or minimapZoomProbeScheduled then
         return

@@ -58,8 +58,7 @@ function QuestieComms.data:GetTooltip(tooltipKey)
                     local npc = QuestieDB:GetNPC(objective.id);
                     oName = (npc and npc.name) or ("NPC missing from DB: " .. objective.id);
                 elseif((objective.type == "object" or objective.type == "o") and objective.id) then
-                    local object = QuestieDB:GetObject(objective.id);
-                    oName = (object and object.name) or ("Object missing from DB: " .. objective.id);
+                    oName = QuestieDB.QueryObjectSingle(objective.id, "name") or ("Object missing from DB: " .. objective.id);
                 elseif((objective.type == "item" or objective.type == "i") and objective.id) then
                     local dbItem = QuestieDB:GetItem(objective.id);
                     if(dbItem and dbItem.name and (not dbItem.Hidden)) then
@@ -77,7 +76,9 @@ function QuestieComms.data:GetTooltip(tooltipKey)
                 end
                 tooltipData[questId][playerName][objectiveIndex].text = oName
                 tooltipData[questId][playerName][objectiveIndex].fulfilled = objective.fulfilled;
-                tooltipData[questId][playerName][objectiveIndex].required = objective.required;
+                if not localObjective or localObjective.HasCounter ~= false then
+                    tooltipData[questId][playerName][objectiveIndex].required = objective.required
+                end
                 tooltipData[questId][playerName][objectiveIndex].status = objective.status;
             end
         end

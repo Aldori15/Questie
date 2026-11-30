@@ -21,6 +21,7 @@ local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 ---@type QuestXP
 local QuestXP = QuestieLoader:ImportModule("QuestXP")
 local QuestieServer = QuestieLoader:ImportModule("QuestieServer")
+local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
 
 local math_max = math.max
 local bitband = bit.band
@@ -375,7 +376,7 @@ function QuestieCompat.GetQuestsCompleted()
         Questie.db.char.complete = {}
     end
 
-    QueryQuestsCompleted()
+    QuestieCompat.RequestCompletedQuestRefresh()
     return Questie.db.char.complete
 end
 
@@ -425,20 +426,32 @@ end
 function QuestieCompat:QUEST_QUERY_COMPLETE(event)
     -- Expire old caches before applying the authoritative server response.
     QuestieCompat.ResetDailyQuests()
-    GetQuestsCompleted(Questie.db.char.complete)
-
     serverCompletedQuests = {}
-    for questId in pairs(Questie.db.char.complete) do
-        serverCompletedQuests[questId] = true
-    end
+    GetQuestsCompleted(serverCompletedQuests)
 
     -- Process reward turn-ins before repeatable quests are filtered from the
     -- raw server completion table.
     QuestieCompat.ProcessPendingRewardCompletions()
 
-    for questId in pairs(Questie.db.char.complete) do
+    local completed = Questie.db.char.complete
+    for questId in pairs(completed) do
         if QuestieDB.IsRepeatable(questId) then
-            Questie.db.char.complete[questId] = nil
+            completed[questId] = nil
+        end
+    end
+
+    local learnedCompletion = false
+    local nativeQuestIds
+    local currentQuestLog = QuestiePlayer.currentQuestlog or {}
+    for questId in pairs(serverCompletedQuests) do
+        -- Eligibility markers are maintained by the Tournament lifecycle.
+        if completed[questId] == nil and questId ~= 13686 and questId ~= 13687
+            and not currentQuestLog[questId] and not QuestieDB.IsRepeatable(questId) then
+            nativeQuestIds = nativeQuestIds or QuestieCompat.GetQuestLogQuestIds()
+            if not nativeQuestIds[questId] then
+                completed[questId] = true
+                learnedCompletion = true
+            end
         end
     end
 
@@ -460,6 +473,7 @@ function QuestieCompat:QUEST_QUERY_COMPLETE(event)
     -- status conditions. It can arrive after Questie's initial map draw.
     if Questie.started then
         AvailableQuests.CalculateAndDrawAll()
+        if learnedCompletion then QuestieJourney:RefreshCompletionView() end
     end
 end
 
@@ -687,16 +701,38 @@ function QuestieCompat.UiInfoMessage(event, ...)
     end
 end
 
--- parse chat message for player looting an item
-local playerName = UnitName("player")
-local emptyName = ""
+local lootFormatPatterns = {
+    s = "|Hitem:%d+[^|]*|h.-|h",
+    d = "%d+",
+    ["%"] = "%%",
+}
+
+local function BuildLootPattern(format)
+    local pattern = {"^"}
+    local position = 1
+    while true do
+        local first, last, conversion = format:find("%%%d*%$?([sd%%])", position)
+        local literal = format:sub(position, first and first - 1 or #format)
+        pattern[#pattern + 1] = literal:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+        if not first then
+            break
+        end
+        pattern[#pattern + 1] = lootFormatPatterns[conversion]
+        position = last + 1
+    end
+    pattern[#pattern + 1] = "$"
+    return table.concat(pattern)
+end
+
 function QuestieCompat.ChatMessageLoot(message)
+    if not message then return "" end
+    local uncolored = message:gsub("|c%x%x%x%x%x%x%x%x(|Hitem:[^|]*|h.-|h)|r", "%1")
     for _, pattern in pairs(chatMessagePattern.playerLoot) do
-        if strfind(message, pattern) then
-            return playerName
+        if strfind(uncolored, pattern) then
+            return UnitName("player") or ""
         end
     end
-    return emptyName
+    return ""
 end
 
 -- handle remote questlog of the party/raid
@@ -773,9 +809,10 @@ function QuestieCompat.InitializeQuestLogCompatibility()
     if questLogCompatibilityInitialized then return end
     questLogCompatibilityInitialized = true
 
-    for k, patterns in pairs(chatMessagePattern) do
-        for i, str in pairs(patterns) do
-            chatMessagePattern[k][i] = QuestieLib:SanitizePattern(str)
-        end
+    for i, format in pairs(chatMessagePattern.questInfo) do
+        chatMessagePattern.questInfo[i] = QuestieLib:SanitizePattern(format)
+    end
+    for i, format in pairs(chatMessagePattern.playerLoot) do
+        chatMessagePattern.playerLoot[i] = BuildLootPattern(format)
     end
 end

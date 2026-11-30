@@ -67,6 +67,7 @@ _QuestieEvent.initializeAttempts = 0
 
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+local QuestieServer = QuestieLoader:ImportModule("QuestieServer")
 ---@type QuestieCorrections
 local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
 ---@type NPCRuntimeCorrections
@@ -271,6 +272,7 @@ local CALENDAR_EVENT_NAME_ALIASES = {
     ["Kalu'ak Fishing Derby"] = "Kalu'ak Fishing Derby",
     ["Love is in the Air"] = "Love is in the Air",
     ["Lunar Festival"] = "Lunar Festival",
+    ["설날"] = "Lunar Festival",
     ["Midsummer"] = "Midsummer",
     ["Midsummer Fire Festival"] = "Midsummer",
     ["Noblegarden"] = "Noblegarden",
@@ -349,6 +351,43 @@ local DMF_LOCATIONS = {
     TEROKKAR_FOREST = 3,
 }
 
+-- AzerothCore game_event IDs. Darkmoon setup events do not open the vendors.
+local vendorHolidayEvents = {[2] = "Winter Veil", [10] = "Children's Week", [12] = "Hallow's End"}
+local vendorFairLocations = {[3] = DMF_LOCATIONS.TEROKKAR_FOREST, [4] = DMF_LOCATIONS.ELWYNN_FOREST, [5] = DMF_LOCATIONS.MULGORE}
+local vendorCalendarStates = {}
+local vendorEventStates = {}
+
+function QuestieEvent.RefreshSeasonalVendors()
+    if not QuestieDB.seasonalVendorEvents then return end
+
+    local changed = false
+    local function update(eventId)
+        local active = QuestieServer:IsEventActive(eventId)
+        if active == nil then active = vendorCalendarStates[eventId] == true end
+        changed = (vendorEventStates[eventId] ~= active) or changed
+        vendorEventStates[eventId] = active
+    end
+    for eventId in pairs(vendorHolidayEvents) do update(eventId) end
+    for eventId in pairs(vendorFairLocations) do update(eventId) end
+    if changed and Questie.started then
+        QuestieLoader:ImportModule("QuestieMap"):RefreshDynamicManualNotes(nil, true)
+    end
+end
+
+function QuestieEvent.GetVendorGeometry(npcId, spawns, waypoints)
+    local events = QuestieDB.seasonalVendorEvents and QuestieDB.seasonalVendorEvents[npcId]
+    if not events then return spawns, waypoints end
+
+    for _, eventId in ipairs(events) do
+        if vendorEventStates[eventId] then
+            local location = vendorFairLocations[eventId]
+            if not location then return spawns, waypoints end
+            local geometry = QuestieDB.darkmoonGeometry[location][npcId]
+            return geometry[QuestieDB.npcKeys.spawns], geometry[QuestieDB.npcKeys.waypoints]
+        end
+    end
+end
+
 ---@param texture string?
 ---@return number?
 _GetDarkmoonFaireLocationForCalendarEvent = function(texture)
@@ -388,8 +427,11 @@ end
 
 _GetCalendarEventName = function(name, texture)
     if type(name) == "string" then
+        local exactMatch = CALENDAR_EVENT_NAME_ALIASES[name]
+        if exactMatch then return exactMatch end
+
         for calendarName, eventName in pairs(CALENDAR_EVENT_NAME_ALIASES) do
-            if name == calendarName or name == l10n(calendarName) then
+            if l10n.translations[calendarName] and name == l10n(calendarName) then
                 return eventName
             end
         end
@@ -888,8 +930,16 @@ function QuestieEvent:Load(isFinalPass)
         darkmoonLocation = darkmoonLocation or _GetDarkmoonFaireLocationForMonth(currentDate)
         addedActiveQuest = _LoadDarkmoonFaire(darkmoonLocation) or addedActiveQuest
     elseif not calendarAvailable then
-        addedActiveQuest = _LoadDarkmoonFaire() or addedActiveQuest
+        darkmoonLocation = _GetDarkmoonFaireLocation()
+        addedActiveQuest = _LoadDarkmoonFaire(darkmoonLocation) or addedActiveQuest
     end
+    for eventId, name in pairs(vendorHolidayEvents) do
+        vendorCalendarStates[eventId] = activeEvents[name] == true
+    end
+    for eventId, location in pairs(vendorFairLocations) do
+        vendorCalendarStates[eventId] = darkmoonLocation == location
+    end
+    QuestieEvent.RefreshSeasonalVendors()
 
     if isFinalPass then
         -- Clear the quests to save memory once initialization has settled.
@@ -1832,14 +1882,14 @@ tinsert(QuestieEvent.eventQuests, {"Hallow's End", 13474}) -- Candy Bucket
 tinsert(QuestieEvent.eventQuests, {"Hallow's End", 13501}) -- Candy Bucket
 tinsert(QuestieEvent.eventQuests, {"Hallow's End", 13548}) -- Candy Bucket
 
---tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14036}) -- Pilgrim's Bounty
---tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14022}) -- Pilgrim's Bounty
+tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14022}) -- Pilgrim's Bounty
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14023}) -- Spice Bread Stuffing
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14024}) -- Pumpkin Pie
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14028}) -- Cranberry Chutney
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14030}) -- They're Ravenous In Darnassus
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14033}) -- Candied Sweet Potatoes
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14035}) -- Slow-roasted Turkey
+tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14036}) -- Pilgrim's Bounty
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14037}) -- Spice Bread Stuffing
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14040}) -- Pumpkin Pie
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14041}) -- Cranberry Chutney

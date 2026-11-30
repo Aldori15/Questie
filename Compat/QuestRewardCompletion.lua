@@ -15,9 +15,11 @@ local QUEST_COMPLETE_MSG = string.gsub(ERR_QUEST_COMPLETE_S, "(%%s)", "(.+)")
 -- the exact quest ID. Shared titles retain candidates until the rewarded set
 -- and live quest-log removals disambiguate them.
 local pendingRewardCompletions = {}
+local missingRewardCompletions = {}
 local rewardCompletionQueryScheduled = false
 local rewardCompletionQueryInFlight = false
 local rewardCompletionQuerySerial = 0
+local completionRefreshPending = false
 local REWARD_COMPLETION_QUERY_DELAY = 0.5
 local REWARD_COMPLETION_QUERY_TIMEOUT = 5
 
@@ -142,31 +144,61 @@ local function ExpireRewardCompletionQuery(querySerial)
             table.remove(pendingRewardCompletions, index)
         end
     end
+    for questId, pending in pairs(missingRewardCompletions) do
+        if pending.minimumQuerySerial <= querySerial then
+            missingRewardCompletions[questId] = nil
+            pending.onTimeout()
+        end
+    end
 
     ScheduleRewardCompletionQuery()
 end
 
+local function HasPendingRewardQueries()
+    return completionRefreshPending or #pendingRewardCompletions > 0 or next(missingRewardCompletions) ~= nil
+end
+
 ScheduleRewardCompletionQuery = function()
-    if rewardCompletionQueryScheduled or rewardCompletionQueryInFlight or #pendingRewardCompletions == 0 then
+    if rewardCompletionQueryScheduled or rewardCompletionQueryInFlight or not HasPendingRewardQueries() then
         return
     end
 
     rewardCompletionQueryScheduled = true
     QuestieCompat.C_Timer.After(REWARD_COMPLETION_QUERY_DELAY, function()
         rewardCompletionQueryScheduled = false
-        if rewardCompletionQueryInFlight or #pendingRewardCompletions == 0 then
+        if rewardCompletionQueryInFlight or not HasPendingRewardQueries() then
             return
         end
 
         rewardCompletionQuerySerial = rewardCompletionQuerySerial + 1
         local querySerial = rewardCompletionQuerySerial
         rewardCompletionQueryInFlight = true
+        completionRefreshPending = false
 
         QueryQuestsCompleted()
         QuestieCompat.C_Timer.After(REWARD_COMPLETION_QUERY_TIMEOUT, function()
             ExpireRewardCompletionQuery(querySerial)
         end)
     end)
+end
+
+-- A view can use an outstanding reply. A confirmed reward may be newer than
+-- that request, so it can require one more snapshot.
+function QuestieCompat.RequestCompletedQuestRefresh(afterReward)
+    if rewardCompletionQueryInFlight and not afterReward then return end
+    completionRefreshPending = true
+    ScheduleRewardCompletionQuery()
+end
+
+-- Server-side rewards can remove a quest without calling GetQuestReward.
+function QuestieCompat.CheckMissingQuestReward(questId, isCurrent, onTimeout)
+    missingRewardCompletions[questId] = {
+        minimumQuerySerial = rewardCompletionQuerySerial + 1,
+        wasRewarded = QuestieCompat.HasRawServerQuestCompletion(questId),
+        isCurrent = isCurrent,
+        onTimeout = onTimeout,
+    }
+    ScheduleRewardCompletionQuery()
 end
 
 function QuestieCompat.ProcessPendingRewardCompletions()
@@ -258,6 +290,20 @@ function QuestieCompat.ProcessPendingRewardCompletions()
         end
     end
 
+    -- Dialog rewards get first use of the response, so their lifecycle
+    -- changes invalidate any matching missing-log check.
+    for questId, pending in pairs(missingRewardCompletions) do
+        if pending.minimumQuerySerial <= completedQuerySerial then
+            missingRewardCompletions[questId] = nil
+            -- An old reward for a repeatable does not prove this turn-in.
+            if QuestieCompat.HasRawServerQuestCompletion(questId)
+                and (not pending.wasRewarded or not QuestieDB.IsRepeatable(questId))
+                and pending.isCurrent() then
+                CompleteRewardQuest(questId)
+            end
+        end
+    end
+
     -- A reward can be claimed while another completion query is in flight.
     -- Those newer entries require one additional batched query.
     ScheduleRewardCompletionQuery()
@@ -283,6 +329,7 @@ function QuestieCompat.HandleQuestRewardMessage(message)
             local questId = pending.questId
             table.remove(pendingRewardCompletions, matchingIndex)
             CompleteRewardQuest(questId)
+            QuestieCompat.RequestCompletedQuestRefresh(true)
         end
     end
 end

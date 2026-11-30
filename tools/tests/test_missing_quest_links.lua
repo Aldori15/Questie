@@ -65,6 +65,8 @@ module("QuestieEvent").IsEventQuest = function() return false end
 loadModule("Compat/QuestLog.lua")
 loadModule("Modules/QuestLinks/Link.lua")
 loadModule("Modules/QuestLinks/ChatFilter.lua")
+env.LibStub = function() return {} end
+loadModule("Modules/Sounds.lua")
 loadModule("Modules/QuestieAnnounce.lua")
 loadModule("Modules/Quest/BreadcrumbQuests.lua")
 local link, announce = module("QuestieLink"), module("QuestieAnnounce")
@@ -140,4 +142,60 @@ for _, items in ipairs({true, false}) do
     end
 end
 env.GetItemInfo = getItemInfo
+
+-- The quest starter sound uses the same loot lookup, independently of chat preferences.
+local sounds = {}
+env.PlaySoundFile = function(path, channel)
+    equal(channel, "Master", "quest starter sound uses the Wrath sound channel")
+    sounds[#sounds + 1] = path
+end
+profile.questAnnounceItems = false
+profile.questItemLootedSoundChoiceName = "Window Close"
+local starterLoot = "|Hitem:1972|h[Westfall Deed]|h"
+announce:ItemLooted(starterLoot, "Player", nil, nil, "Player")
+equal(#sounds, 0, "starter sound is opt-in")
+profile.soundOnQuestItemLooted = true
+local beforeSound = #printed
+announce:ItemLooted(starterLoot, "Player", nil, nil, "Player")
+equal(sounds[1], "Sound/Interface/AuctionWindowClose.wav", "own starter loot plays the selected Wrath sound")
+equal(#printed, beforeSound, "sound does not enable chat announcements")
+announce:ItemLooted(starterLoot, "OtherPlayer", nil, nil, "")
+itemQuestId = 0
+announce:ItemLooted("|Hitem:117|h[Tough Jerky]|h", "Player", nil, nil, "Player")
+equal(#sounds, 1, "another player's loot and ordinary loot stay silent")
+profile.soundOnQuestItemLooted = false
+
+-- Exercise quest-link progress with the original sparse objective indices.
+local addPlayerProgress
+for index = 1, 30 do
+    local name, value = debug.getupvalue(link.CreateQuestTooltip, index)
+    if name == "_AddPlayerQuestProgress" then
+        addPlayerProgress = value
+        break
+    end
+end
+assert(addPlayerProgress)
+env.Questie.Colorize = function(_, text) return text end
+db.IsComplete = function() return 0 end
+lib.GetObjectiveDescription = function(_, objective) return objective.Description end
+lib.GetRGBForObjective = function() return "" end
+module("QuestiePlayer").currentQuestlog = {[1] = true}
+local cache = module("QuestLogCache")
+local native = {type = "item", raw_text = "Étoffe de laine : 2/5"}
+cache.TryGetQuest = function() return {objectives = {[3] = native}} end
+local objective = {Index = 3, Type = "item", Description = "Wool Cloth", Collected = 2, Needed = 5}
+local function progressLine()
+    local lines = {}
+    addPlayerProgress({AddLine = function(_, text) lines[#lines + 1] = text end}, {Id = 1, Objectives = {[3] = objective}})
+    return lines[3]
+end
+equal(progressLine(), " - Étoffe de laine : 2/5|r", "quest links preserve native wording and counter placement")
+objective.Collected = 3
+equal(progressLine(), " - Wool Cloth: 3/5|r", "updated progress wins over a stale client text counter")
+objective.Collected, objective.IsRequiredSourceItem = 2, true
+equal(progressLine(), " - Wool Cloth: 2/5|r", "synthetic source items cannot borrow a native row")
+objective.IsRequiredSourceItem = nil
+objective.Type, objective.Needed, native.type, native.raw_text = "event", 0, "event", "Read the note."
+equal(progressLine(), " - Read the note.|r", "action instructions keep their text without a fabricated counter")
+
 print("Missing quest links: native fallbacks, chat preservation, announcement formats and item settings passed")

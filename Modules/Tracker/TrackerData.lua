@@ -34,7 +34,7 @@ local function AppendObjectives(parts, objectives, cached)
     for _, index in ipairs(indices) do
         local objective = objectives[index]
         AppendSignature(parts, index, objective.Type, objective.Description, objective.NativeText,
-            objective.FullDescription, objective.HasCounter, objective.Collected, objective.Needed, objective.Completed)
+            objective.HasCounter, objective.Collected, objective.Needed, objective.Completed)
         local live = cached and cached[objective.NativeIndex or objective.Index or index]
         if live then
             AppendSignature(parts, live.text, live.raw_text, live.numFulfilled, live.numRequired, live.raw_finished)
@@ -114,7 +114,6 @@ local function RefreshNativeQuest(id, title, level, header, complete, frequency,
             objective.Type = live.type
             objective.Description = live.text
             objective.NativeText = live.raw_text or live.text
-            objective.FullDescription = QuestieLib.GetFullObjectiveText(objective.NativeText)
             objective.HasCounter = counterTypes[live.type] and (objective.NativeText:find("%d+/%d+") ~= nil)
             objective.Collected, objective.Needed = live.numFulfilled or 0, live.numRequired or 1
             -- Use native completion, not counter equality or database completion inference.
@@ -133,7 +132,7 @@ end
 ---Enumerate beyond the visible count to include quests under collapsed headers.
 function TrackerData.Refresh()
     local quests, present, headers, precedingHeader = {}, {}, {}, nil
-    for id, quest in pairs(QuestiePlayer.currentQuestlog) do quests[id] = quest end
+    local mappedQuests = QuestiePlayer.currentQuestlog
     local visibleEntries = GetNumQuestLogEntries()
     for index = 1, 75 do
         local title, level, _, isHeader, _, complete, frequency, id = QuestieCompat.GetQuestLogTitle(index)
@@ -152,6 +151,10 @@ function TrackerData.Refresh()
                     header = headers[GetQuestSortIndex(index)]
                 end
                 quests[id] = RefreshNativeQuest(id, title, level, header, complete, frequency, index)
+            else
+                -- The native log owns membership. A GM reward can skip the
+                -- reward-dialog hook and leave a mapped quest cached.
+                quests[id] = mappedQuests[id]
             end
         end
     end
@@ -169,6 +172,13 @@ end
 function TrackerData.ContainsQuest(id)
     local index = QuestieCompat.GetQuestLogIndexByID(id)
     return index ~= nil and index > 0
+end
+
+function TrackerData.IsQuestShown(questId, complete, timedQuest)
+    local profile, char = Questie.db.profile, Questie.db.char
+    return (complete ~= 1 or profile.trackerShowCompleteQuests or timedQuest)
+        and ((profile.autoTrackQuests and not char.AutoUntrackedQuests[questId])
+            or (not profile.autoTrackQuests and char.TrackedQuests[questId]))
 end
 
 function TrackerData.RemoveQuest(id)

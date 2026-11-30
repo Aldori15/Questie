@@ -4,7 +4,8 @@ local QuestLifecycle = QuestieLoader:ImportModule("QuestLifecycle")
 local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
-local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
+---@type MapIconVisibility
+local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
 local TrackerData = QuestieLoader:ImportModule("TrackerData")
 local TrackerFadeTicker = QuestieLoader:ImportModule("TrackerFadeTicker")
@@ -68,7 +69,8 @@ function QuestFocusButton.Configure(button)
         if not Questie.db.profile.trackerShowQuestFocusButtons or not self.isFocusButton
             or not isCurrent(quest, self.acceptance) then return end
 
-        local focused = Questie.db.char.TrackerFocus == quest.Id
+        local previousFocus = Questie.db.char.TrackerFocus
+        local focused = previousFocus == quest.Id
         if focused then
             TrackerUtils:UnFocus()
             if Questie.db.char._tom_waypoint_source == "questFocus" then
@@ -81,7 +83,7 @@ function QuestFocusButton.Configure(button)
             TrackerUtils:SetTomTomTarget(name or quest.name, zone, spawn[1], spawn[2], quest.Id, nil, "questFocus")
         end
         QuestFocusButton.SetQuest(self, quest, quest:IsComplete() == 1)
-        QuestieQuest:RefreshQuestIconVisibility()
+        MapIconVisibility.RefreshQuestIconVisibility(previousFocus)
         if not focused and WorldMapFrame:IsShown() then
             TrackerUtils:ShowQuestOnMap(quest)
         end

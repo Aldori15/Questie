@@ -2,6 +2,30 @@
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local mapOptionsLocales = {
+    ["Hide Map Icons"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Kartensymbole verstecken",
+        ["esES"] = "Ocultar iconos del mapa",
+        ["esMX"] = "Ocultar iconos del mapa",
+        ["frFR"] = "Cacher les icônes de la carte",
+        ["koKR"] = "지도 아이콘 숨기기",
+        ["ptBR"] = "Ocultar ícones do mapa",
+        ["ruRU"] = "Скрыть значки на карте",
+        ["zhCN"] = "隐藏地图图标",
+        ["zhTW"] = "隱藏地圖圖示",
+    },
+    ["Show Map Icons"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Kartensymbole anzeigen",
+        ["esES"] = "Mostrar iconos del mapa",
+        ["esMX"] = "Mostrar iconos del mapa",
+        ["frFR"] = "Afficher les icônes de la carte",
+        ["koKR"] = "지도 아이콘 표시",
+        ["ptBR"] = "Mostrar ícones do mapa",
+        ["ruRU"] = "Показать значки на карте",
+        ["zhCN"] = "显示地图图标",
+        ["zhTW"] = "顯示地圖圖示",
+    },
     ["Map"] = {
         ["ptBR"] = "Mapa",
         ["ruRU"] = "Карта мира",

@@ -82,15 +82,96 @@ db.npcData[900023] = {"Ordinary NPC", "Battlemaster", nil, 0}
 town.GetClassTrainers = function() return {HUNTER = {}, MAGE = {}} end
 town.GetMeetingStones = function() return {} end
 town.GetFactionSpecificMailboxes = function() return {}, {} end
-local function initialize()
-    local thread = coroutine.create(town.Initialize)
-    repeat
-        local ok, err = coroutine.resume(thread)
+local function runStartupTask(task, ...)
+    local thread = coroutine.create(task)
+    local ok, err = coroutine.resume(thread, ...)
+    assert(ok, err)
+    while coroutine.status(thread) ~= "dead" do
+        ok, err = coroutine.resume(thread)
         assert(ok, err)
-    until coroutine.status(thread) == "dead"
+    end
+end
+local function initialize()
+    runStartupTask(town.Initialize)
 end
 initialize()
 local global = env.Questie.db.global
+do
+    global.petFoodVendorTypes = {Meat = {90}}
+    initialize()
+    assert(global.petFoodVendorTypes == nil, "recompile invalidates the previous pet-food index")
+
+    local queries = 0
+    db.ItemPointers = {[101] = true, [102] = true, [103] = true, [104] = true}
+    local foodTypes = {[101] = 1, [102] = 8, [103] = 0}
+    db.QueryItemSingle = function(id, field)
+        assert(field == "foodType")
+        queries = queries + 1
+        return foodTypes[id]
+    end
+    runStartupTask(town.InitializePetFoodIndex, "MAGE")
+    assert(queries == 0 and global.petFoodVendorTypes == nil, "non-hunter skips the scan and leaves no empty cache")
+    runStartupTask(town.InitializePetFoodIndex, "HUNTER")
+    assert(queries == 4 and global.petFoodVendorTypes.Meat[1] == 101, "first hunter on cached DB builds the index")
+    assert(global.petFoodVendorTypes["Raw Fish"][1] == 102, "compiled food types select the correct category")
+    assert(#global.petFoodVendorTypes.Bread == 0 and #global.petFoodVendorTypes.Meat == 1, "non-food entries are ignored")
+    runStartupTask(town.InitializePetFoodIndex, "HUNTER")
+    assert(queries == 4, "hunter with a warm index skips the scan")
+
+    local active, stableDiet, vehicle
+    local playerLevel, petLevel = 30, 30
+    local class = "HUNTER"
+    env.UnitClass = function() return nil, class end
+    env.UnitFactionGroup = function() return "Alliance" end
+    env.UnitLevel = function(unit) return unit == "pet" and petLevel or playerLevel end
+    modules.QuestiePlayer.GetPlayerLevel = function() return playerLevel end
+    env.UnitExists = function(unit) return unit == "pet" and (active ~= nil or vehicle) end
+    env.HasPetUI = function() return active ~= nil or vehicle, active ~= nil and not vehicle end
+    env.GetPetFoodTypes = function() return active end
+    env.GetStablePetInfo = function(slot)
+        assert(slot == 0, "Wrath's current pet is slot zero")
+        if stableDiet then return "pet icon", "pet", 30 end
+    end
+    env.GetStablePetFoodTypes = function(slot) assert(slot == 0); return stableDiet end
+    db.npcFlags.VENDOR = 128
+    db.QueryNPCSingle = function(_, field) return field == "npcFlags" and 128 or "AH" end
+    db.QueryItemSingle = function(id, field)
+        if field == "requiredLevel" then return 20 end
+        if field == "itemLevel" then return 16 end
+        return {id + 100}
+    end
+    env.Questie.db.char = {vendorListInitialized = true, vendorList = {Ammo = {}, ["Pet Food"] = {}}}
+    local vendors = env.Questie.db.char.vendorList
+    town:EnsureVendorDataInitialized()
+    assert(#vendors["Pet Food"] == 0, "no known diet produces no pet-food vendors")
+    active = "Fleisch"
+    town:EnsureVendorDataInitialized()
+    assert(vendors["Pet Food"][1] == 201, "localized meat works at the AzerothCore cutoff")
+    local meatVendors = vendors["Pet Food"]
+    town:EnsureVendorDataInitialized()
+    assert(vendors["Pet Food"] == meatVendors, "unchanged diet reuses the vendor list")
+    petLevel = 31
+    town:UpdatePlayerVendors(true)
+    assert(#vendors["Pet Food"] == 0, "food 15 levels below the pet is refused")
+    petLevel, playerLevel = 30, 19
+    town:UpdatePlayerVendors(true)
+    assert(#vendors["Pet Food"] == 0, "food above the player's required level is excluded")
+    playerLevel = 30
+    active = "Raw Fish"
+    town:EnsureVendorDataInitialized()
+    assert(vendors["Pet Food"][1] == 202 and #vendors["Pet Food"] == 1, "new diet replaces the old vendor list")
+    active, stableDiet = nil, "Meat"
+    town:EnsureVendorDataInitialized()
+    assert(vendors["Pet Food"][1] == 202, "dismissal retains the last active pet over stale stable data")
+    town:UpdatePlayerVendors(true, true)
+    assert(vendors["Pet Food"][1] == 201, "stable update reads the current slot and pet level")
+    active, vehicle = "Raw Fish", true
+    town:EnsureVendorDataInitialized()
+    assert(vendors["Pet Food"][1] == 201, "a vehicle cannot replace the pet diet")
+    class = "MAGE"
+    env.GetStablePetFoodTypes = function() error("non-hunters should never query a diet") end
+    town:EnsureVendorDataInitialized()
+end
 for index = 1, 3 do
     assert(contains(global.townsfolk.Banker, 900000 + index), "bankers do not require subtitles")
     assert(contains(global.townsfolk.Battlemaster, 900010 + index), "battlemasters do not require subtitles")

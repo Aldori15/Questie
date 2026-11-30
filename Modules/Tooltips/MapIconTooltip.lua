@@ -174,6 +174,7 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
 
     local usedText = {}
     local npcAndObjectOrder = {};
+    local giverRanks = {}
     local questOrder = {};
     local manualOrder = {}
     local manualOrderSeen = {}
@@ -220,6 +221,10 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
 
                     local tip = _MapIconTooltip:GetAvailableOrCompleteTooltip(icon)
                     npcAndObjectOrder[iconData.Name][tip.title] = tip
+                    local rank = iconData.DropperRank
+                    if rank and rank >= 1 and rank <= 4 then
+                        giverRanks[iconData.Name] = giverRanks[iconData.Name] or rank
+                    end
                 elseif iconData.ObjectiveData and iconData.ObjectiveData.Description
                     and (iconData.ObjectiveData.IsPartyObjective
                         or (QuestiePlayer.currentQuestlog[iconData.Id] and QuestLogCache.TryGetQuest(iconData.Id))) then
@@ -286,6 +291,37 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
     local breadcrumbLabelPrefix = "  " .. BREADCRUMB_TOOLTIP_ICON_TEXTURE .. " "
     local breadcrumbTitleIndent = nestedQuestTitleIndent
 
+    local function _AddNextInChainRows(tooltipRows, questId)
+        local DoableStates = QuestieDB.DoableStates
+        local nextQuestId = QuestieDB.GetQuestChainSuccessor(questId)
+        if nextQuestId == 0 then nextQuestId = QuestieDB.QueryQuestSingle(questId, "breadcrumbForQuestId") or 0 end
+
+        local firstInChain = true
+        local visitedQuestIds = {[questId] = true}
+        while nextQuestId > 0 and not visitedQuestIds[nextQuestId] and not QuestieCorrections.hiddenQuests[nextQuestId] do
+            local _, _, returnReason = QuestieDB.IsDoableVerbose(nextQuestId, false, true, true)
+            if returnReason == DoableStates.WRONG_RACE or returnReason == DoableStates.WRONG_CLASS or
+                returnReason == DoableStates.PROFESSION_MISSING or returnReason == DoableStates.PROFESSION_SPECIALIZATION then
+                break
+            end
+
+            visitedQuestIds[nextQuestId] = true
+            if firstInChain then
+                tooltipRows:AddLine(nextQuestLabelPrefix .. l10n("Next in chain:"), 0.86, 0.86, 0.86)
+                firstInChain = false
+            end
+
+            local nextQuestLevel = QuestieLib.GetEffectiveQuestLevel(nextQuestId)
+            local nextQuestTitle, nextQuestReward = _MapIconTooltip.GetNextQuestInChainLines(
+                nextQuestId, nextQuestLevel, nestedQuestTitleIndent)
+            tooltipRows:AddDoubleLine(nextQuestTitle, nextQuestReward, 1, 1, 1)
+
+            local nextNextQuestId = QuestieDB.GetQuestChainSuccessor(nextQuestId)
+            if nextNextQuestId == 0 then nextNextQuestId = QuestieDB.QueryQuestSingle(nextQuestId, "breadcrumbForQuestId") or 0 end
+            nextQuestId = nextNextQuestId
+        end
+    end
+
     Tooltip._Rebuild = function(self)
         -- generate the tooltips
         local xpString = l10n('xp');
@@ -300,19 +336,22 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
         table.sort(giverNames)
         for _, npcOrObjectName in ipairs(giverNames) do
             local quests = self.npcAndObjectOrder[npcOrObjectName]
+            local rank = giverRanks[npcOrObjectName]
+            local rankLabel = rank and ((rank == 2 or rank == 4) and (ITEM_QUALITY3_DESC or "Rare") or l10n("Elite"))
+            local giverLabel = rankLabel and (npcOrObjectName .. " (" .. rankLabel .. ")") or npcOrObjectName
             haveGiver = true
             if shift and (not firstLine) then
                 -- Spacer between NPCs
                 tooltipRows:AddLine("             ")
             end
             if (firstLine and not shift) then
-                tooltipRows:AddDoubleLine(npcOrObjectName, "(" .. l10n('Hold Shift') .. ")", 0.2, 1, 0.2, 0.43, 0.43, 0.43);
+                tooltipRows:AddDoubleLine(giverLabel, "(" .. l10n('Hold Shift') .. ")", 0.2, 1, 0.2, 0.43, 0.43, 0.43);
                 firstLine = false;
             elseif (firstLine and shift) then
-                tooltipRows:AddLine(npcOrObjectName, 0.2, 1, 0.2);
+                tooltipRows:AddLine(giverLabel, 0.2, 1, 0.2);
                 firstLine = false;
             else
-                tooltipRows:AddLine(npcOrObjectName, 0.2, 1, 0.2);
+                tooltipRows:AddLine(giverLabel, 0.2, 1, 0.2);
             end
 
             for _, questData in ipairs(GetSortedQuests(quests)) do
@@ -419,36 +458,7 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
                 end
 
                 if shift and Questie.db.profile.enableTooltipsNextInChain then
-                    local DoableStates = QuestieDB.DoableStates
-                    local nextQuestId = QuestieDB.QueryQuestSingle(questData.questId, "nextQuestInChain") or 0
-                    if nextQuestId == 0 then nextQuestId = QuestieDB.QueryQuestSingle(questData.questId, "breadcrumbForQuestId") or 0 end
-                    if nextQuestId > 0 and (not QuestieCorrections.hiddenQuests[nextQuestId]) then
-                        local _, _, returnReason = QuestieDB.IsDoableVerbose(nextQuestId, false, true, true)
-                        local firstInChain = true;
-                        local visitedQuestIds = {[questData.questId] = true}
-                        while nextQuestId > 0 and not visitedQuestIds[nextQuestId] and (not QuestieCorrections.hiddenQuests[nextQuestId]) and (returnReason ~= DoableStates.WRONG_RACE and returnReason ~= DoableStates.WRONG_CLASS and
-                            returnReason ~= DoableStates.PROFESSION_MISSING and returnReason ~= DoableStates.PROFESSION_SPECIALIZATION) do
-                            visitedQuestIds[nextQuestId] = true
-                            if firstInChain then
-                                tooltipRows:AddLine(nextQuestLabelPrefix .. l10n("Next in chain:"), 0.86, 0.86, 0.86)
-                                firstInChain = false;
-                            end
-
-                            local nextQuestLevel = QuestieLib.GetEffectiveQuestLevel(nextQuestId)
-                            local nextQuestTitle, nextQuestReward = _MapIconTooltip.GetNextQuestInChainLines(
-                                nextQuestId, nextQuestLevel, nestedQuestTitleIndent)
-                            tooltipRows:AddDoubleLine(nextQuestTitle, nextQuestReward, 1, 1, 1)
-
-                            local nextNextQuestId = QuestieDB.QueryQuestSingle(nextQuestId, "nextQuestInChain") or 0
-                            if nextNextQuestId == 0 then nextNextQuestId = QuestieDB.QueryQuestSingle(nextQuestId, "breadcrumbForQuestId") or 0 end
-                            if nextNextQuestId <= 0 then
-                                break
-                            end
-
-                            nextQuestId = nextNextQuestId
-                            _, _, returnReason = QuestieDB.IsDoableVerbose(nextQuestId, false, true, true)
-                        end
-                    end
+                    _AddNextInChainRows(tooltipRows, questData.questId)
                 end
 
             end
@@ -550,6 +560,10 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
                         tooltipRows:AddLine("   " .. defaultQuestColor .. textLine);
                     end
                 end
+            end
+
+            if shift and Questie.db.profile.enableTooltipsNextInChain and Questie.db.profile.enableTooltipsNextInChainOnActiveQuests then
+                _AddNextInChainRows(tooltipRows, questId)
             end
         end
 
@@ -759,8 +773,10 @@ function _MapIconTooltip:GetObjectiveTooltip(icon)
     if iconData.ObjectiveData.Needed then
         if iconData.ObjectiveData.Type == "spell" and iconData.ObjectiveData.spawnList[iconData.ObjectiveTargetId].ItemId then
             text = color .. tostring(QuestieDB.QueryItemSingle(iconData.ObjectiveData.spawnList[iconData.ObjectiveTargetId].ItemId, "name"))
-        else
+        elseif iconData.ObjectiveData.HasCounter ~= false then
             text = color .. tostring(iconData.ObjectiveData.Collected) .. "/" .. tostring(iconData.ObjectiveData.Needed) .. " " .. text
+        else
+            text = color .. text
         end
     end
     if QuestieComms then
@@ -769,20 +785,7 @@ function _MapIconTooltip:GetObjectiveTooltip(icon)
         if quest then
             for playerName, objectiveData in pairs(quest) do
                 local playerInfo = QuestiePlayer:GetPartyMemberByName(playerName)
-                local playerColor
-                local playerType = ""
-                if playerInfo then
-                    playerColor = "|c" .. playerInfo.colorHex
-                else
-                    playerColor = QuestieComms.remotePlayerClasses[playerName]
-                    if playerColor then
-                        playerColor = Questie:GetClassColor(playerColor)
-                        playerType = " (" .. l10n("Nearby") .. ")"
-                    end
-                end
-                if not playerColor then
-                    playerColor = "|cFFCCCCCC"
-                end
+                local playerColor = playerInfo and ("|c" .. playerInfo.colorHex) or "|cFFCCCCCC"
                 if playerColor then
                     local objectiveEntry = objectiveData[iconData.ObjectiveIndex]
                     if not objectiveEntry then
@@ -790,7 +793,7 @@ function _MapIconTooltip:GetObjectiveTooltip(icon)
                         objectiveEntry = {} -- This will make "GetRGBForObjective" return default color
                     end
                     local remoteColor = QuestieLib:GetRGBForObjective(objectiveEntry)
-                    local colorizedPlayerName = " (" .. playerColor .. playerName .. "|r" .. remoteColor .. ")|r" .. playerType
+                    local colorizedPlayerName = " (" .. playerColor .. playerName .. "|r" .. remoteColor .. ")|r"
 
                     if objectiveEntry.status == "F" then
                         colorizedPlayerName = colorizedPlayerName .. " |cFFFF4444[" .. l10n("Failed") .. "]|r"
@@ -798,7 +801,7 @@ function _MapIconTooltip:GetObjectiveTooltip(icon)
 
                     local remoteText = QuestieLib:GetObjectiveDescription(iconData.ObjectiveData)
 
-                    if objectiveEntry and objectiveEntry.fulfilled and objectiveEntry.required then
+                    if iconData.ObjectiveData.HasCounter ~= false and objectiveEntry and objectiveEntry.fulfilled and objectiveEntry.required then
                         local fulfilled = objectiveEntry.fulfilled;
                         local required = objectiveEntry.required;
                         remoteText = remoteColor .. tostring(fulfilled) .. "/" .. tostring(required) .. " " .. remoteText .. colorizedPlayerName;

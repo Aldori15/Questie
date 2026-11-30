@@ -21,13 +21,18 @@ local function setup(count)
     }
     env.Questie = {Debug = noop, SetIcons = noop, db = {profile = {}, global = {
         dbIsCompiled = true, dbCompiledOnVersion = "test", dbCompiledLang = "enUS", dbCompiledSchemaVersion = 1,
+        npcBin = "data", npcPtrs = "pointers", questBin = "data", questPtrs = "pointers",
+        objBin = "data", objPtrs = "pointers", itemBin = "data", itemPtrs = "pointers",
     }, char = {townsfolk = {}, townsfolkClass = "WARRIOR"}}}
     env.QuestieCompat = {C_Timer = {After = noop}, ReleaseCorrectionRegistries = noop}
     env.GetLocale = function() return "enUS" end
     env.UnitClass = function() return "Warrior", "WARRIOR" end
     env.collectgarbage = noop
     local state = {queried = 0}
-    modules.QuestieDB = {ObjectPointers = {}, Initialize = noop}
+    modules.QuestieDB = {
+        ObjectPointers = {}, Initialize = noop,
+        itemKeys = {name = 1}, npcKeys = {name = 1}, objectKeys = {name = 1},
+    }
     for id = 1, count do modules.QuestieDB.ObjectPointers[id] = true end
     modules.QuestieDB.QueryObjectSingle = function(id, key)
         equal(key, "name", "only object names queried")
@@ -149,6 +154,12 @@ do
     loader:ImportModule("DBCompiler").compiledSchemaVersion = 1
     loader:ImportModule("QuestieLib").GetAddonVersionString = function() return "test" end
     loader:ImportModule("QuestieValidateGameCache").IsCacheGood = function() return true end
+    local dbInitialized = false
+    loader:ImportModule("QuestieDB").Initialize = function() dbInitialized = true end
+    loader:ImportModule("Townsfolk").InitializePetFoodIndex = function(class)
+        assert(dbInitialized, "pet-food startup runs after compiled database initialization")
+        equal(class, "WARRIOR", "startup passes the locale-independent class token")
+    end
     local playerInitialized = false
     loader:ImportModule("QuestiePlayer").Initialize = function()
         equal(s.l10n._objectCacheBuilt, true, "cache ready before player setup")

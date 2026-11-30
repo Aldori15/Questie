@@ -81,6 +81,11 @@ lib.GetRaceString, lib.GetClassString = function() return "" end, function() ret
 lib.GetColoredQuestName = function(_, id) return "Quest " .. id end
 module("QuestieLink").GetQuestInsertStringById = function(_, id) return "335-link:" .. id end
 local db = module("QuestieDB")
+local player = module("QuestiePlayer")
+player.HasRequiredRace = function(race) return race ~= 2 end
+player.HasRequiredClass = function(class) return class ~= 4 end
+db.GetQuestUnlocks = noop
+db.GetQuestChainSuccessor = function(id) return db.QueryQuestSingle(id, "nextQuestInChain") or 0 end
 db.GetQuest = function(id) return {Id = id, name = "Quest " .. id, level = 80} end
 db.QueryQuestSingle = function(_, key)
     if key == "requiredLevel" or key == "questLevel" then return 80 end
@@ -103,6 +108,7 @@ loadModule("Modules/Journey/QuestDetailsFrame.lua")
 loadModule("Modules/Journey/QuestieSearchResults.lua")
 local results, details = modules.QuestieSearchResults, modules.QuestDetailsFrame
 local drawQuest, drawItem = details.Draw, results.ItemDetailsFrame
+db.GetQuestGroupPrerequisiteAlternatives = function(id) return id == 2851 and {2847} or nil end
 details.Draw = function(_, _, quest) rendered[#rendered + 1] = {type = "quest", id = quest.Id} end
 results.SpawnDetailsFrame = function(_, _, id, kind) rendered[#rendered + 1] = {type = kind, id = id} end
 results.ItemDetailsFrame = function(_, _, id) rendered[#rendered + 1] = {type = "item", id = id} end
@@ -128,6 +134,32 @@ end
 equal(popupId, nil, "prerequisites navigate instead of opening a popup")
 journey.private:GetInteractiveQuestLabel(db.GetQuest(9)):Fire("OnClick")
 equal(popupId, 9, "other quest labels retain their popup behavior")
+
+local firstAlternativeLink = #links + 1
+drawQuest(details, create(nil, "SimpleGroup"), {Id = 2851, name = "Wild Leather Boots", preQuestGroup = {2848, 2849, 2850}})
+for offset, id in ipairs({2847, 2848, 2849, 2850}) do
+    equal(links[firstAlternativeLink + offset - 1]:GetUserData("id"), id, "mixed prerequisite link")
+end
+
+local originalQuery = db.QueryQuestSingle
+db.QueryQuestSingle = function(id, key)
+    if id == 5 and key == "nextQuestInChain" then return 6 end
+    if id == 70 and key == "requiredClasses" then return 4 end
+    if id == 71 and key == "requiredRaces" then return 2 end
+    return originalQuery(id, key)
+end
+db.GetQuestUnlocks = function(id) return id == 5 and {[6] = false, [8] = false, [9] = true, [70] = false, [71] = true, [72] = false} end
+modules.QuestieCorrections.hiddenQuests[72] = true
+local unlockContainer = create(nil, "SimpleGroup")
+drawQuest(details, unlockContainer, {Id = 5, name = "Parent"})
+local groups = {}
+for _, child in ipairs(unlockContainer.children) do groups[child.title or ""] = child end
+equal(#groups["Unlocks"].children, 1, "chain duplicates, hidden quests and wrong classes are omitted")
+equal(groups["Unlocks"].children[1]:GetUserData("id"), 8, "individual unlock is linked")
+equal(#groups["Unlocks with other quests"].children, 1, "wrong races are omitted")
+equal(groups["Unlocks with other quests"].children[1]:GetUserData("id"), 9, "grouped unlock is linked")
+db.QueryQuestSingle, db.GetQuestUnlocks = originalQuery, noop
+modules.QuestieCorrections.hiddenQuests[72] = nil
 
 -- Automatic navigation opens exactly one detail panel of the requested type, even with Shift held.
 shift = true
@@ -324,4 +356,26 @@ do
     equal(journey.private.lastZoneSelection[3], nil, "valid empty tree clears an obsolete selection")
     env.QuestieCompat.C_Timer.After = after
 end
-print("Journey navigation, quest chains, difficulty, pooled trees, and selection restoration passed")
+do
+    loadModule("Modules/Journey/QuestieJourney.lua")
+    env.Questie.started = true
+    env.QuestieJourneyFrame = {Show = noop, Hide = noop}
+    env.PlaySound = noop
+    module("QuestieOptions").HideFrame = noop
+    local requests, draws = 0, 0
+    env.QuestieCompat.RequestCompletedQuestRefresh = function() requests = requests + 1 end
+    journey.private.HandleTabChange = function() draws = draws + 1 end
+    journey:ToggleJourneyWindow()
+    equal(requests, 1, "opening Journey requests server completions")
+    equal(draws, 1, "Journey draws immediately from the local cache")
+    journey:RefreshCompletionView()
+    equal(draws, 2, "the open Journey tab refreshes when new completions arrive")
+    journey.private.lastOpenWindow = "search"
+    journey:RefreshCompletionView()
+    equal(draws, 2, "a response leaves the in-progress search alone")
+    journey:ToggleJourneyWindow()
+    equal(requests, 1, "closing Journey does not request a refresh")
+    journey:RefreshCompletionView()
+    equal(draws, 2, "a closed Journey does not redraw")
+end
+print("Journey navigation, quest chains, difficulty, pooled trees, selection and completion refresh passed")

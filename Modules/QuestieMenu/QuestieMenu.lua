@@ -11,6 +11,8 @@ local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+local QuestieEvent = QuestieLoader:ImportModule("QuestieEvent")
+local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
 ---@type TrackerUtils
 local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 ---@type ZoneDB
@@ -21,6 +23,8 @@ local MeetingStones = QuestieLoader:ImportModule("MeetingStones")
 local QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
+---@type MapIconVisibility
+local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type ThreadLib
 local ThreadLib = QuestieLoader:ImportModule("ThreadLib")
 ---@type InstanceLocations
@@ -35,8 +39,7 @@ local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 local AvailableQuests = QuestieLoader:ImportModule("AvailableQuests")
 ---@type Townsfolk
 local Townsfolk = QuestieLoader:ImportModule("Townsfolk")
----@type Moonwell
-local Moonwell = QuestieLoader:ImportModule("Moonwell")
+local ProfessionStations = QuestieLoader:ImportModule("ProfessionStations")
 ---@type QuestieIconVisibility
 local QuestieIconVisibility = QuestieLoader:ImportModule("QuestieIconVisibility")
 ---@type Phasing
@@ -45,7 +48,7 @@ local Phasing = QuestieLoader:ImportModule("Phasing")
 --- COMPATIBILITY ---
 local C_Timer = QuestieCompat.C_Timer
 
-local LibDropDown = QuestieCompat.LibUIDropDownMenu or LibStub:GetLibrary("LibUIDropDownMenuQuestie-4.0")
+local LibDropDown = QuestieCompat.LibUIDropDownMenu
 local HBD = QuestieCompat.HBD or LibStub("HereBeDragonsQuestie-2.0")
 
 local tinsert = tinsert
@@ -69,7 +72,6 @@ local _townsfolk_texturemap = {
     ["Weapon Master"] = QuestieLib.AddonPath.."Icons\\weaponmaster.blp",
     ["Barber"] = QuestieLib.AddonPath.."Icons\\barbershop.blp",
     ["Riding Trainer"] = "Interface\\Icons\\ability_mount_ridinghorse",
-    ["Moonwell"] = "Interface\\Icons\\inv_fabric_moonrag_01.blp",
     ["Profession Trainers"] = "Interface\\Minimap\\tracking\\profession",
     ["Ammo"] = "Interface\\Minimap\\tracking\\ammunition",
     ["Bags"] = 133634,--select(10, GetItemInfo(4496)) -- small brown pouch
@@ -98,9 +100,12 @@ local _townsfolk_texturemap = {
 }
 QuestieMenu.private.townsfolk_texturemap = _townsfolk_texturemap
 
-local _spawned = {} -- used to check if we have already spawned an icon for this npc
+local _spawned = {} -- NPC ID to the category that drew its pin
+local _npcCategoryMembers = {}
+local _drawnVendorLists = {}
 local _spawnTickers = {}
 local _trackedProfessions = {}
+local _trackedStations = {}
 local _professionMenuEntries = setmetatable({}, {__mode = "k"})
 local _availableRefreshTicker
 
@@ -116,6 +121,26 @@ end
 
 local function isTracked(key)
     return Questie.db.profile.townsfolkConfig[key] == true or isTrackedAsKnownProfession(key)
+end
+
+-- These portal trainers use the player's standing for their reaction.
+local portalTrainerFactions = {
+    [19340] = 934, -- Mi'irku Farstep, The Scryers
+    [20791] = 935, -- Iorioa, The Sha'tar
+    [29156] = 1090, -- Archmage Celindra, Kirin Tor
+}
+
+local function _IsTownsfolkNPCAllowed(id, key, faction)
+    if QuestieCorrections.questNPCBlacklist[id] then return false end
+
+    local reputationFaction = key == "Portal Trainer" and portalTrainerFactions[id]
+    if reputationFaction then
+        return QuestieReputation:GetFactionStandingId(reputationFaction) >= 4 -- Neutral
+    end
+
+    local friendly = QuestieDB.QueryNPCSingle(id, "friendlyToFaction")
+    return not friendly or friendly == "AH" or (faction == "Alliance" and friendly == "A")
+        or (faction == "Horde" and friendly == "H")
 end
 
 ---@param id NpcId
@@ -182,12 +207,49 @@ local function _RunFastAvailableRefresh(rebuildAll)
     end, true)
 end
 
-local function toggle(key, forceRemove) -- /run QuestieLoader:ImportModule("QuestieMap"):ShowNPC(525, nil, 1, "teaste", {}, true)
-    if key == "Moonwell" then
-        if Questie.db.profile.townsfolkConfig[key] and (not forceRemove) then
-            Moonwell:ShowAll()
-        else
-            Moonwell:HideAll()
+local function _DrawTownsfolkNpc(id, key, faction)
+    if _spawned[id] or not _IsTownsfolkNPCAllowed(id, key, faction) then return false end
+    local icon = _townsfolk_texturemap[key] or ("Interface\\Minimap\\tracking\\" .. strlower(key))
+    QuestieMap:ShowNPC(id, icon, 1.2, getNpcTitle(id, key), {}, true, key, true)
+    _spawned[id] = key
+    return true
+end
+
+local function _UpdateNpcCategory(key, ids, faction)
+    local previous = _npcCategoryMembers[key]
+    local members
+    if ids then
+        members = {}
+        for _, id in ipairs(ids) do members[id] = true end
+    end
+    _npcCategoryMembers[key] = members
+
+    if not previous then return end
+    for id in pairs(previous) do
+        if _spawned[id] == key and (not members or not members[id]) then
+            QuestieMap:UnloadManualFrames(id, key)
+            _spawned[id] = nil
+            for otherKey, otherMembers in pairs(_npcCategoryMembers) do
+                if otherMembers[id] and isTracked(otherKey) and _DrawTownsfolkNpc(id, otherKey, faction) then
+                    break
+                end
+            end
+        end
+    end
+end
+
+local function toggle(key, forceRemove, vendorsUpdated)
+    local station = ProfessionStations.categories[key]
+    if station then
+        local enabled = not forceRemove and Questie.db.profile.townsfolkConfig[key]
+            and ProfessionStations.IsAvailable(station)
+        if _trackedStations[key] then
+            QuestieMap:ResetManualFrames(key)
+        end
+        _trackedStations[key] = enabled and true or nil
+        if enabled then
+            ProfessionStations.Show(key, station)
+            _FlushDrawQueue()
         end
         return
     end
@@ -197,7 +259,8 @@ local function toggle(key, forceRemove) -- /run QuestieLoader:ImportModule("Ques
         _spawnTickers[key] = nil
     end
 
-    if Townsfolk:IsVendorCategory(key) or Questie.db.global.professionTrainers[key] then
+    local isVendor = Townsfolk:IsVendorCategory(key)
+    if not vendorsUpdated and (isVendor or Questie.db.global.professionTrainers[key]) then
         Townsfolk:EnsureVendorDataInitialized()
     end
 
@@ -207,11 +270,17 @@ local function toggle(key, forceRemove) -- /run QuestieLoader:ImportModule("Ques
             Questie.db.char.vendorList[key]
 
     if (not ids) then
+        _drawnVendorLists[key] = nil
+        _UpdateNpcCategory(key, nil, UnitFactionGroup("Player"))
+        _FlushDrawQueue()
         Questie.Debug(Questie.DEBUG_INFO, "Invalid townsfolk key", tostring(key))
         return
     end
 
     local tracked = isTracked(key) and not forceRemove
+    if isVendor then
+        _drawnVendorLists[key] = tracked and ids or nil
+    end
     if Questie.db.global.professionTrainers[key] then
         _trackedProfessions[key] = tracked
     end
@@ -235,8 +304,9 @@ local function toggle(key, forceRemove) -- /run QuestieLoader:ImportModule("Ques
             end
         end
     else
+        local faction = UnitFactionGroup("Player")
+        _UpdateNpcCategory(key, tracked and ids or nil, faction)
         if tracked then
-            local faction = UnitFactionGroup("Player")
             local timer
             local e = 1
             local maxIndex = #ids
@@ -244,14 +314,7 @@ local function toggle(key, forceRemove) -- /run QuestieLoader:ImportModule("Ques
                 local count = 0
                 while e <= maxIndex and count < batchSize do
                     local id = ids[e]
-                    if (not _spawned[id]) then
-                        local friendly = QuestieDB.QueryNPCSingle(id, "friendlyToFaction")
-                        if ((not friendly) or friendly == "AH" or (faction == "Alliance" and friendly == "A") or (faction == "Horde" and friendly == "H")) and (not QuestieCorrections.questNPCBlacklist[id]) then
-                            local npcTitle = getNpcTitle(id, key)
-                            QuestieMap:ShowNPC(id, icon, 1.2, npcTitle, {}, true, key, true)
-                            _spawned[id] = true
-                        end
-                    end
+                    _DrawTownsfolkNpc(id, key, faction)
                     e = e + 1
                     count = count + 1
                 end
@@ -278,16 +341,34 @@ local function toggle(key, forceRemove) -- /run QuestieLoader:ImportModule("Ques
             end)
             _spawnTickers[key] = timer
         else
-            for _, id in pairs(ids) do
-                QuestieMap:UnloadManualFrames(id, key)
-                _spawned[id] = nil
-            end
+            _FlushDrawQueue()
         end
     end
 end
 
-local function build(key)
-    local icon = _townsfolk_texturemap[key] or ("Interface\\Minimap\\tracking\\" .. strlower(key))
+function QuestieMenu.RefreshPlayerVendors(petOnly, stableChanged)
+    Townsfolk:UpdatePlayerVendors(petOnly, stableChanged)
+    local vendorList = Questie.db.char.vendorList
+    if not vendorList then return end
+    for key, drawn in pairs(_drawnVendorLists) do
+        if drawn ~= vendorList[key] and isTracked(key) then
+            toggle(key, false, true)
+        end
+    end
+end
+
+function QuestieMenu.RefreshPortalTrainers()
+    local key = "Portal Trainer"
+    local townsfolk = Questie.db.char.townsfolk
+    local config = Questie.db.profile.townsfolkConfig
+    if config and config[key] and townsfolk and townsfolk[key] then
+        toggle(key, true)
+        toggle(key)
+    end
+end
+
+local function build(key, icon)
+    icon = icon or _townsfolk_texturemap[key] or ("Interface\\Minimap\\tracking\\" .. strlower(key))
 
     return {
         text = l10n(tostring(key)),
@@ -327,6 +408,17 @@ function QuestieMenu.RefreshKnownProfessionTrainers()
         end
     end
     refreshProfessionButtons()
+end
+
+function QuestieMenu.RefreshProfessionStations()
+    local config = Questie.db.profile.townsfolkConfig
+    if not config then return end
+    for key, station in pairs(ProfessionStations.categories) do
+        local enabled = config[key] == true and ProfessionStations.IsAvailable(station)
+        if enabled ~= (_trackedStations[key] == true) then
+            toggle(key)
+        end
+    end
 end
 
 local function buildProfession(key, localizedText)
@@ -371,14 +463,6 @@ end
 
 local function _IsFindNearestObjectCategory(key)
     return key == "Mailbox" or key == "Meeting Stones"
-end
-
-local function _IsFindNearestNPCAllowed(npcId)
-    local friendly = QuestieDB.QueryNPCSingle(npcId, "friendlyToFaction")
-    local faction = UnitFactionGroup("Player")
-
-    return ((not friendly) or friendly == "AH" or (faction == "Alliance" and friendly == "A") or (faction == "Horde" and friendly == "H"))
-            and (not QuestieCorrections.questNPCBlacklist[npcId])
 end
 
 local function _IsFindNearestSpawnVisible(spawn)
@@ -463,13 +547,17 @@ local function _FindNearestTownsfolkSpawn(key, ids, isObjectCategory)
     end
 
     local best = { distance = math_huge }
+    local faction = UnitFactionGroup("Player")
     for _, id in pairs(ids) do
         local spawns, name
         if isObjectCategory then
             spawns = QuestieDB.QueryObjectSingle(id, "spawns")
             name = QuestieDB.QueryObjectSingle(id, "name") or l10n(tostring(key))
-        elseif _IsFindNearestNPCAllowed(id) then
+        elseif _IsTownsfolkNPCAllowed(id, key, faction) then
             spawns = QuestieDB.QueryNPCSingle(id, "spawns")
+            if QuestieDB.seasonalVendorEvents then
+                spawns = QuestieEvent.GetVendorGeometry(id, spawns)
+            end
             name = QuestieDB.QueryNPCSingle(id, "name") or l10n(tostring(key))
         end
 
@@ -612,24 +700,6 @@ local secondaryProfessions = {
     [professionKeys.FISHING] = true
 }
 
-function QuestieMenu.buildTailoringSubmenu()
-    return {
-        buildProfession(professionKeys.TAILORING, l10n(QuestieProfessions:GetProfessionName(professionKeys.TAILORING))),
-        {
-            text = l10n("Moonwell"),
-            func = function()
-                Questie.db.profile.townsfolkConfig["Moonwell"] = not Questie.db.profile.townsfolkConfig["Moonwell"]
-                toggle("Moonwell")
-            end,
-            icon = "Interface\\Icons\\inv_fabric_moonrag_01",
-            notCheckable = false,
-            checked = function() return Questie.db.profile.townsfolkConfig["Moonwell"] end,
-            isNotRadio = true,
-            keepShownOnClick = true
-        }
-    }
-end
-
 function QuestieMenu.buildProfessionMenu()
     Townsfolk:EnsureVendorDataInitialized()
 
@@ -655,18 +725,7 @@ function QuestieMenu.buildProfessionMenu()
     tinsert(profMenu, div)
     for key, _ in pairs(Questie.db.global.professionTrainers) do
         local localizedKey = l10n(QuestieProfessions:GetProfessionName(key))
-        if key == professionKeys.TAILORING then
-            profMenuData[localizedKey] = {
-                text = localizedKey,
-                func = function() end,
-                keepShownOnClick = true,
-                hasArrow = true,
-                menuList = QuestieMenu.buildTailoringSubmenu(),
-                notCheckable = true
-            }
-        else
-            profMenuData[localizedKey] = buildProfession(key, localizedKey)
-        end
+        profMenuData[localizedKey] = buildProfession(key, localizedKey)
         if secondaryProfessions[key] then
             tinsert(secondaryProfMenuSorted, localizedKey)
         else
@@ -803,6 +862,14 @@ function QuestieMenu.buildTownsfolkMenu()
         end
     end
 
+    for key, station in pairs(ProfessionStations.categories) do
+        if ProfessionStations.IsAvailable(station) then
+            local localizedKey = l10n(key)
+            townsfolkData[localizedKey] = build(key, station.icon)
+            tinsert(townsfolkSorted, localizedKey)
+        end
+    end
+
     table.sort(townsfolkSorted)
     for _, key in pairs(townsfolkSorted) do
         tinsert(townsfolkMenu, townsfolkData[key])
@@ -838,11 +905,11 @@ function QuestieMenu.buildQuestMenu()
                         if not success then
                             return
                         end
-                        QuestieQuest:RefreshQuestIconVisibility()
+                        MapIconVisibility.RefreshQuestIconVisibility()
                     end)
                     return
                 end
-                QuestieQuest:RefreshQuestIconVisibility()
+                MapIconVisibility.RefreshQuestIconVisibility()
             end,
             icon = QuestieLib.AddonPath.."Icons\\event.blp",
             notCheckable = false,

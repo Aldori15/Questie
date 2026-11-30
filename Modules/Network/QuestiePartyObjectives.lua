@@ -37,7 +37,6 @@ local GetQuestLogIndexByID = QuestieCompat.GetQuestLogIndexByID
 local CallErrorHandler = CallErrorHandler or geterrorhandler()
 
 local MAX_GROUP_SIZE = 5
-local MAX_PARTY_ICONS = 500
 local CHUNK_SIZE = 10
 local ICONS_PER_FRAME = 50
 
@@ -50,6 +49,7 @@ local typeCharToFull = {
 local drawnByQuest = {}
 local spawnListCache = {}
 local drawnIconCount = 0
+local lastPartyIconLimit, lastPartyFilterDistance
 
 -- Scheduling state.
 local dirtyQuests = {}
@@ -72,8 +72,7 @@ local function _GetObjectiveName(objType, objId)
         local npc = QuestieDB:GetNPC(objId)
         return npc and npc.name
     elseif objType == "object" then
-        local object = QuestieDB:GetObject(objId)
-        return object and object.name
+        return QuestieDB.QueryObjectSingle(objId, "name")
     elseif objType == "item" then
         local item = QuestieDB:GetItem(objId)
         return item and item.name
@@ -104,7 +103,7 @@ end
 
 -- The tooltips prefer FullDescription (the objective text including "slain", see
 -- QuestieLib:GetObjectiveDescription), which QuestieQuest extracts from the local quest log
--- when trimObjectiveText is inactive. The local player does not have a party member's quest,
+-- for local objectives. The local player does not always have a party member's quest,
 -- so rebuild the text from the client's own quest log format string for the objective type.
 local objectiveTypePatterns = {
     monster = QUEST_MONSTERS_KILLED, -- "%s slain: %d/%d"
@@ -116,7 +115,7 @@ local objectiveTypePatterns = {
 ---@param description string
 ---@return string?
 local function _GetFullDescription(objType, description)
-    if Questie.db.profile.trimObjectiveText or description == "" then
+    if description == "" then
         return nil
     end
     local pattern = objectiveTypePatterns[objType]
@@ -273,7 +272,8 @@ end
 
 -- Draw only objectives not already supplied by the local quest pipeline.
 local function _DrawQuest(questId, generation, neededIndices, reportedIndices, drawSpecials, signature)
-    if drawnIconCount >= MAX_PARTY_ICONS then return end
+    local iconLimit = Questie.db.profile.partyIconLimit
+    if drawnIconCount >= iconLimit then return end
 
     local quest = QuestieDB.GetQuest(questId)
     if not (quest and quest.ObjectiveData) then
@@ -300,7 +300,7 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
     end
 
     for objectiveIndex, remoteObjective in pairs(neededIndices) do
-        if drawnIconCount + iconCount >= MAX_PARTY_ICONS then
+        if drawnIconCount + iconCount >= iconLimit then
             completeDraw = false
             break
         end
@@ -365,7 +365,7 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
                 return
             end
             local objectiveIconCount = _CountIcons(objective)
-            if drawnIconCount + iconCount + objectiveIconCount > MAX_PARTY_ICONS then
+            if drawnIconCount + iconCount + objectiveIconCount > iconLimit then
                 completeDraw = false
                 _UnloadObjectivesLater({objective})
                 objectives[#objectives] = nil
@@ -398,7 +398,7 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
 
     local specialCounter = 0
     for _, special in ipairs(visibleSpecialObjectives) do
-        if drawnIconCount + iconCount >= MAX_PARTY_ICONS then
+        if drawnIconCount + iconCount >= iconLimit then
             completeDraw = false
             break
         end
@@ -435,7 +435,7 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
             return
         end
         local objectiveIconCount = _CountIcons(objective)
-        if drawnIconCount + iconCount + objectiveIconCount > MAX_PARTY_ICONS then
+        if drawnIconCount + iconCount + objectiveIconCount > iconLimit then
             completeDraw = false
             _UnloadObjectivesLater({objective})
             objectives[#objectives] = nil
@@ -551,6 +551,14 @@ _ProcessQueue = function(queue, index, generation)
 end
 
 _ProcessScheduled = function()
+    local profile = Questie.db.profile
+    if lastPartyIconLimit ~= profile.partyIconLimit or lastPartyFilterDistance ~= profile.partyObjectiveFilterDistance then
+        -- Quest signatures only describe objectives. A settings change invalidates the shared pin budget and layout.
+        lastPartyIconLimit, lastPartyFilterDistance = profile.partyIconLimit, profile.partyObjectiveFilterDistance
+        QuestiePartyObjectives:Clear()
+        fullRefreshPending = true
+    end
+
     if processing then
         _ScheduleProcessing()
         return

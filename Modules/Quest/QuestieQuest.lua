@@ -18,6 +18,8 @@ local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
 local QuestieDBMIntegration = QuestieLoader:ImportModule("QuestieDBMIntegration")
 ---@type QuestieMap
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
+---@type MapIconVisibility
+local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 local QuestiePartyObjectives = QuestieLoader:ImportModule("QuestiePartyObjectives")
 ---@type QuestieFramePool
 local QuestieFramePool = QuestieLoader:ImportModule("QuestieFramePool")
@@ -183,12 +185,12 @@ function QuestieQuest:ToggleNotes(showIcons)
         QuestieQuest:GetAllQuestIds() -- add notes that weren't added from previous hidden state
 
         if showIcons then
-            _QuestieQuest:_ShowQuestIcons()
-            _QuestieQuest:ShowManualIcons()
+            MapIconVisibility.ShowQuestIcons()
+            MapIconVisibility.ShowManualIcons()
             AvailableQuests.CalculateAndDrawAll()
         else
-            _QuestieQuest:_HideQuestIcons()
-            _QuestieQuest:HideManualIcons()
+            MapIconVisibility.HideQuestIcons()
+            MapIconVisibility.HideManualIcons()
         end
     end)
 end
@@ -201,141 +203,11 @@ function QuestieQuest.ToggleQuestNotes(showIcons)
         QuestieQuest:GetAllQuestIds() -- add notes that weren't added from previous hidden state
 
         if showIcons then
-            _QuestieQuest:_ShowQuestIcons()
+            MapIconVisibility.ShowQuestIcons()
         else
-            _QuestieQuest:_HideQuestIcons()
+            MapIconVisibility.HideQuestIcons()
         end
     end)
-end
-
----Refreshes visibility for existing quest icons without rebuilding quest notes
-function QuestieQuest:RefreshQuestIconVisibility()
-    ThreadLib.Thread(function()
-        _QuestieQuest:_HideQuestIcons()
-        _QuestieQuest:_ShowQuestIcons()
-        if QuestiePartyObjectives.ScheduleUpdate then QuestiePartyObjectives:ScheduleUpdate() end
-    end, 0, "Error in QuestieQuest.RefreshQuestIconVisibility")
-end
-
-local function _GetValidQuestFrame(questId, frameList, frameName)
-    local icon = _G[frameName]
-    if icon and icon.data then
-        return icon
-    end
-
-    if frameList then
-        frameList[frameName] = nil
-    end
-
-    if QuestieMap.questIdFrames[questId] and not next(QuestieMap.questIdFrames[questId]) then
-        QuestieMap.questIdFrames[questId] = nil
-    end
-
-    return nil
-end
-
-function _QuestieQuest:_ShowQuestIcons()
-    local trackerHiddenQuests = Questie.db.char.TrackerHiddenQuests
-    local yieldCount = 0
-    for questId, frameList in pairs(QuestieMap.questIdFrames) do
-        if (not trackerHiddenQuests) or (not trackerHiddenQuests[questId]) then -- Skip quests which are completely hidden from the Tracker menu
-            for _, frameName in pairs(frameList) do -- this may seem a bit expensive, but its actually really fast due to the order things are checked
-                ---@type IconFrame
-                local icon = _GetValidQuestFrame(questId, frameList, frameName)
-                if icon then
-                    local objectiveString = tostring(questId) .. " " .. tostring(icon.data.ObjectiveIndex)
-                    if (not Questie.db.char.TrackerHiddenObjectives) or (not Questie.db.char.TrackerHiddenObjectives[objectiveString]) then
-                        if icon.hidden and (not icon:ShouldBeHidden()) then
-                            icon:FakeShow()
-                        end
-                        if (icon.data.QuestData.FadeIcons or (icon.data.ObjectiveData and icon.data.ObjectiveData.FadeIcons)) and icon.data.Type ~= "complete" then
-                            icon:FadeOut()
-                        else
-                            icon:FadeIn()
-                        end
-                    end
-                end
-            end
-        end
-
-        yieldCount = yieldCount + 1
-        if yieldCount >= TICKS_PER_YIELD and coRunning() then
-            yieldCount = 0
-            coYield()
-        end
-    end
-end
-
--- Manual markers follow map visibility without quest-specific filters.
-local function _ShouldShowManualIcon(icon)
-    local profile = Questie.db.profile
-    if not profile.enabled then return false end
-    if icon.miniMapIcon then return profile.enableMiniMapIcons end
-    return profile.enableMapIcons
-end
-
-function _QuestieQuest:ShowManualIcons()
-    for _, townsfolk in pairs(QuestieMap.manualFrames) do
-        for _, frameList in pairs(townsfolk) do
-            for _, frameName in pairs(frameList) do
-                local icon = _G[frameName];
-                if icon ~= nil and icon.hidden and _ShouldShowManualIcon(icon) then
-                    icon:FakeShow()
-                end
-            end
-        end
-    end
-end
-
-function _QuestieQuest:_HideQuestIcons()
-    local yieldCount = 0
-    for questId, frameList in pairs(QuestieMap.questIdFrames) do
-        for _, frameName in pairs(frameList) do -- this may seem a bit expensive, but its actually really fast due to the order things are checked
-            local icon = _GetValidQuestFrame(questId, frameList, frameName)
-            if icon and (not icon.hidden) and icon:ShouldBeHidden() then -- check for function to make sure its a frame
-                -- Hides Objective Icons
-                icon:FakeHide()
-            end
-            if icon then
-                if (icon.data.QuestData.FadeIcons or (icon.data.ObjectiveData and icon.data.ObjectiveData.FadeIcons)) and icon.data.Type ~= "complete" then
-                    icon:FadeOut()
-                else
-                    icon:FadeIn()
-                end
-            end
-        end
-
-        yieldCount = yieldCount + 1
-        if yieldCount >= TICKS_PER_YIELD and coRunning() then
-            yieldCount = 0
-            coYield()
-        end
-    end
-end
-
---- Shows all quest icons asynchronously.
-function QuestieQuest:ShowQuestIcons()
-    assert(coRunning(), "ShowQuestIcons must be called from a coroutine")
-    _QuestieQuest:_ShowQuestIcons()
-end
-
---- Hides all quest icons asynchronously.
-function QuestieQuest:HideQuestIcons()
-    assert(coRunning(), "HideQuestIcons must be called from a coroutine")
-    _QuestieQuest:_HideQuestIcons()
-end
-
-function _QuestieQuest:HideManualIcons()
-    for _, townsfolk in pairs(QuestieMap.manualFrames) do
-        for _, frameList in pairs(townsfolk) do
-            for _, frameName in pairs(frameList) do
-                local icon = _G[frameName];
-                if icon ~= nil and (not icon.hidden) and not _ShouldShowManualIcon(icon) then
-                    icon:FakeHide()
-                end
-            end
-        end
-    end
 end
 
 function QuestieQuest:ClearAllNotes()
@@ -1413,6 +1285,8 @@ local function _IsCurrentObjectiveDraw(quest, objective, spawnCache, acceptance)
 
     local status = quest:IsComplete()
     if QuestiePlayer.currentQuestlog[quest.Id] ~= quest
+        -- Questie can finish the quest before the client updates its completion flag.
+        or (quest.WasComplete and not objective.Optional)
         or (objective.Optional and (not _IsQuestInLog(quest.Id) or quest.HideIcons
             or (Questie.db.char.hidden and Questie.db.char.hidden[quest.Id]) or not QuestieQuest:ShouldShowQuestNotes(quest.Id)))
         or (status ~= 0 and not (objective.Optional and status == 1 and not next(quest.ObjectiveData or {}))) then
@@ -1886,9 +1760,9 @@ end
 ---Returns true if coords are far enough from every already-placed icon in the same zone.
 ---@param coords table  {x, y} in zone-local coordinates (numeric indices)
 ---@param placed table  array of {x, y} coords already placed in this zone
+---@param minDist number minimum distance between objective pins
 ---@return boolean
-local function _HasProperDistanceToAlreadyPlacedObjectives(coords, placed)
-    local minDist = Questie.db.profile.objectiveFilterDistance
+local function _HasProperDistanceToAlreadyPlacedObjectives(coords, placed, minDist)
     if minDist == 0 then
         return true
     end
@@ -1903,6 +1777,8 @@ end
 _DrawObjectiveIcons = function(questId, iconsToDraw, objective, maxPerType)
     Questie.Debug(Questie.DEBUG_INFO, "[QuestieQuest:_DrawObjectiveIcons] Adding Icons for quest:", questId)
 
+    local profile = Questie.db.profile
+    local minDist = objective.IsPartyObjective and profile.partyObjectiveFilterDistance or profile.objectiveFilterDistance
     local spawnedIconCount = 0
     local icon
     local iconPerZone = {}
@@ -1946,7 +1822,7 @@ _DrawObjectiveIcons = function(questId, iconsToDraw, objective, maxPerType)
             end
 
             local coords = {icon.x, icon.y}
-            if _HasProperDistanceToAlreadyPlacedObjectives(coords, alreadyPlacedByZone[zoneKey]) then
+            if _HasProperDistanceToAlreadyPlacedObjectives(coords, alreadyPlacedByZone[zoneKey], minDist) then
                 local spawnedObjective = objective.AlreadySpawned[icon.AlreadySpawnedId]
                 if (not spawnedObjective) then
                     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest] Skipping malformed objective icon with missing spawn cache:", questId, icon.AlreadySpawnedId, icon.zone)
@@ -2203,7 +2079,6 @@ function QuestieQuest:PopulateQuestLogInfo(quest)
                     questId = quest.Id,
                     _lastUpdate = 0,
                     Description = objective.text,
-                    FullDescription = QuestieLib.GetFullObjectiveText(objective.raw_text),
                     spawnList = {},
                     AlreadySpawned = {},
                     Update = _QuestieQuest.ObjectiveUpdate,
@@ -2296,7 +2171,12 @@ function _QuestieQuest.ObjectiveUpdate(self)
 
             self.Type = obj.type;
             self.Description = obj.text
-            self.FullDescription = QuestieLib.GetFullObjectiveText(obj.raw_text)
+            if self.NativeText ~= obj.raw_text then
+                self.NativeText = obj.raw_text
+                local description = QuestieLib.GetFullObjectiveText(obj.raw_text)
+                self.HasCounter = description ~= nil
+                self.FullDescription = description or obj.raw_text
+            end
             self.Collected = tonumber(numFulfilled);
             self.Needed = tonumber(numRequired);
             self.Completed = (self.Needed == self.Collected and self.Needed > 0) or (finished and (self.Needed == 0 or (not self.Needed))) -- some objectives get removed on PLAYER_LOGIN because isComplete is set to true at random????
@@ -2314,10 +2194,10 @@ function QuestieQuest:GetAllLeaderBoardDetails(questId)
     local questObjectives = QuestLogCache.GetQuestObjectives(questId) -- DO NOT MODIFY THE RETURNED TABLE
     if (not questObjectives) then return end
 
-    for _, objective in pairs(questObjectives) do -- DO NOT MODIFY THE RETURNED TABLE
+    for objectiveIndex, objective in pairs(questObjectives) do -- DO NOT MODIFY THE RETURNED TABLE
         -- TODO Move this to QuestEventHandler module or QuestLifecycle:AcceptQuest( ) + QuestieQuest:UpdateQuest( ) (accept quest one required to register objectives without progress)
         -- TODO After ^^^ moving remove this function and use "QuestLogCache.GetQuest(questId).objectives -- DO NOT MODIFY THE RETURNED TABLE" in place of it.
-        QuestieAnnounce:ObjectiveChanged(questId, objective.text, objective.numFulfilled, objective.numRequired)
+        QuestieAnnounce:ObjectiveChanged(questId, objectiveIndex, objective.text, objective.numFulfilled, objective.numRequired)
     end
 
     return questObjectives

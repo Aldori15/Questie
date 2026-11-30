@@ -12,6 +12,8 @@ local QuestieMap = QuestieLoader:ImportModule("QuestieMap");
 local l10n = QuestieLoader:ImportModule("l10n")
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest");
+---@type MapIconVisibility
+local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type ThreadLib
 local ThreadLib = QuestieLoader:ImportModule("ThreadLib");
 ---@type QuestiePlayer
@@ -77,7 +79,7 @@ local function _FlushDrawQueue()
 end
 
 local function _RefreshQuestIconsOnly()
-    QuestieQuest:RefreshQuestIconVisibility()
+    MapIconVisibility.RefreshQuestIconVisibility()
 end
 
 local function _RunFastAvailableRefresh(rebuildAll)
@@ -508,9 +510,9 @@ function QuestieOptions.tabs.icons:Initialize()
                     Questie.db.profile.hideUntrackedQuestsMapIcons = value
                     ThreadLib.ThreadInstant(function()
                         if value then
-                            QuestieQuest:HideQuestIcons()
+                            MapIconVisibility.HideQuestIcons()
                         else
-                            QuestieQuest:ShowQuestIcons()
+                            MapIconVisibility.ShowQuestIcons()
                         end
 
                         -- Hides tooltips for untracked quests
@@ -529,6 +531,19 @@ function QuestieOptions.tabs.icons:Initialize()
                             end
                         end
                     end)
+                end,
+            },
+            hideUnfocusedQuestObjectiveIcons = {
+                type = "toggle",
+                order = 1.4,
+                name = function() return l10n("Only show focused quest objective icons") end,
+                desc = function() return l10n("When a quest is focused, hide other quests' objective icons.") end,
+                width = "full",
+                disabled = function() return not Questie.db.profile.enabled end,
+                get = function(info) return QuestieOptions:GetProfileValue(info) end,
+                set = function(info, value)
+                    QuestieOptions:SetProfileValue(info, value)
+                    _RefreshQuestIconsOnly()
                 end,
             },
             quest_icon_toggles_group = {
@@ -601,8 +616,8 @@ function QuestieOptions.tabs.icons:Initialize()
                         get = function() return Questie.db.profile.hideUnexploredMapIcons; end,
                         set = function(info, value)
                             Questie.db.profile.hideUnexploredMapIcons = value
-                            QuestieCompat.ClearExplorationCache()
-                            QuestieQuest:RefreshQuestIconVisibility()
+                            MapIconVisibility.RefreshManualIconVisibility()
+                            MapIconVisibility.RefreshQuestIconVisibility()
                         end,
                     },
                     hideIconsOnContinents = {
@@ -735,6 +750,25 @@ function QuestieOptions.tabs.icons:Initialize()
                         get = function(info) return QuestieOptions:GetProfileValue(info); end,
                         set = function(info, value)
                             QuestieOptions:SetProfileValue(info, value)
+                        end,
+                    },
+                    floatIconsOnMinimapEdge = {
+                        type = "toggle",
+                        order = 4.8,
+                        name = function() return l10n("Float Icons on Minimap Edge") end,
+                        desc = function()
+                            return l10n("Pin icons that are outside of the minimap range to the edge of the minimap.\n\nChanging this setting requires a UI reload.")
+                        end,
+                        width = "full",
+                        disabled = function()
+                            local profile = Questie.db.profile
+                            return not profile.enabled or not profile.enableMiniMapIcons or InCombatLockdown()
+                        end,
+                        get = function(info) return QuestieOptions:GetProfileValue(info) end,
+                        set = function(info, value)
+                            if InCombatLockdown() then return end
+                            QuestieOptions:SetProfileValue(info, value)
+                            StaticPopup_Show("QUESTIE_RELOAD")
                         end,
                     },
                 },

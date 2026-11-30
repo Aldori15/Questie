@@ -35,6 +35,8 @@ local AutoRoute = QuestieLoader:ImportModule("AutoRoute")
 -------------------------
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
+---@type MapIconVisibility
+local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type ThreadLib
 local ThreadLib = QuestieLoader:ImportModule("ThreadLib")
 ---@type QuestieMap
@@ -124,8 +126,8 @@ RefreshDisabledWatches = function()
                 end
             end
 
-            QuestieQuest:ShowQuestIcons()
-            QuestieQuest:HideQuestIcons()
+            MapIconVisibility.ShowQuestIcons()
+            MapIconVisibility.HideQuestIcons()
 
             for questId in pairs(QuestiePlayer.currentQuestlog) do
                 if not QuestieQuest:ShouldShowQuestNotes(questId) then
@@ -195,18 +197,6 @@ function QuestieTracker.Initialize()
             if Questie.db.profile.stickyDurabilityFrame then DurabilityFrame:Hide() end
             if TrackerUtils:IsVoiceOverLoaded() then VoiceOverFrame:Hide() end
         end
-
-        -- -- Flip some Dugi Guides options to prevent weird behavior
-        -- if IsAddOnLoaded("DugisGuideViewerZ") then
-        --     -- Turns off "Show Quest Objectives - Display quest objectives in small/anchored frame instead of the watch frame"
-        --     DugisGuideViewer:SetDB(false, 39) -- DGV_OBJECTIVECOUNTER
-
-        --     -- Turns off "Auto Quest Tracking - Automatically add quest to the Objective Tracker on accept or objective update"
-        --     DugisGuideViewer:SetDB(false, 78) -- DGV_AUTO_QUEST_TRACK
-
-        --     -- Turns on "Clear Final Waypoint - Always clear the last waypoint on reach"
-        --     DugisGuideViewer:SetDB(true, 1006) -- DGV_CLEAR_FINAL_WAYPOINT
-        -- end
 
         -- Quest Focus Feature
         if Questie.db.char.TrackerFocus then
@@ -450,11 +440,12 @@ end
 -- If the player loots a "Quest Item" then this triggers a Tracker Update so the
 -- Quest Item Button can be switched on and appear in the tracker.
 ---@param text string
-function QuestieTracker:QuestItemLooted(text)
-    local playerLoot = strmatch(text, "You receive ") or strmatch(text, "You create")
+---@param isOwnLoot boolean
+function QuestieTracker:QuestItemLooted(text, isOwnLoot)
+    if not isOwnLoot then return end
     local itemId = tonumber(string.match(text, "item:(%d+)"))
 
-    if playerLoot and itemId then
+    if itemId then
         local _, _, _, _, _, itemType, _, _, _, _, _, classID = GetItemInfo(itemId)
         local usableItem = TrackerUtils:IsQuestItemUsable(itemId)
 
@@ -624,12 +615,17 @@ end
 -- Only a completed layout is current. Explicit requests invalidate before throttling.
 local layoutRevision
 
-local function IsQuestShown(questId, quest, complete)
-    local profile, char = Questie.db.profile, Questie.db.char
-    return (complete ~= 1 or profile.trackerShowCompleteQuests or quest.trackTimedQuest)
-        and ((profile.autoTrackQuests and not char.AutoUntrackedQuests[questId])
-            or (not profile.autoTrackQuests and char.TrackedQuests[questId]))
-end
+-- Group names also key saved collapse state. Translate only the displayed label.
+local questSortHeadingKeys = {
+    ["Quests (By %% Complete)"] = "By %% Complete",
+    ["Quests (By %% Complete Reversed)"] = "By %% Complete (Reversed)",
+    ["Quests (By Level)"] = "By Level",
+    ["Quests (By Level Reversed)"] = "By Level (Reversed)",
+    ["Quests (By Latest)"] = "By Latest",
+    ["Quests (By Latest Reversed)"] = "By Latest (Reversed)",
+    ["Quests (By Proximity)"] = "By Proximity",
+    ["Quests (By Proximity Reversed)"] = "By Proximity (Reversed)",
+}
 
 local function _Update(self, force, onlyIfChanged)
     if not onlyIfChanged then layoutRevision = nil end
@@ -689,7 +685,7 @@ local function _Update(self, force, onlyIfChanged)
         local details = questDetails[questId]
         local quest = details.quest
         local complete = quest:IsComplete()
-        if IsQuestShown(questId, quest, complete) and not Questie.db.char.collapsedZones[details.zoneName] then
+        if TrackerData.IsQuestShown(questId, complete, quest.trackTimedQuest) and not Questie.db.char.collapsedZones[details.zoneName] then
             questTitlesShown = true
             local timedQuest = quest.trackTimedQuest
             local minimizable = complete == 1 or complete == -1 or (#quest.Objectives == 0 and quest.isComplete == true)
@@ -727,7 +723,7 @@ local function _Update(self, force, onlyIfChanged)
             local timeRemainingString, timeRemaining = TrackerQuestTimers:GetRemainingTime(quest, nil, true)
             local timedQuest = quest.trackTimedQuest
 
-            if IsQuestShown(questId, quest, complete) then
+            if TrackerData.IsQuestShown(questId, complete, timedQuest) then
                 -- Add Quest Zones
                 if zoneCheck ~= zoneName then
                     firstQuestInZone = true
@@ -752,12 +748,19 @@ local function _Update(self, force, onlyIfChanged)
                     line.label:SetPoint("TOPLEFT", line, "TOPLEFT", 0, 0)
 
                     -- Set Zone Title and default Min/Max states
+                    local zoneLabel = zoneName
+                    local sortHeadingKey = questSortHeadingKeys[zoneName]
+                    if sortHeadingKey then
+                        zoneLabel = l10n("Quests") .. " (" .. l10n(sortHeadingKey) .. ")"
+                    elseif zoneName == "Unknown Zone" then
+                        zoneLabel = l10n("Unknown Zone")
+                    end
                     if Questie.db.char.collapsedZones[zoneName] then
                         line.expandZone:SetMode(0)
-                        line.label:SetText("|cFFC0C0C0" .. zoneName .. " +|r")
+                        line.label:SetText("|cFFC0C0C0" .. zoneLabel .. " +|r")
                     else
                         line.expandZone:SetMode(1)
-                        line.label:SetText("|cFFC0C0C0" .. zoneName .. "|r")
+                        line.label:SetText("|cFFC0C0C0" .. zoneLabel .. "|r")
                     end
 
                     -- Checks the minAllQuestsInZone[zone] table and if empty, zero out the table.
@@ -1815,6 +1818,10 @@ function QuestieTracker:UpdateHeight()
     if Questie.db.char.isTrackerExpanded then
         -- Removes any padding from the last line in the tracker
         local currentLine = TrackerLinePool.GetCurrentLine()
+        if not currentLine then
+            return
+        end
+
         local currentLineHeight = math_max(currentLine.label:GetHeight() or 0, currentLine.label:GetStringHeight() or 0)
         currentLine:SetHeight(currentLineHeight)
 
@@ -2065,7 +2072,7 @@ function QuestieTracker:UntrackQuestId(questId)
 
     if Questie.db.profile.hideUntrackedQuestsMapIcons then
         ThreadLib.ThreadInstant(function()
-            QuestieQuest:HideQuestIcons()
+            MapIconVisibility.HideQuestIcons()
             QuestieTooltips:RemoveQuest(questId)
         end)
     end
@@ -2146,7 +2153,7 @@ function QuestieTracker:AQW_Insert(index, expire, keepCollapsed)
             -- Unhide quest icons when retracking quests.
             if not quest.NativeOnly and Questie.db.profile.hideUntrackedQuestsMapIcons then
                 ThreadLib.ThreadInstant(function()
-                    QuestieQuest:ShowQuestIcons()
+                    MapIconVisibility.ShowQuestIcons()
                     QuestieQuest:PopulateObjectiveNotes(quest)
                 end)
             end

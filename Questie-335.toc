@@ -1,14 +1,14 @@
 ## Interface: 30300
-## Title: Questie-335|cFF00FF00 v10.0.7-335|r
+## Title: Questie-335|cFF00FF00 v10.1.0-335|r
 ## Author: Aldori + Original Questie Team
 ## Notes: A standalone Classic QuestHelper backported to 335 and sourced using AzerothCore data.
 ## Notes-esMX: Ayundante de misión
 ## Notes-esES: Ayundante de misión
 ## Notes-ptBR: Ajudante de missão
 ## Notes-frFR: Assistant de quête
-## Version: 10.0.7-335
+## Version: 10.1.0-335
 ## RequiredDeps:
-## OptionalDeps: Ace3, CallbackHandler-1.0, HereBeDragons, LibDataBroker-1.1, LibDBIcon-1.0, LibSharedMedia-3.0, LibStub, LibUIDropDownMenu
+## OptionalDeps: Ace3, CallbackHandler-1.0, HereBeDragons, LibDataBroker-1.1, LibDBIcon-1.0, LibSharedMedia-3.0, LibStub
 ## SavedVariables: QuestieConfig, QuestieProfilerEnabled
 ## SavedVariablesPerCharacter: QuestieConfigCharacter
 ## X-Curse-Project-ID: 334372
@@ -143,10 +143,11 @@ Modules\Map\Waypoints\WaypointGeometry.lua
 Modules\Map\Waypoints\WaypointRenderer.lua
 Modules\Map\Waypoints\QuestieWaypoints.lua
 Modules\Map\QuestieMap.lua
+Modules\Map\MapIconVisibility.lua
 Modules\Map\QuestieMapUtils.lua
 #Modules\Map\HBDHooks.lua
 Modules\Map\WeaponMasterSkills.lua
-Modules\Map\Moonwell.lua
+Modules\Map\ProfessionStations.lua
 Modules\Map\InstanceLocations.lua
 
 # Quest
@@ -232,6 +233,7 @@ Modules\QuestieSlash.lua
 
 # Options
 Modules\Options\QuestieOptions.lua
+Modules\Options\QuestieOptionsSearch.lua
 Modules\Options\QuestieOptionsEngine.lua
 Modules\Options\QuestieOptionsDefaults.lua
 Modules\Options\QuestieOptionsUtils.lua

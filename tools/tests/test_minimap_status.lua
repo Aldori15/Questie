@@ -27,13 +27,16 @@ local function setup(lazy)
     env.Questie = {started = false, Debug = noop, SetIcons = noop, Colorize = function(_, text) return text end,
         Error = function(...) s.errors[#s.errors + 1] = {...} end,
         db = {profile = {minimap = {}}, global = {dbIsCompiled = true, dbCompiledOnVersion = "test",
-            dbCompiledLang = "enUS", dbCompiledSchemaVersion = 1}, char = {townsfolk = {}, townsfolkClass = "WARRIOR"}}}
+            dbCompiledLang = "enUS", dbCompiledSchemaVersion = 1,
+            npcBin = "data", npcPtrs = "pointers", questBin = "data", questPtrs = "pointers",
+            objBin = "data", objPtrs = "pointers", itemBin = "data", itemPtrs = "pointers"},
+            char = {townsfolk = {}, townsfolkClass = "WARRIOR"}}}
     env.geterrorhandler = function() return env.Questie.Error end
     env.debugstack = function() return "test stack" end
     env.GetLocale = function() return "enUS" end
     env.UnitClass = function() return "Warrior", "WARRIOR" end
     env.GetCursorPosition = function() return 200, 200 end
-    env.collectgarbage = noop
+    env.collectgarbage, env.print = noop, noop
     env.loadstring = loadstring or load
     local methods = {}
     local function frame(parent)
@@ -257,6 +260,51 @@ do
     s.waitOptions = false
     s.finish(s.timers[2])
     equal(s.status.GetBadgeIssue(), nil, "completed startup clears progress")
+end
+
+-- A cache can have current metadata and still be missing compiled data.
+for _, case in ipairs({
+    {"complete"},
+    {"npcBin"}, {"npcPtrs"}, {"questBin"}, {"questPtrs"},
+    {"objBin"}, {"objPtrs"}, {"itemBin"}, {"itemPtrs"},
+    {"objBin", ""}, {"itemPtrs", {}},
+}) do
+    local s = setup()
+    local global = s.env.Questie.db.global
+    local key, value = case[1], case[2]
+    local needsRebuild = key ~= "complete"
+    if needsRebuild then global[key] = value end
+
+    local compiles = 0
+    s.init.LoadBaseDB = noop
+    s.modules.DBCompiler.Compile = function()
+        equal(global.dbIsCompiled, false, "cache marked invalid before compiling")
+        global[key], global.dbIsCompiled = "rebuilt", true
+        compiles = compiles + 1
+    end
+    s.modules.QuestieDB.Initialize = function()
+        if needsRebuild then equal(global[key], "rebuilt", "cache repaired before opening database") end
+    end
+    s.init:Init()
+    s.finish(s.timers[1])
+    equal(compiles, needsRebuild and 1 or 0, "correct cache path for " .. key)
+    equal(s.env.Questie.started, true, "startup completes for " .. key)
+end
+
+-- A failed rebuild leaves the cache invalid so a subsequent reload can retry.
+do
+    local s = setup()
+    local global = s.env.Questie.db.global
+    global.npcPtrs = nil
+    s.init.LoadBaseDB = noop
+    s.modules.DBCompiler.Compile = function()
+        global.npcPtrs = "partially rebuilt"
+        error("compile failed")
+    end
+    s.init:Init()
+    s.finish(s.timers[1])
+    equal(global.dbIsCompiled, false, "partial rebuild remains invalid")
+    equal(s.env.Questie.started, false, "failed rebuild does not reach readiness")
 end
 
 -- An options failure cancels suspended login work, records the first failure, and blocks restart.

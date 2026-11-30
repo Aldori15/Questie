@@ -53,6 +53,10 @@ local quests = {
 module("QuestieDB").GetQuest = function(id) return quests[id] end
 module("QuestieDB").GetNPC = function(_, id) return {name="NPC"..id} end
 module("QuestieDB").GetObject = function(_, id) return {name="Object"..id} end
+module("QuestieDB").QueryObjectSingle = function(id, field)
+    assert(field == "name", "party tooltip queries only the object name")
+    if id == 3189 then return "Attack Plan: Valley of Trials" end
+end
 -- QuestieDB:GetItem always returns a Sources list built from the item's drops.
 local itemSources = {[50432]={{Id=299, Type="monster"}}, [750]={{Id=705, Type="monster"}}}
 module("QuestieDB").GetItem = function(_, id) return {Id=id, name="Item"..id, Sources=itemSources[id] or {}} end
@@ -70,6 +74,10 @@ module("QuestiePartyObjectives").ScheduleUpdate = function(_, id) updates[#updat
 dofile(SOURCE .. "/Modules/Network/QuestieComms.lua")
 dofile(SOURCE .. "/Modules/Network/QuestieCommsData.lua")
 local comms = module("QuestieComms")
+comms.data:RegisterTooltip(786, "Friend", {{id = 3189, type = "o"}, {id = 999, type = "o"}})
+assert(comms.data:GetTooltip("o_3189")[786].Friend[1].text == "Attack Plan: Valley of Trials")
+assert(comms.data:GetTooltip("o_999")[786].Friend[2].text == "Object missing from DB: 999")
+comms.data:RemovePlayer("Friend")
 local function loadAddon()
     dofile(SOURCE .. "/Modules/Network/QuestiePlayerbots.lua")
     module("QuestiePlayerbots"):Initialize()
@@ -472,7 +480,7 @@ assert(#sent == beforeSolo + 1 and sent[#sent].message == "HELLO~1", "solo roste
 comms:ResetAll()
 roster, connected = {"Tankbot", "Human"}, {}
 loadAddon(); hello()
-local coordinates = {[12]={{40,50}}}
+local coordinates = {[12]={{40,50}, {41,50}}}
 quests[400] = {Id=400, Objectives={}, ObjectiveData={
     {Type="killcredit", RootId=900, IdList={901,902}, Text="Credit target"},
     {Type="event", Text="Explore here", Coordinates=coordinates},
@@ -498,6 +506,8 @@ Questie.Debug = function() end
 Questie.Error = function(...) renderErrors[#renderErrors+1] = table.concat({...}, " ") end
 Questie.db.profile.showPartyQuestObjectives = true
 Questie.db.profile.objectiveFilterDistance = 0
+Questie.db.profile.partyObjectiveFilterDistance = 2
+Questie.db.profile.partyIconLimit = 500
 QuestieCompat.C_Timer = {After=function() end}
 QuestieCompat.C_QuestLog = {}
 QuestieCompat.GetQuestLogIndexByID = function() return nil end
@@ -516,10 +526,13 @@ module("CommsVisibility").ShouldShowPartyObjective = function() return true end
 module("QuestieLib").ColorWheel = function() return {} end
 module("QuestieLib").GetFullObjectiveText = function(text) return text end
 module("QuestieLib").Euclid = function(_, x1,y1,x2,y2) return math.sqrt((x1-x2)^2+(y1-y2)^2) end
+module("QuestieLib").GetSpawnDistance = function(a, b)
+    return math.sqrt(((a[1] - b[1]) * 1.5)^2 + (a[2] - b[2])^2)
+end
 module("QuestieCorrections").questNPCBlacklist = {}
 module("QuestieDB").QueryNPCSingle = function(id, field)
     if field == "name" then return "NPC"..id end
-    if field == "spawns" then return coordinates end
+    if field == "spawns" then return id == 902 and {[12]={{50,50}}} or coordinates end
     if field == "rank" then return 0 end
     if field == "waypoints" then return {} end
 end
@@ -562,4 +575,13 @@ for _, pin in ipairs(mapPins) do
 end
 assert(creditTargets[901] and creditTargets[902], "native kill-credit party targets were not drawn")
 assert(events == 1 and specials == 1, "native event/special map rendering failed")
+local firstNewPin = #mapPins + 1
+Questie.db.profile.partyObjectiveFilterDistance = 0
+module("QuestiePartyObjectives"):Update()
+assert(#renderErrors == 0, table.concat(renderErrors, "\n"))
+local newEvents = 0
+for index = firstNewPin, #mapPins do
+    if mapPins[index].data.ObjectiveIndex == 2 then newEvents = newEvents + 1 end
+end
+assert(newEvents == 2, "zero party spacing restored both event pins")
 print("Questie Playerbots: native comms, tooltips, map rendering, objectives and lifecycle passed")

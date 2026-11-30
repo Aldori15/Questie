@@ -3,6 +3,8 @@
 -------------------------
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest");
+---@type QuestiePartyObjectives
+local QuestiePartyObjectives = QuestieLoader:ImportModule("QuestiePartyObjectives")
 ---@type QuestieOptions
 local QuestieOptions = QuestieLoader:ImportModule("QuestieOptions");
 ---@type QuestieOptionsDefaults
@@ -22,6 +24,10 @@ QuestieOptions.tabs.advanced = {...}
 local optionsDefaults = QuestieOptionsDefaults:Load()
 local _GetLanguages
 local pendingLocaleSelection
+
+local function _UpdatePartyObjectives()
+    QuestiePartyObjectives:Update()
+end
 
 local function _GetAutomaticLocale()
     if QUESTIE_LOCALES_OVERRIDE ~= nil then
@@ -102,16 +108,7 @@ function QuestieOptions.tabs.advanced:Initialize()
                     QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, l10n('Setting icon limit value to %s : Redrawing!', value))
                 end,
             },
-            iconSpacer = {
-                type = "description",
-                order = 1.3,
-                name = "",
-                desc = "",
-                image = "",
-                imageWidth = 0.3,
-                width = 0.3,
-                func = function() end,
-            },
+            iconSpacer = QuestieOptionsUtils:HorizontalSpacer(1.3, 0.3),
             objectiveFilterDistance = {
                 type = "range",
                 order = 1.4,
@@ -144,16 +141,7 @@ function QuestieOptions.tabs.advanced:Initialize()
                     QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, l10n("Setting icon limit value to %s : Redrawing!", value))
                 end,
             },
-            iconSpacer2 = {
-                type = "description",
-                order = 1.42,
-                name = "",
-                desc = "",
-                image = "",
-                imageWidth = 0.3,
-                width = 0.3,
-                func = function() end,
-            },
+            iconSpacer2 = QuestieOptionsUtils:HorizontalSpacer(1.42, 0.3),
             availableIconLimit = {
                 type = "range",
                 order = 1.43,
@@ -168,6 +156,39 @@ function QuestieOptions.tabs.advanced:Initialize()
                 set = function(info, value)
                     QuestieOptions:SetProfileValue(info, value)
                     QuestieOptionsUtils:Delay(0.5, QuestieQuest.SmoothReset, l10n("Setting icon limit value to %s : Redrawing!", value))
+                end,
+            },
+            partyIconLimit = {
+                type = "range",
+                order = 1.44,
+                name = function() return l10n("Party icon limit"); end,
+                desc = function() return l10n("Limits the total number of party members' quest icons drawn on the map. (Default: %s)", optionsDefaults.profile.partyIconLimit); end,
+                width = 1.5,
+                disabled = function() return not Questie.db.profile.showPartyQuestObjectives; end,
+                min = 0,
+                max = 1000,
+                step = 10,
+                get = function(info) return QuestieOptions:GetProfileValue(info); end,
+                set = function(info, value)
+                    QuestieOptions:SetProfileValue(info, value)
+                    QuestieOptionsUtils:Delay(0.5, _UpdatePartyObjectives, l10n("Setting icon limit value to %s : Redrawing!", value), "party")
+                end,
+            },
+            iconSpacer3 = QuestieOptionsUtils:HorizontalSpacer(1.45, 0.3),
+            partyObjectiveFilterDistance = {
+                type = "range",
+                order = 1.46,
+                name = function() return l10n("Party objective icon filter distance"); end,
+                desc = function() return l10n("Minimum distance between pins for the same party objective in a zone. Set to 0 to disable distance filtering."); end,
+                width = 1.5,
+                disabled = function() return not Questie.db.profile.showPartyQuestObjectives; end,
+                min = 0,
+                max = 5,
+                step = 1,
+                get = function(info) return QuestieOptions:GetProfileValue(info); end,
+                set = function(info, value)
+                    QuestieOptions:SetProfileValue(info, value)
+                    QuestieOptionsUtils:Delay(0.5, _UpdatePartyObjectives, l10n("Setting filter distance to %s : Redrawing!", value), "party")
                 end,
             },
             Spacer_A = QuestieOptionsUtils:Spacer(2.9),

@@ -16,6 +16,8 @@ local AutoRoute = QuestieLoader:ImportModule("AutoRoute")
 -------------------------
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
+---@type MapIconVisibility
+local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type QuestieMap
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
 ---@type QuestieCombatQueue
@@ -31,14 +33,14 @@ local l10n = QuestieLoader:ImportModule("l10n")
 --- COMPATIBILITY ---
 local GetQuestLogIndexByID = QuestieCompat.GetQuestLogIndexByID
 
-local LibDropDown = QuestieCompat.LibUIDropDownMenu or LibStub:GetLibrary("LibUIDropDownMenuQuestie-4.0")
+local LibDropDown = QuestieCompat.LibUIDropDownMenu
 
 TrackerMenu.menuFrame = LibDropDown:Create_UIDropDownMenu("QuestieTrackerMenuFrame", UIParent)
 
 local tinsert = table.insert
 
-local function _RefreshFocus()
-    QuestieQuest:RefreshQuestIconVisibility()
+local function _RefreshFocus(previousFocus)
+    MapIconVisibility.RefreshQuestIconVisibility(previousFocus)
     QuestieCombatQueue:Queue(function() QuestieTracker:Update(true) end)
 end
 
@@ -58,14 +60,16 @@ TrackerMenu.addFocusOption = function(menu, quest, objective)
             text = l10n('Focus Objective'),
             func = function()
                 LibDropDown:CloseDropDownMenus()
+                local previousFocus = Questie.db.char.TrackerFocus
                 TrackerUtils:FocusObjective(quest.Id, objective.Index)
-                _RefreshFocus()
+                _RefreshFocus(previousFocus)
             end
         })
     end
 end
 
 TrackerMenu.addTomTomOption = function(menu, quest, objective)
+    if not TrackerUtils.IsTomTomAvailable() then return end
     tinsert(menu, {
         text = l10n('Set |cFF54e33bTomTom|r Target'),
         func = function()
@@ -419,8 +423,9 @@ TrackerMenu.addFocusUnfocusOption = function(menu, quest)
             text = l10n('Focus Quest'),
             func = function()
                 LibDropDown:CloseDropDownMenus()
+                local previousFocus = Questie.db.char.TrackerFocus
                 TrackerUtils:FocusQuest(quest.Id)
-                _RefreshFocus()
+                _RefreshFocus(previousFocus)
             end
         })
     end
@@ -577,7 +582,7 @@ function TrackerMenu:GetMenuForQuest(quest)
     if TrackerUtils.CanShareQuest(quest.Id) then TrackerMenu.addShareQuestOption(menu, quest) end
     TrackerMenu.addFocusUnfocusOption(menu, quest)
     TrackerMenu.addTomTomOption(menu, quest, nil)
-    if IsAddOnLoaded("TomTom") then
+    if TrackerUtils.IsTomTomAvailable() then
         TrackerMenu.addRouteOption(menu, quest)
     end
     TrackerMenu.minMaxQuestOption(menu, quest)

@@ -18,9 +18,17 @@ local fadeTickerValue = 0
 local fadeTickerStarted = false
 local trackerBaseFrame, trackerHeaderFrame
 
+function TrackerFadeTicker.RefreshTrackerAlpha()
+    if trackerBaseFrame then
+        local alpha = Questie.db.profile.trackerFadeTracker and math_min(1, fadeTickerValue / 0.3) or 1
+        trackerBaseFrame:SetAlpha(alpha)
+    end
+end
+
 function TrackerFadeTicker.Initialize(baseFrame, headerFrame)
     trackerBaseFrame = baseFrame
     trackerHeaderFrame = headerFrame
+    TrackerFadeTicker.RefreshTrackerAlpha()
     fadeTickerStarted = true
     TrackerFadeTicker.Start()
 end
@@ -32,6 +40,9 @@ function TrackerFadeTicker.Start()
                 -- Un-Fade All
                 if fadeTickerValue < 0.3 then
                     fadeTickerValue = fadeTickerValue + 0.02
+                    if Questie.db.profile.trackerFadeTracker then
+                        TrackerFadeTicker.RefreshTrackerAlpha()
+                    end
 
                     -- Un-fade the background and border(if enabled)
                     if (Questie.db.char.isTrackerExpanded and Questie.db.profile.trackerBackdropEnabled and Questie.db.profile.trackerBackdropFader) then
@@ -80,6 +91,9 @@ function TrackerFadeTicker.Start()
                         fadeTicker:Cancel()
                         fadeTicker = nil
                     end
+                    if Questie.db.profile.trackerFadeTracker then
+                        TrackerFadeTicker.RefreshTrackerAlpha()
+                    end
 
                     -- Fade the background and border(if enabled)
                     if (Questie.db.char.isTrackerExpanded and Questie.db.profile.trackerBackdropEnabled and Questie.db.profile.trackerBackdropFader) then
@@ -126,14 +140,15 @@ function TrackerFadeTicker.Start()
 end
 
 function TrackerFadeTicker.Unfade()
-    if QuestieTracker:HasQuest() then
+    local profile = Questie.db.profile
+    if QuestieTracker:HasQuest() or (profile.trackerFadeTracker and profile.alwaysShowTracker) then
         fadeTickerDirection = true
         TrackerFadeTicker.Start()
     end
 end
 
 function TrackerFadeTicker.Fade()
-    if QuestieTracker:HasQuest() then
+    if QuestieTracker:HasQuest() or Questie.db.profile.trackerFadeTracker then
         fadeTickerDirection = false
         TrackerFadeTicker.Start()
     end

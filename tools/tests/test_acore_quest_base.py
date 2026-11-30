@@ -61,6 +61,16 @@ class QuestBaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid optional"):
             exporter.build_optional_extra_objectives(records, packet)
 
+    def test_generated_guide_keeps_english_and_compact_name_references(self):
+        hint = typed({2: 3, 3: "Use Bane on Target", 4: 0, 5: [["monster", 1200]],
+                      6: ["Use %s on %s", ["item", 7297], ["monster", 1200]]})
+        records = {55: quest(extraObjectives={"n:1": hint})}
+        stream = io.StringIO()
+        exporter.write_stream(stream, records)
+        self.assertIn('[3]="Use Bane on Target"', stream.getvalue())
+        self.assertIn('[6]="Use %s on %s|i7297|n1200"', stream.getvalue())
+        self.assertEqual(hint["n:6"]["n:2"], typed(["item", 7297]))
+
     def test_real_objective_link_cannot_be_marked_optional(self):
         hint = typed({2: 5, 3: "Linked objective", 4: 1, 5: [["monster", 20]]})
         records = {1: quest(extraObjectives={"n:1": hint})}
@@ -137,21 +147,117 @@ class QuestBaseTests(unittest.TestCase):
         raw[2] = quest(parentQuest=1)
         self.assertEqual(exporter.build_records(raw, manifest)[1]["s:childQuests"], typed([2]))
 
-    def test_chain_routing_refreshes_children_and_rejects_ambiguity(self):
-        source = {2954: quest(), 2967: quest(requiredRaces=690, preQuestSingle=typed([2954])),
-                  2977: quest(requiredRaces=1101, preQuestSingle=typed([2954]))}
-        selected = exporter.build_chain_selections(source, source)
-        self.assertEqual(selected["Alliance"][2954]["s:nextQuestInChain"], 2977)
-        self.assertEqual(selected["Horde"][2954]["s:nextQuestInChain"], 2967)
-        source[10001] = source.pop(2977)
-        self.assertEqual(exporter.build_chain_selections(source, source)["Alliance"][2954]["s:nextQuestInChain"], 10001)
-        source[10002] = quest(requiredRaces=1101, preQuestSingle=typed([2954]))
-        with self.assertRaisesRegex(ValueError, "ambiguous Alliance"):
-            exporter.build_chain_selections(source, source)
-        source[2954]["s:nextQuestInChain"] = 10001
-        selected = exporter.build_chain_selections(source, source)
-        self.assertEqual(selected["Alliance"][2954]["s:nextQuestInChain"], 10001)
-        self.assertEqual(selected["Horde"][2954]["s:nextQuestInChain"], 0)
+    def test_chain_routing_infers_same_actor_faction_handoffs(self):
+        for parent, actors in ((652, typed({2: [2688]})), (10000, typed({1: [500]}))):
+            with self.subTest(parent=parent):
+                source = {
+                    parent: quest(finishedBy=actors),
+                    parent + 1: quest(requiredRaces=1101, preQuestSingle=typed([parent]), startedBy=actors),
+                    parent + 2: quest(requiredRaces=690, preQuestSingle=typed([parent]), startedBy=actors),
+                }
+                self.assertEqual(exporter.build_chain_selections(source, source), {
+                    "Alliance": {parent: {"s:nextQuestInChain": parent + 1}},
+                    "Horde": {parent: {"s:nextQuestInChain": parent + 2}},
+                })
+
+    def test_chain_routing_leaves_ambiguous_or_incomplete_evidence_alone(self):
+        source = {
+            1: quest(finishedBy=typed({2: [10]})),
+            2: quest(requiredRaces=1101, preQuestSingle=typed([1]), startedBy=typed({2: [10]})),
+            3: quest(requiredRaces=690, preQuestSingle=typed([1]), startedBy=typed({2: [10]})),
+        }
+        empty = {"Alliance": {}, "Horde": {}}
+        for quest_id, field, value in (
+            (1, "nextQuestInChain", 2),
+            (2, "requiredRaces", 1),
+            (2, "requiredClasses", 32),
+            (2, "startedBy", typed({1: [10]})),
+            (2, "preQuestSingle", typed([1, 8])),
+            (2, "preQuestGroup", typed([8])),
+        ):
+            with self.subTest(field=field):
+                changed = copy.deepcopy(source)
+                changed[quest_id]["s:" + field] = value
+                self.assertEqual(exporter.build_chain_selections(changed, changed), empty)
+        source[4] = quest(preQuestGroup=typed([1, 8]))
+        self.assertEqual(exporter.build_chain_selections(source, source), empty)
+        self.assertEqual(exporter.build_chain_selections(source, {1: source[1], 2: source[2]}, {4}), empty)
+        self.assertEqual(exporter.build_chain_selections(source, source, {3, 4}), empty)
+
+    def test_addon_handoff_is_display_only_and_requires_matching_prerequisites(self):
+        source = {
+            112: quest(finishedBy=typed({1: [1]})),
+            114: quest(startedBy=typed({1: [2]}), preQuestSingle=typed([112])),
+            116: quest(startedBy=typed({1: [1]}), preQuestSingle=typed([112, 114])),
+        }
+        addon = [{"ID": 112, "NextQuestID": 114}, {"ID": 114, "PrevQuestID": 112},
+                 {"ID": 116, "NextQuestID": 114}]
+        handoffs = exporter.audit.derive_addon_quest_handoffs(addon)
+        self.assertEqual(handoffs, {"112": 114})
+        links = exporter.build_display_chain_links(source, source, handoffs, {})
+        self.assertEqual(links, {112: 114})
+        self.assertFalse(source[112]["s:nextQuestInChain"])
+        stream = io.StringIO()
+        exporter.write_stream(stream, source, display_chain_links=links)
+        self.assertIn("QuestieDB.questDisplayChainLinks = {\n    [112] = 114,\n}", stream.getvalue())
+        self.assertEqual(exporter.build_display_chain_links(source, source, handoffs, {"Alliance": {112: {}}}, {116}), {})
+        self.assertEqual(exporter.build_display_chain_links(source, source, handoffs, {}, {114}), {})
+        source[114]["s:preQuestSingle"] = typed([116])
+        self.assertEqual(exporter.build_display_chain_links(source, source, handoffs, {}), {})
+
+    def test_mutual_handoff_can_point_to_a_grouped_followup(self):
+        source = {
+            1: quest(),
+            2: quest(),
+            3: quest(preQuestGroup=typed([1, 2]), requiredClasses=32),
+        }
+        handoffs = exporter.audit.derive_addon_quest_handoffs([
+            {"ID": 1, "NextQuestID": 3, "ExclusiveGroup": -1},
+            {"ID": 2, "NextQuestID": 3, "ExclusiveGroup": -1},
+            {"ID": 3, "PrevQuestID": 1},
+        ])
+        self.assertEqual(exporter.build_display_chain_links(source, source, handoffs, {}), {1: 3})
+        self.assertEqual(source[3]["s:preQuestGroup"], typed([1, 2]))
+        source[1]["s:requiredClasses"] = 1
+        self.assertEqual(exporter.build_display_chain_links(source, source, handoffs, {}), {})
+
+    def test_prev_quest_handoffs_require_corroboration_and_preserve_explicit_routes(self):
+        source = {
+            21: quest(name="Skirmish at Echo Ridge"),
+            54: quest(name="Report to Goldshire", preQuestSingle=typed([21])),
+            60: quest(name="A series"),
+            61: quest(name="A series", preQuestSingle=typed([60])),
+            70: quest(name="A different quest"),
+            71: quest(name="An optional unlock", preQuestSingle=typed([70])),
+        }
+        addon = [
+            {"ID": 21}, {"ID": 54, "PrevQuestID": 21},
+            {"ID": 60}, {"ID": 61, "PrevQuestID": 60},
+            {"ID": 70}, {"ID": 71, "PrevQuestID": 70}, {"ID": 72, "PrevQuestID": -70},
+        ]
+        candidates = exporter.audit.derive_prev_quest_candidates(addon)
+        self.assertEqual(candidates, {"54": 21, "61": 60, "71": 70})
+        handoffs = exporter.build_prev_quest_handoffs(source, source, candidates)
+        self.assertEqual(handoffs, {"21": 54, "60": 61})
+        self.assertEqual(exporter.build_display_chain_links(source, source, handoffs, {}), {21: 54, 60: 61})
+        source[21]["s:nextQuestInChain"] = 71
+        self.assertEqual(exporter.build_display_chain_links(source, source, handoffs, {}), {60: 61})
+        source[61]["s:specialFlags"] = 1
+        self.assertEqual(exporter.build_prev_quest_handoffs(source, source, candidates), {"21": 54})
+        addon[0]["NextQuestID"] = 71
+        self.assertNotIn("54", exporter.audit.derive_prev_quest_candidates(addon))
+
+    def test_prev_quest_handoffs_recognize_reviewed_series_with_different_subtitles(self):
+        source = {
+            1: quest(name="Test Flight: The Singing Ridge"),
+            2: quest(name="Test Flight: Razaan's Landing", preQuestSingle=typed([1])),
+            3: quest(name="Heroic: Archivum Data Disc"),
+            4: quest(name="Heroic: The Celestial Planetarium", preQuestSingle=typed([3])),
+        }
+        candidates = {"2": 1, "4": 3}
+        self.assertEqual(exporter.build_prev_quest_handoffs(source, source, candidates), {"1": 2})
+        source[5] = quest(preQuestSingle=typed([1]))
+        self.assertEqual(exporter.build_prev_quest_handoffs(source, source, candidates), {})
 
     def test_script_letter_starters_refresh_and_preserve_item_starter(self):
         source = {6681: quest(startedBy=typed({3: [17126]}))}
@@ -389,7 +495,8 @@ class QuestBaseTests(unittest.TestCase):
             source = {1: quest()}
             manifest = bootstrap(source, source)
             (directory / "tools/data/acore_quest_compatibility.json").write_text(json.dumps(manifest), encoding="utf-8")
-            saved = {"quests": {str(k): v for k, v in source.items()}, "diagnostics": {}, "tableCoverage": {}}
+            saved = {"quests": {str(k): v for k, v in source.items()}, "diagnostics": {}, "tableCoverage": {},
+                     "addonQuestHandoffs": {}}
             with patch.object(exporter, "ROOT", directory), \
                  patch.object(exporter.audit, "source_signature", return_value={}), \
                  patch.object(exporter.audit, "load_source", return_value=saved), \

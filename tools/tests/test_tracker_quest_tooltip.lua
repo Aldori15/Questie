@@ -30,12 +30,15 @@ local function fixture()
         equal(kind, "GameTooltip", "dedicated tooltip frame type")
         equal(template, "GameTooltipTemplate", "native 3.3.5 tooltip template")
         f.creates = f.creates + 1
-        local tip = {lines = {}, visible = false}
+        local tip = {lines = {}, wraps = {}, visible = false}
         function tip:SetOwner(owner, anchor) self.owner, self.anchor = owner, anchor end
         function tip:ClearAllPoints() self.point = nil end
         function tip:SetPoint(...) self.point = {...} end
-        function tip:ClearLines() self.lines = {} end
-        function tip:AddLine(text) self.lines[#self.lines + 1] = tostring(text) end
+        function tip:ClearLines() self.lines, self.wraps = {}, {} end
+        function tip:AddLine(text, _, _, _, wrap)
+            self.lines[#self.lines + 1] = tostring(text)
+            self.wraps[#self.lines] = wrap
+        end
         function tip:AddDoubleLine(left, right) self.lines[#self.lines + 1] = tostring(left) .. " " .. tostring(right) end
         function tip:Show()
             self.visible = true
@@ -54,7 +57,9 @@ local function fixture()
     module("TrackerData").GetQuest = function(id) return f.quests[id] end
     module("TrackerData").ContainsQuest = function(id) return f.present[id] end
     module("TrackerUtils").CanShareQuest = function() return f.canShare ~= false end
-    module("TrackerData").GetColoredQuestName = function(quest, levels)
+    module("TrackerUtils").IsTomTomAvailable = function() return f.tomtom == true end
+    module("TrackerData").GetColoredQuestName = function(quest, levels, showState)
+        equal(showState, false, "completion state belongs on the member row")
         return (levels and "[12] " or "") .. "Quest " .. quest.Id
     end
     module("TrackerLinePool").GetHighestIndex = function() return #f.pool end
@@ -104,18 +109,24 @@ do
     for _, bind in ipairs({"disabled", "invalid", "hyperleft"}) do
         profile.trackerbindShareQuest = bind
         f.module.Show(line)
-        assert(not f:contains("Share Quest"), "disabled or unknown shortcuts have no share hint")
+        assert(not f:contains("Share Quest") and not f:contains("Quest can't be shared"),
+            "disabled or unknown shortcuts have no share hint")
     end
     profile.trackerbindShareQuest = "altright"
     f.module.Show(line)
     assert(f:contains("(Alt + Right Click: Share Quest)"), "hint describes configured modifier and button")
     f.canShare = false
     f:tick()
-    assert(not f:contains("Share Quest") and f:contains("Friend"), "unpushable quests retain progress without share hint")
+    assert(f:contains("(Quest can't be shared)") and not f:contains("Share Quest") and f:contains("Friend"),
+        "valid shortcut explains why there is no share action")
     f.canShare = true
     profile.trackerbindSetTomTom = "altright"
     f:tick()
-    assert(not f:contains("Share Quest"), "TomTom priority suppresses conflicting share hint")
+    assert(f:contains("Share Quest"), "missing TomTom does not suppress the share hint")
+    f.tomtom = true
+    f:tick()
+    assert(not f:contains("Share Quest") and not f:contains("Quest can't be shared"),
+        "TomTom priority suppresses conflicting share hint")
     line.Quest.NativeOnly = true
     f:tick()
     assert(f:contains("Share Quest"), "native-only quests skip TomTom and retain share hint")
@@ -201,7 +212,11 @@ do
     equal(f.tip.point[2], title, "tooltip anchor references title")
     equal(f.tip.point[3], "TOPLEFT", "tooltip above title")
     equal(f.tickers[1].interval, 0.5, "hover refresh interval")
-    assert(f:contains("Quest 844") and f:contains("Me") and f:contains("Friend"), "quest and player headings")
+    equal(f.tip.lines[1], "[12] Quest 844", "quest title remains above compact progress")
+    equal(f.tip.lines[2], "  |cffffffff2/7 Plainstrider Beak|r (|cffffffffMe|r)", "player progress row")
+    equal(f.tip.lines[3], "  |cffffffff3/7 Plainstrider Beak|r (|cffffffffFriend|r)", "party progress row")
+    equal(#f.tip.lines, 3, "objective rows carry the names without separate player headings")
+    equal(f.tip.wraps[3], false, "long party progress and player name stay on the same row")
     assert(f:contains("2/7") and f:contains("3/7"), "local and remote counts")
     f.cached[844].objectives[1].numFulfilled = 4
     f.cached[844].objectives[1].raw_text = "Plainstrider Beak: 4/7"
@@ -216,6 +231,21 @@ do
     local calls = f.queries
     f.tickers[1].callback()
     equal(f.queries, calls, "no background work after leave")
+end
+
+do
+    local f = fixture()
+    local line = f:line("quest", 5261)
+    line.Quest.isComplete = true
+    f.cached[5261] = {objectives = {}}
+    f.remote[5261] = {Friend = {}}
+    f.module.Show(line)
+    equal(f.tip.lines[1], "[12] Quest 5261", "turn-in-only title has no duplicate completion suffix")
+    equal(f.tip.lines[2], "  |cFF28FF28Quest Complete!|r (|cffffffffMe|r)", "local completion fallback")
+    equal(f.tip.lines[3], "  Player is on quest (|cffffffffFriend|r)", "empty party record only establishes membership")
+    line.Quest.state = -1
+    f:tick()
+    assert(f:contains("Failed") and not f:contains("Quest Complete!"), "explicit failure wins over completion fallback")
 end
 
 do
@@ -243,7 +273,8 @@ do
     assert(not f:contains("Quest Complete!"), "legacy full objectives without quest status do not invent completion")
     f.remote[844].Friend[1].status = "C"
     f:tick()
-    assert(f:contains("Quest Complete!"), "explicit remote completion is displayed")
+    assert(f:contains("Quest Complete!|r (|cffffffffFriend|r)"), "explicit remote completion names the member")
+    assert(not f:contains("7/7"), "completed party member uses one status row")
     f.remote[844].Friend[1].status = nil
     line.Quest.state = -1
     f:tick()
@@ -275,6 +306,10 @@ do
         "remote objective without a local label uses Unknown")
     assert(rendered:find("0/1 Unknown", 1, true) < rendered:find("3/4 Third objective", 1, true),
         "sparse remote objectives retain server objective order")
+    equal(f.tip.lines[2], "  |cffffffff1/4 First objective|r (|cffffffffMe|r)", "first objective starts with own row")
+    equal(f.tip.lines[3], "  |cffffffff2/4 First objective|r (|cffffffffFriend|r)", "party row stays beside the same objective")
+    equal(f.tip.lines[5], "  |cffffffff2/4 Third objective|r (|cffffffffMe|r)", "third objective starts with own row")
+    equal(f.tip.lines[6], "  |cffffffff3/4 Third objective|r (|cffffffffFriend|r)", "party row follows own third objective")
     equal(f:contains("metadata"), false, "non-objective metadata is ignored")
 end
 

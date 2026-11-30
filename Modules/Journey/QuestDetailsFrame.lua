@@ -12,6 +12,7 @@ local QuestieJourneyUtils = QuestieLoader:ImportModule("QuestieJourneyUtils")
 local QuestieSearchResults = QuestieLoader:ImportModule("QuestieSearchResults")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 ---@type QuestieReputation
 local QuestieReputation = QuestieLoader:ImportModule("QuestieReputation")
 ---@type QuestieCorrections
@@ -446,23 +447,53 @@ function QuestDetailsFrame:Draw(container, quest)
     end
 
     if quest.preQuestGroup and next(quest.preQuestGroup) then
+        local alternatives = QuestieDB.GetQuestGroupPrerequisiteAlternatives(quest.Id)
+        if alternatives then
+            QuestieJourneyUtils:Spacer(container)
+            _AddLinkedQuestParagraph(container, alternatives, l10n("Requires one of these quests to be finished"))
+        end
         QuestieJourneyUtils:Spacer(container)
-        _AddLinkedQuestParagraph(container, quest.preQuestGroup, l10n("Requires all of these quests to be finished"))
+        local heading = alternatives and l10n("Or complete all of these quests") or l10n("Requires all of these quests to be finished")
+        _AddLinkedQuestParagraph(container, quest.preQuestGroup, heading)
     end
 
-    local nextQuestId = QuestieDB.QueryQuestSingle(quest.Id, "nextQuestInChain") or 0
+    local nextQuestId = QuestieDB.GetQuestChainSuccessor(quest.Id)
     if nextQuestId == 0 then nextQuestId = QuestieDB.QueryQuestSingle(quest.Id, "breadcrumbForQuestId") or 0 end
     local nextQuestIds, visitedQuestIds = {}, {[quest.Id] = true}
     while nextQuestId > 0 and not visitedQuestIds[nextQuestId] and not QuestieCorrections.hiddenQuests[nextQuestId] do
         visitedQuestIds[nextQuestId] = true
         nextQuestIds[#nextQuestIds + 1] = nextQuestId
-        local followingQuestId = QuestieDB.QueryQuestSingle(nextQuestId, "nextQuestInChain") or 0
+        local followingQuestId = QuestieDB.GetQuestChainSuccessor(nextQuestId)
         if followingQuestId == 0 then followingQuestId = QuestieDB.QueryQuestSingle(nextQuestId, "breadcrumbForQuestId") or 0 end
         nextQuestId = followingQuestId
     end
     if #nextQuestIds > 0 then
         QuestieJourneyUtils:Spacer(container)
         _AddLinkedQuestParagraph(container, nextQuestIds, l10n("Next in chain:"))
+    end
+
+    local unlocks = QuestieDB.GetQuestUnlocks(quest.Id)
+    if unlocks then
+        local unlocked, grouped = {}, {}
+        for childId, requiresOtherQuests in pairs(unlocks) do
+            if not visitedQuestIds[childId] and not QuestieCorrections.hiddenQuests[childId]
+                and QuestiePlayer.HasRequiredRace(QuestieDB.QueryQuestSingle(childId, "requiredRaces"))
+                and QuestiePlayer.HasRequiredClass(QuestieDB.QueryQuestSingle(childId, "requiredClasses"))
+            then
+                local list = requiresOtherQuests and grouped or unlocked
+                list[#list + 1] = childId
+            end
+        end
+        if #unlocked > 0 then
+            table.sort(unlocked)
+            QuestieJourneyUtils:Spacer(container)
+            _AddLinkedQuestParagraph(container, unlocked, l10n("Unlocks"))
+        end
+        if #grouped > 0 then
+            table.sort(grouped)
+            QuestieJourneyUtils:Spacer(container)
+            _AddLinkedQuestParagraph(container, grouped, l10n("Unlocks with other quests"))
+        end
     end
 
     QuestieJourneyUtils:Spacer(container)

@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import audit_acore_item_sources as shared
 import db_snapshot
-import generate_acore_item_corrections as sql_reader
+import acore_item_source_reader as sql_reader
 import validate_acore_quest_metadata as metadata_reader
 import validate_acore_quest_relations as relation_reader
 import acore_quest_compatibility as compatibility
@@ -24,7 +24,9 @@ import acore_quest_script_events as script_events
 import acore_quest_area_scripts as area_scripts
 import acore_quest_smart_guides as smart_guides
 import acore_quest_summon_guides as summon_guides
-import generate_acore_npc_corrections as coordinates
+import acore_quest_classic_guides as classic_guides
+import acore_quest_spell_guides as spell_guides
+import acore_npc_source_reader as coordinates
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,6 +61,7 @@ TABLE_KEYS = {
     "npc_spellclick_spells": ("npc_entry", "spell_id"),
     "gossip_menu_option": ("MenuID", "OptionID"),
     "spell_script_names": ("spell_id", "ScriptName"),
+    "event_scripts": ("id", "delay", "command", "datalong", "datalong2", "dataint", "x", "y", "z", "o"),
     **{table: (("eventEntry", "id", "quest") if table.startswith("game_event_") else ("id", "quest"))
        for table in relation_reader.TARGET_TABLES},
 }
@@ -74,8 +77,17 @@ def typed(value):
 
 def guide_spell_fields(row):
     """Keep effect, focus and reagent inputs needed by source-derived guides."""
+    # AC's custom spell_dbc names these columns without the Effect prefix.
+    # Normalize SQL overrides before reading merged export/SQL spell fields,
+    # retaining explicit zeros as overrides too.
+    row = dict(row)
+    for side in ("A", "B"):
+        for index in range(1, 4):
+            value = metadata_reader.get_numbered_spell_field(row, "ImplicitTarget" + side, index)
+            if value is not None:
+                row[f"EffectImplicitTarget{side}_{index}"] = value
     result = {f"{prefix}{i}": int(metadata_reader.get_numbered_spell_field(row, prefix, i) or 0)
-              for prefix in ("Effect", "EffectMiscValue", "EffectTriggerSpell", "EffectItemType", "EffectApplyAuraName",
+              for prefix in ("Effect", "EffectMiscValue", "EffectMiscValueB", "EffectTriggerSpell", "EffectItemType", "EffectApplyAuraName",
                              "EffectImplicitTargetA", "EffectImplicitTargetB") for i in range(1, 4)}
     result.update({f"Reagent{i}": int(metadata_reader.get_numbered_spell_field(row, "Reagent", i) or 0)
                    for i in range(1, 9)})
@@ -139,20 +151,24 @@ def source_signature(source, spell_sql, spell_table, tool_candidates=None, creat
     paths.update(source / path for path in area_scripts.CORE_SOURCE_FILES)
     paths.update(source / path for path in smart_guides.CORE_SOURCE_FILES)
     paths.update(source / path for path in summon_guides.CORE_SOURCE_FILES)
+    paths.update(source / path for path in classic_guides.CORE_SOURCE_FILES)
+    paths.update(source / path for path in spell_guides.CORE_SOURCE_FILES)
     paths.update(cpp_events.source_files(source))
     for root in metadata_reader.get_excluded_module_sql_roots(source):
         paths.update(p.resolve() for p in root.rglob("*.sql"))
     revision = subprocess.run(["git", "-C", str(source), "rev-parse", "HEAD"], capture_output=True, text=True)
-    readers = ("audit_acore_quest_sources.py", "generate_acore_item_corrections.py", "validate_acore_quest_metadata.py", "validate_acore_quest_relations.py",
-                "acore_quest_compatibility.py", "acore_quest_guides.py", "acore_quest_flight_guides.py", "acore_quest_cpp_events.py",
+    readers = ("audit_acore_quest_sources.py", "acore_item_source_reader.py", "validate_acore_quest_metadata.py", "validate_acore_quest_relations.py",
+                "acore_quest_compatibility.py", "acore_quest_guides.py", "acore_quest_guide_labels.py",
+                "acore_quest_flight_guides.py", "acore_quest_cpp_events.py",
                 "acore_quest_area_scripts.py",
                 "acore_quest_smart_guides.py",
                "acore_quest_script_events.py",
                "acore_quest_cpp_credits.py",
                "acore_quest_summon_guides.py",
+               "acore_quest_classic_guides.py", "acore_quest_spell_guides.py", "acore_cpp_geometry.py",
                "acore_scripted_geometry.py",
                "acore_item_compatibility.py",
-               "generate_acore_npc_corrections.py")
+               "acore_npc_source_reader.py")
     return {"version": 7, "sourceRoot": str(source), "includeModules": False,
             "toolCandidates": tool_candidates or {},
             "sourceRevision": revision.stdout.strip() if revision.returncode == 0 else None,
@@ -176,6 +192,10 @@ def model_digest(saved):
     payload["starterTeams"] = saved.get("starterTeams", {})
     payload["scriptQuestStarters"] = saved.get("scriptQuestStarters", {})
     payload["factionReputationRewards"] = saved.get("factionReputationRewards", {})
+    if "addonQuestHandoffs" in saved:
+        payload["addonQuestHandoffs"] = saved["addonQuestHandoffs"]
+    if "addonPrevQuestCandidates" in saved:
+        payload["addonPrevQuestCandidates"] = saved["addonPrevQuestCandidates"]
     if "objectiveCreditSources" in saved:
         payload["objectiveCreditSources"] = saved["objectiveCreditSources"]
     if "objectiveEventSources" in saved:
@@ -366,6 +386,30 @@ def missing_spell_references(missing_ids, items, quests):
                            "requiredSourceItemQuestIds": sorted(source_quests),
                            "startItemQuestIds": sorted(start_quests), "requiredItemQuestIds": sorted(required_quests)})
     return references
+
+
+def derive_addon_quest_handoffs(rows):
+    """Find SQL rows where NextQuestID and the successor's PrevQuestID agree."""
+    by_id = {int(row["ID"]): row for row in rows}
+    handoffs = {}
+    for quest_id, row in by_id.items():
+        successor = int(row.get("NextQuestID") or 0)
+        if (successor and successor != quest_id and successor in by_id
+                and int(by_id[successor].get("PrevQuestID") or 0) == quest_id):
+            handoffs[str(quest_id)] = successor
+    return handoffs
+
+
+def derive_prev_quest_candidates(rows):
+    """Find completed-quest prerequisites whose parent declares no NextQuestID."""
+    outgoing = {int(row["ID"]): int(row.get("NextQuestID") or 0) for row in rows}
+    candidates = {}
+    for row in rows:
+        child = int(row["ID"])
+        parent = int(row.get("PrevQuestID") or 0)
+        if parent > 0 and parent != child and not outgoing.get(parent):
+            candidates[str(child)] = parent
+    return candidates
 
 
 def load_source(source, spell_sql, spell_table, signature, cache, refresh=False, tool_candidates=None,
@@ -568,9 +612,10 @@ def load_source(source, spell_sql, spell_table, signature, cache, refresh=False,
             coverage["summon_guide_creature_export"] = {"rows": len(summon_spawns), "skippedMutations": skipped}
         if 10909 in eligible_templates:
             summon_guides.validate_source(source)
+        area_groups = summon_guides.load_area_groups(area_group_dbc) if area_group_dbc else {}
         summon_locations = summon_guides.derive(
             eligible_templates, item_templates, complete_spells, rows("smart_scripts"), rows("conditions"),
-            summon_spawns, summon_guides.load_area_groups(area_group_dbc) if area_group_dbc else {},
+            summon_spawns, area_groups,
             lambda spawn, quest: project_escort_endpoint(spawn, spawn, quest, zone_maps))
         for quest_id, additions in summon_locations["guides"].items():
             selected = extra_guides["guides"].setdefault(quest_id, {})
@@ -578,6 +623,24 @@ def load_source(source, spell_sql, spell_table, signature, cache, refresh=False,
                 selected[f"n:{max((int(k[2:]) for k in selected), default=0) + 1}"] = value
         extra_guides["evidence"].extend(summon_locations["evidence"])
         extra_guides["omissions"].extend(summon_locations["omissions"])
+        classic_locations = classic_guides.derive(
+            eligible_templates, item_templates, complete_spells, rows("smart_scripts"), rows("conditions"),
+            rows("creature_template"), object_templates, rows("spell_script_names"), source_root=source)
+        source_locations = spell_guides.derive(
+            eligible_templates, item_templates, complete_spells, rows("smart_scripts"), rows("conditions"),
+            rows("creature_template"), object_templates, summon_spawns or rows("creature"), rows("gameobject"),
+            rows("event_scripts"), credit_sources,
+            lambda spawn, quest: project_escort_endpoint(spawn, spawn, quest, zone_maps),
+            existing_guides={**extra_guides["guides"], **classic_locations["guides"]},
+            source_root=source, area_groups=area_groups)
+        for packet in (classic_locations, source_locations):
+            for quest_id, additions in packet["guides"].items():
+                selected = extra_guides["guides"].setdefault(quest_id, {})
+                for value in additions.values():
+                    if value not in selected.values():
+                        selected[f"n:{max((int(k[2:]) for k in selected), default=0) + 1}"] = value
+            extra_guides["evidence"].extend(packet["evidence"])
+            extra_guides["omissions"].extend(packet["omissions"])
         guides.append_interaction_hints(extra_guides, interactions["interactions"],
                                        set(area_guides["guides"]) | set(escort_guides["guides"]))
         guides.append_fishing_hints(extra_guides, eligible_templates, item_templates,
@@ -592,6 +655,8 @@ def load_source(source, spell_sql, spell_table, signature, cache, refresh=False,
             if field == "objectives":
                 value = metadata_reader.raw_objectives_from_normalized(value)
             row["s:" + field] = typed(value)
+        if fields.get("_preQuestGroupAlternatives"):
+            row["s:preQuestGroupAlternatives"] = typed(fields["_preQuestGroupAlternatives"])
         relation = relations.get(quest_id, relation_reader.empty_relation())
         for field, side in (("startedBy", "start"), ("finishedBy", "end")):
             row["s:" + field] = typed({i: sorted(relation[side][kind]) for i, kind in enumerate(("creature", "object", "item"), 1)
@@ -627,6 +692,8 @@ def load_source(source, spell_sql, spell_table, signature, cache, refresh=False,
                              "missingRequiredSourceItemSpellIds": unresolved_source_spells},
              "disabledQuestIds": sorted(disabled_ids), "moduleQuestIds": sorted(module_ids), "spellCoverage": spell_coverage,
              "starterTeams": teams, "scriptQuestStarters": script_starters,
+             "addonQuestHandoffs": derive_addon_quest_handoffs(rows("quest_template_addon")),
+             "addonPrevQuestCandidates": derive_prev_quest_candidates(rows("quest_template_addon")),
              "factionReputationRewards": faction_rewards, "objectiveCreditSources": credit_sources,
               "objectiveEventSources": event_sources,
               "questGuides": {"version": 1, "area": area_guides, "escort": escort_guides, "extra": extra_guides,

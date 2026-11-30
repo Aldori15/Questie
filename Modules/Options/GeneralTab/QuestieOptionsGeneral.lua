@@ -115,22 +115,6 @@ function QuestieOptions.tabs.general:Initialize()
                             QuestiePartyObjectives:Update()
                         end,
                     },
-                    shareQuestsNearby = {
-                        type = "toggle",
-                        order = 7.4,
-                        name = function() return l10n('Share quest progress with nearby players'); end,
-                        desc = function() return l10n("Your quest progress will be periodically sent to nearby players. Disabling this doesn't affect sharing progress with party members."); end,
-                        disabled = function() return false end,
-                        width = 1.7,
-                        hidden = true, -- does this even do anything anymore after YELL removed?
-                        get = function () return not Questie.db.profile.disableYellComms end,
-                        set = function (info, value)
-                            Questie.db.profile.disableYellComms = not value
-                            if not value then
-                                QuestieLoader:ImportModule("QuestieComms"):RemoveAllRemotePlayers()
-                            end
-                        end,
-                    },
                     questAnnounceTypes = {
                         type = "group",
                         order = 7.5,
@@ -479,6 +463,20 @@ function QuestieOptions.tabs.general:Initialize()
                             Questie.db.profile.enableTooltipsNextInChain = value
                         end
                     },
+                    showNextInChainOnActiveQuests = {
+                        type = "toggle",
+                        order = 8.505,
+                        name = function() return l10n("Also for active quests"); end,
+                        desc = function()
+                            return l10n("If checked, the next quests in the chain will also show in the expanded map tooltips of active quests.");
+                        end,
+                        width = 1.5,
+                        disabled = function() return not Questie.db.profile.enableTooltipsNextInChain; end,
+                        get = function() return Questie.db.profile.enableTooltipsNextInChainOnActiveQuests; end,
+                        set = function(_, value)
+                            Questie.db.profile.enableTooltipsNextInChainOnActiveQuests = value
+                        end
+                    },
                     showBreadcrumbQuests = {
                         type = "toggle",
                         order = 8.51,
@@ -500,28 +498,6 @@ function QuestieOptions.tabs.general:Initialize()
                         set = function (_, value)
                             Questie.db.profile.enableTooltipDroprates = value
                         end
-                    },
-                    partyOnlyToggle = {
-                        type = "toggle",
-                        order = 8.76,
-                        name = function() return l10n("Only show party members"); end,
-                        desc = function() return l10n("When this is enabled, shared quest info will only show players in your party."); end,
-                        width = 1.5,
-                        hidden = true, -- does this even do anything anymore after YELL removed?
-                        get = function () return Questie.db.profile.onlyPartyShared; end,
-                        set = function (_, value) Questie.db.profile.onlyPartyShared = value end
-                    },
-                    trimObjectiveText = {
-                        type = "toggle",
-                        order = 8.8,
-                        name = function() return l10n("Trim Objective Text"); end,
-                        desc = function() return l10n("Simplify quest objective text by removing \"slain\" from it."); end,
-                        width = 1.5,
-                        get = function(info) return QuestieOptions:GetProfileValue(info); end,
-                        set = function(info, value)
-                            QuestieOptions:SetProfileValue(info, value)
-                            QuestieTracker:Update()
-                        end,
                     },
                 },
             },
@@ -656,6 +632,43 @@ function QuestieOptions.tabs.general:Initialize()
                         disabled = function() return (not Questie.db.profile.soundOnObjectiveProgress); end,
                         set = function(_, value)
                             Questie.db.profile.objectiveProgressSoundChoiceName = value
+                        end,
+                    },
+                    questItemLootedSound = {
+                        type = "toggle",
+                        order = 9.11,
+                        name = function() return l10n('Quest starting item looted'); end,
+                        desc = function() return l10n('Play a short sound when you loot an item that starts a quest.'); end,
+                        width = 1.2,
+                        get = function() return Questie.db.profile.soundOnQuestItemLooted; end,
+                        set = function(_, value)
+                            Questie.db.profile.soundOnQuestItemLooted = value
+                        end,
+                    },
+                    questItemLootedSoundButton = {
+                        type = "execute",
+                        order = 9.12,
+                        name = "",
+                        width = 0.5,
+                        image = function()
+                            return "Interface\\OptionsFrame\\VoiceChat-Play", 15, 15
+                        end,
+                        func = function()
+                            PlaySoundFile(Sounds.GetSelectedSoundFile(Questie.db.profile.questItemLootedSoundChoiceName), "Master")
+                        end,
+                    },
+                    questItemLootedSoundChoice = {
+                        type = "select",
+                        order = 9.13,
+                        values = _GetObjectiveProgressSoundChoices,
+                        sorting = _GetSortedOptions(_GetObjectiveProgressSoundChoices),
+                        style = 'dropdown',
+                        name = function() return l10n('Quest Starting Item Sound Selection'); end,
+                        desc = function() return l10n('The sound you hear when you loot an item that starts a quest'); end,
+                        get = function() return Questie.db.profile.questItemLootedSoundChoiceName; end,
+                        disabled = function() return not Questie.db.profile.soundOnQuestItemLooted; end,
+                        set = function(_, value)
+                            Questie.db.profile.questItemLootedSoundChoiceName = value
                         end,
                     },
                     soundDelay = {
