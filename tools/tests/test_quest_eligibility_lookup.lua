@@ -110,6 +110,9 @@ add(31, {preQuestSingle = {200}, disabledByQuest = 305})
 add(32, {requiredLevel = 81, availableUntilCompleted = 306})
 add(33, {requiredClasses = 2, disabledByQuest = 305})
 add(34, {requiredRaces = 2, availableUntilCompleted = 306})
+add(2851, {preQuestGroup = {2848, 2849, 2850}, preQuestSingle = {}})
+add(2852, {preQuestGroup = {2848, 2849, 2850}})
+db.questGroupPrerequisiteAlternatives = {[2851] = {2847}, [2852] = {2847}}
 add(14107)
 local function compile()
     local global = env.Questie.db.global
@@ -274,6 +277,22 @@ state.rewarded[203], state.rewarded[202] = true, true
 verify(3, true, "exclusive alternative and negative group entry")
 state.rewarded[202] = nil
 verify(3, false, "group member completion remains live")
+for _, id in ipairs({2851, 2852}) do
+    local function verifyGroup(expected, label)
+        verify(id, expected, label)
+        local _, _, reason = db.IsDoableVerbose(id, false, true, true)
+        equal(reason == db.DoableStates.NO_PREQUESTGROUP, not expected, label .. " Journey availability")
+    end
+    verifyGroup(false, "no rewarded prerequisites")
+    state.rewarded[2847] = true
+    verifyGroup(true, "standalone prerequisite rewarded")
+    state.rewarded[2847] = nil
+    state.rewarded[2848], state.rewarded[2849] = true, true
+    verifyGroup(false, "some grouped prerequisites rewarded")
+    state.rewarded[2850] = true
+    verifyGroup(true, "all grouped prerequisites rewarded")
+    state.rewarded[2848], state.rewarded[2849], state.rewarded[2850] = nil, nil, nil
+end
 verify(4, false, "inactive parent")
 modules.QuestiePlayer.currentQuestlog[300] = {}
 verify(4, true, "accepted parent")

@@ -408,7 +408,7 @@ def compact_guide_labels(row):
 
 
 def write_stream(stream, records, starter_selections=None, event_tooltips=None, optional_objectives=None,
-                 display_chain_links=None):
+                 display_chain_links=None, group_prerequisite_alternatives=None):
     stream.write('-- Generated from AzerothCore source and explicit Questie compatibility data.\n')
     stream.write('-- Generator: tools/generate_acore_quest_base.py\n')
     stream.write('local QuestieDB = QuestieLoader:ImportModule("QuestieDB")\n\nQuestieDB.questKeys = {\n')
@@ -445,17 +445,24 @@ def write_stream(stream, records, starter_selections=None, event_tooltips=None, 
         for parent, child in sorted(display_chain_links.items()):
             stream.write(f'    [{parent}] = {child},\n')
         stream.write('}\n')
+    if group_prerequisite_alternatives:
+        stream.write("\n-- Rewarded quests that can satisfy a grouped prerequisite by themselves.\n")
+        stream.write('QuestieDB.questGroupPrerequisiteAlternatives = {\n')
+        for quest_id, alternatives in sorted(group_prerequisite_alternatives.items()):
+            stream.write(f'    [{quest_id}] = {lua_value(alternatives)},\n')
+        stream.write('}\n')
 
 
 def candidate_size(records, starter_selections=None, event_tooltips=None, optional_objectives=None,
-                   display_chain_links=None):
+                   display_chain_links=None, group_prerequisite_alternatives=None):
     class ByteCounter:
         size = 0
 
         def write(self, value):
             self.size += len(value.encode("utf-8"))
     counter = ByteCounter()
-    write_stream(counter, records, starter_selections, event_tooltips, optional_objectives, display_chain_links)
+    write_stream(counter, records, starter_selections, event_tooltips, optional_objectives, display_chain_links,
+                 group_prerequisite_alternatives)
     return counter.size
 
 
@@ -536,6 +543,11 @@ def main(argv=None):
                                                 saved.get("scriptQuestStarters", {}))
     starter_ids = sorted(starter_selections["Alliance"])
     excluded = set(saved.get("disabledQuestIds", [])) | set(saved.get("moduleQuestIds", []))
+    group_prerequisite_alternatives = {
+        quest_id: model[quest_id]["s:preQuestGroupAlternatives"]
+        for quest_id in (records.keys() & model.keys()) - excluded
+        if records[quest_id].get("s:preQuestGroup") and model[quest_id].get("s:preQuestGroupAlternatives")
+    }
     chain_selections = build_chain_selections(model, records, excluded)
     display_chain_links = build_display_chain_links(model, records, saved["addonQuestHandoffs"], chain_selections, excluded)
     for team in starter_selections:
@@ -551,7 +563,8 @@ def main(argv=None):
             shared.write_json(targets[1], {"comparison": comparison})
         ids = [row["questId"] for row in comparison["differences"][:20]]
         raise ValueError(f"Quest candidate differs from baseline ({comparison['changedRecords']} records; IDs {ids}); no candidate or manifest published")
-    if candidate_size(records, starter_selections, event_tooltips, optional_objectives, display_chain_links) > manifest["limits"]["maxOutputBytes"]:
+    if candidate_size(records, starter_selections, event_tooltips, optional_objectives, display_chain_links,
+                      group_prerequisite_alternatives) > manifest["limits"]["maxOutputBytes"]:
         raise ValueError("Quest candidate exceeds its baseline size budget")
     if audit.source_signature(source, spell, args.spell_table, tool_candidates, creature_sql, area_group_dbc) != signature:
         raise ValueError("Quest source inputs changed during generation")
@@ -563,6 +576,7 @@ def main(argv=None):
                "parityScope": "shared quest rows; faction selections require runtime snapshot review",
                 "factionStarterQuests": starter_ids, "factionChainQuests": sorted(chain_selections["Alliance"]),
                 "displayChainQuests": sorted(display_chain_links),
+                "alternateGroupPrerequisiteQuests": sorted(group_prerequisite_alternatives),
                 "optionalTravelQuests": sorted(optional_objectives)}
     if args.command == "bootstrap":
         write_manifest(manifest_path, manifest)
@@ -577,7 +591,8 @@ def main(argv=None):
         with db_snapshot.temporary_directory(output.parent) as directory:
             candidate = directory / "acoreQuestDB.lua"
             with candidate.open("w", encoding="utf-8", newline="\n") as stream:
-                write_stream(stream, records, starter_selections, event_tooltips, optional_objectives, display_chain_links)
+                write_stream(stream, records, starter_selections, event_tooltips, optional_objectives,
+                             display_chain_links, group_prerequisite_alternatives)
             if candidate.stat().st_size > manifest["limits"]["maxOutputBytes"]:
                 raise ValueError("Serialized quest candidate exceeds size budget")
             shared.write_json(report, {"sourceInputs": signature, "manifestSha256": manifest_sha,

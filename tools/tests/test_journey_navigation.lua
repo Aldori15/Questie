@@ -104,6 +104,7 @@ loadModule("Modules/Journey/QuestDetailsFrame.lua")
 loadModule("Modules/Journey/QuestieSearchResults.lua")
 local results, details = modules.QuestieSearchResults, modules.QuestDetailsFrame
 local drawQuest, drawItem = details.Draw, results.ItemDetailsFrame
+db.GetQuestGroupPrerequisiteAlternatives = function(id) return id == 2851 and {2847} or nil end
 details.Draw = function(_, _, quest) rendered[#rendered + 1] = {type = "quest", id = quest.Id} end
 results.SpawnDetailsFrame = function(_, _, id, kind) rendered[#rendered + 1] = {type = kind, id = id} end
 results.ItemDetailsFrame = function(_, _, id) rendered[#rendered + 1] = {type = "item", id = id} end
@@ -129,6 +130,12 @@ end
 equal(popupId, nil, "prerequisites navigate instead of opening a popup")
 journey.private:GetInteractiveQuestLabel(db.GetQuest(9)):Fire("OnClick")
 equal(popupId, 9, "other quest labels retain their popup behavior")
+
+local firstAlternativeLink = #links + 1
+drawQuest(details, create(nil, "SimpleGroup"), {Id = 2851, name = "Wild Leather Boots", preQuestGroup = {2848, 2849, 2850}})
+for offset, id in ipairs({2847, 2848, 2849, 2850}) do
+    equal(links[firstAlternativeLink + offset - 1]:GetUserData("id"), id, "mixed prerequisite link")
+end
 
 -- Automatic navigation opens exactly one detail panel of the requested type, even with Shift held.
 shift = true

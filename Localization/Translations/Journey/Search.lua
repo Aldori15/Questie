@@ -482,6 +482,18 @@ local searchLocales = {
         ["zhCN"] = "需要完成所有这些任务",
         ["zhTW"] = "需要完成所有這些任務",
     },
+    ["Or complete all of these quests"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Oder schließt alle folgenden Quests ab",
+        ["esES"] = "O completa todas estas misiones",
+        ["esMX"] = "O completa todas estas misiones",
+        ["frFR"] = "Ou terminez toutes ces quêtes",
+        ["koKR"] = "또는 다음 퀘스트를 모두 완료하세요",
+        ["ptBR"] = "Ou conclua todas estas missões",
+        ["ruRU"] = "Или завершите все эти задания",
+        ["zhCN"] = "或完成以下所有任务",
+        ["zhTW"] = "或完成以下所有任務",
+    },
     ["Requires one of these quests to be finished"] = {
         ["enUS"] = true,
         ["deDE"] = "Benötigt, dass eine der folgenden Quests abgeschlossen ist",

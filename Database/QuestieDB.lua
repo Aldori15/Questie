@@ -769,6 +769,17 @@ function QuestieDB:IsPreQuestSingleFulfilled(preQuestSingle)
     return false
 end
 
+function QuestieDB.GetQuestGroupPrerequisiteAlternatives(questId)
+    local alternatives = QuestieDB.questGroupPrerequisiteAlternatives
+    return alternatives and alternatives[questId]
+end
+
+local function IsQuestGroupPrerequisiteFulfilled(questId, preQuestGroup)
+    local alternatives = QuestieDB.GetQuestGroupPrerequisiteAlternatives(questId)
+    return (alternatives and QuestieDB:IsPreQuestSingleFulfilled(alternatives))
+        or QuestieDB:IsPreQuestGroupFulfilled(preQuestGroup)
+end
+
 ---@param requiredItemConditions table<number, {number, number}>
 ---@return boolean fulfilled
 ---@return number? itemId
@@ -1242,7 +1253,7 @@ function QuestieDB.IsDoable(questId, debugPrint, ignoreAcoreLocationConditions, 
         -- Check the preQuestGroup field where every required quest has to be complete for a quest to show up
         local preQuestGroup = queryRequirements(questId, "preQuestGroup")
         if preQuestGroup then
-            local isPreQuestGroupFulfilled = QuestieDB:IsPreQuestGroupFulfilled(preQuestGroup)
+            local isPreQuestGroupFulfilled = IsQuestGroupPrerequisiteFulfilled(questId, preQuestGroup)
             if not isPreQuestGroupFulfilled then
                 if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Group pre-quest requirement not fulfilled for quest " .. questId) end
                 return false
@@ -1796,7 +1807,7 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
     -- Check the preQuestGroup field where every required quest has to be complete for a quest to show up
     local preQuestGroup = queryRequirements(questId, "preQuestGroup")
     if preQuestGroup then
-        local isPreQuestGroupFulfilled = QuestieDB:IsPreQuestGroupFulfilled(preQuestGroup)
+        local isPreQuestGroupFulfilled = IsQuestGroupPrerequisiteFulfilled(questId, preQuestGroup)
         if not isPreQuestGroupFulfilled then
             local msg = "Group pre-quest requirement not fulfilled for quest " .. questId
             if returnText and returnBrief then

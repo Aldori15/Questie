@@ -9,10 +9,10 @@ import validate_acore_quest_metadata as validator
 
 
 class QuestMetadataValidationTests(unittest.TestCase):
-    def derive(self, quest, items, spells=None, overrides=None, candidates=None):
+    def derive(self, quest, items, spells=None, overrides=None, candidates=None, quest_addons=None):
         tables = {
-            "quest_template": {quest["ID"]: quest},
-            "quest_template_addon": {},
+            "quest_template": {**{quest_id: {"ID": quest_id} for quest_id in quest_addons or {}}, quest["ID"]: quest},
+            "quest_template_addon": quest_addons or {},
             "item_template": items,
             "spell": spells or {},
             "spell_dbc": overrides or {},
@@ -31,6 +31,24 @@ class QuestMetadataValidationTests(unittest.TestCase):
             return validator.derive_acore_metadata(
                 Path("source"), spell_sql=Path("spell.sql"),
                 source_tool_candidates=candidates or {})[quest["ID"]]
+
+    def test_completed_group_preserves_an_independent_rewarded_prerequisite(self):
+        addons = {
+            1: {},
+            2: {"ExclusiveGroup": -2, "NextQuestID": 5},
+            3: {"ExclusiveGroup": -2},
+            4: {"ExclusiveGroup": -2},
+            5: {"PrevQuestID": 1},
+            6: {"PrevQuestID": 3},
+        }
+        mixed = self.derive({"ID": 5}, {}, quest_addons=addons)
+        self.assertEqual(mixed["preQuestGroup"], (2, 3, 4))
+        self.assertEqual(mixed["_preQuestGroupAlternatives"], (1,))
+        self.assertEqual(mixed["preQuestSingle"], ())
+
+        group_only = self.derive({"ID": 6}, {}, quest_addons=addons)
+        self.assertEqual(group_only["preQuestGroup"], (2, 3, 4))
+        self.assertNotIn("_preQuestGroupAlternatives", group_only)
 
     def test_provided_items_and_proven_tools_survive_without_duplicating_objectives(self):
         quest = {"ID": 30, "LogTitle": "Combine the pendant", "StartItem": 100,

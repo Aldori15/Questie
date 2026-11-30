@@ -3101,7 +3101,17 @@ def derive_acore_metadata(source_root, quest_template_sql=None, quest_template_a
                 raise ValueError(f"Quest {quest_id}: multiple reputation ceilings cannot fit one Questie field")
             metadata["requiredMaxRep"] = (objective_ceiling[0], min(ceiling[1], objective_ceiling[1])) if ceiling else objective_ceiling
         metadata["preQuestGroup"] = normalize_list(prequest_groups.get(quest_id, set()))
-        metadata["preQuestSingle"] = normalize_list(() if metadata["preQuestGroup"] else prereq_sets.get(quest_id, set()))
+        standalone_prereqs = prereq_sets.get(quest_id, set())
+        metadata["preQuestSingle"] = normalize_list(() if metadata["preQuestGroup"] else standalone_prereqs)
+        if metadata["preQuestGroup"] and standalone_prereqs and not (
+            parent_quests.get(quest_id) or condition_prereqs.get(quest_id)
+        ):
+            group_ids = {int(combined_rows[prereq].get("ExclusiveGroup") or 0)
+                         for prereq in metadata["preQuestGroup"]}
+            if len(group_ids) == 1:
+                # A separately rewarded predecessor can satisfy the server check
+                # alongside the complete negative exclusive group.
+                metadata["_preQuestGroupAlternatives"] = normalize_list(standalone_prereqs & quest_rows.keys())
         metadata["parentQuest"] = normalize_int(next(iter(parent_quests.get(quest_id, set())), 0))
         exclusive_group = int(row.get("ExclusiveGroup") or 0)
         if exclusive_group > 0:

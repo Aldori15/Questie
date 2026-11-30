@@ -446,8 +446,14 @@ function QuestDetailsFrame:Draw(container, quest)
     end
 
     if quest.preQuestGroup and next(quest.preQuestGroup) then
+        local alternatives = QuestieDB.GetQuestGroupPrerequisiteAlternatives(quest.Id)
+        if alternatives then
+            QuestieJourneyUtils:Spacer(container)
+            _AddLinkedQuestParagraph(container, alternatives, l10n("Requires one of these quests to be finished"))
+        end
         QuestieJourneyUtils:Spacer(container)
-        _AddLinkedQuestParagraph(container, quest.preQuestGroup, l10n("Requires all of these quests to be finished"))
+        local heading = alternatives and l10n("Or complete all of these quests") or l10n("Requires all of these quests to be finished")
+        _AddLinkedQuestParagraph(container, quest.preQuestGroup, heading)
     end
 
     local nextQuestId = QuestieDB.GetQuestChainSuccessor(quest.Id)

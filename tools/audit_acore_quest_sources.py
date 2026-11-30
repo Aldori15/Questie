@@ -642,6 +642,8 @@ def load_source(source, spell_sql, spell_table, signature, cache, refresh=False,
             if field == "objectives":
                 value = metadata_reader.raw_objectives_from_normalized(value)
             row["s:" + field] = typed(value)
+        if fields.get("_preQuestGroupAlternatives"):
+            row["s:preQuestGroupAlternatives"] = typed(fields["_preQuestGroupAlternatives"])
         relation = relations.get(quest_id, relation_reader.empty_relation())
         for field, side in (("startedBy", "start"), ("finishedBy", "end")):
             row["s:" + field] = typed({i: sorted(relation[side][kind]) for i, kind in enumerate(("creature", "object", "item"), 1)

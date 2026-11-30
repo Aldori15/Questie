@@ -9538,3 +9538,9 @@ QuestieDB.questDisplayChainLinks = {
     [24757] = 24548,
     [24912] = 24549,
 }
+
+-- Rewarded quests that can satisfy a grouped prerequisite by themselves.
+QuestieDB.questGroupPrerequisiteAlternatives = {
+    [2851] = {[1]=2847},
+    [2852] = {[1]=2847},
+}
