@@ -393,7 +393,6 @@ def derive_addon_quest_handoffs(rows):
     for quest_id, row in by_id.items():
         successor = int(row.get("NextQuestID") or 0)
         if (successor and successor != quest_id and successor in by_id
-                and int(row.get("ExclusiveGroup") or 0) >= 0
                 and int(by_id[successor].get("PrevQuestID") or 0) == quest_id):
             handoffs[str(quest_id)] = successor
     return handoffs

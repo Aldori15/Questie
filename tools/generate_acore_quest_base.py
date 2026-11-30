@@ -343,11 +343,10 @@ def build_chain_selections(source, records, excluded=()):
 
 
 def build_display_chain_links(source, records, addon_handoffs, faction_chains, excluded=()):
-    """Use corroborated addon links for the UI without changing quest eligibility."""
+    """Display mutually declared handoffs while preserving explicit reward and faction routes."""
     active = set(source) - set(excluded)
     shipped = active & records.keys()
     faction_parents = set().union(*(links.keys() for links in faction_chains.values()))
-    successors = _chain_successors(source, active, ("s:preQuestSingle", "s:preQuestGroup"))
     result = {}
     for key, child in addon_handoffs.items():
         parent = int(key)
@@ -355,17 +354,18 @@ def build_display_chain_links(source, records, addon_handoffs, faction_chains, e
             continue
         parent_row, child_row = records[parent], records[child]
         if (source[parent].get("s:nextQuestInChain") or parent_row.get("s:nextQuestInChain")
-                or source[parent].get("s:breadcrumbForQuestId") or successors.get(parent) != {child}):
+                or source[parent].get("s:breadcrumbForQuestId")):
             continue
-        if any(set(row.get("s:preQuestSingle", {}).values()) != {parent}
-               or row.get("s:preQuestGroup") or row.get("s:parentQuest") or row.get("s:breadcrumbForQuestId")
+        if any(parent not in (row.get("s:preQuestSingle") or {}).values()
+               and parent not in (row.get("s:preQuestGroup") or {}).values()
                for row in (source[child], child_row)):
             continue
-        if any(child_row.get(field, 0) not in (0, parent_row.get(field, 0))
+        if any(parent_row.get(field) and child_row.get(field) and not (parent_row[field] & child_row[field])
                for field in ("s:requiredRaces", "s:requiredClasses")):
             continue
-        if _chain_actors(parent_row.get("s:finishedBy", {})) & _chain_actors(child_row.get("s:startedBy", {})):
-            result[parent] = child
+        # Reciprocal SQL fields identify the route even across questgivers,
+        # alongside side quests, or when the successor requires a whole group.
+        result[parent] = child
     return result
 
 

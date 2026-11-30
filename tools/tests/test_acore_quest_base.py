@@ -187,21 +187,39 @@ class QuestBaseTests(unittest.TestCase):
     def test_addon_handoff_is_display_only_and_requires_matching_prerequisites(self):
         source = {
             112: quest(finishedBy=typed({1: [1]})),
-            114: quest(startedBy=typed({1: [1]}), preQuestSingle=typed([112])),
+            114: quest(startedBy=typed({1: [2]}), preQuestSingle=typed([112])),
             116: quest(startedBy=typed({1: [1]}), preQuestSingle=typed([112, 114])),
         }
         addon = [{"ID": 112, "NextQuestID": 114}, {"ID": 114, "PrevQuestID": 112},
                  {"ID": 116, "NextQuestID": 114}]
         handoffs = exporter.audit.derive_addon_quest_handoffs(addon)
         self.assertEqual(handoffs, {"112": 114})
-        self.assertEqual(exporter.build_display_chain_links(source, source, handoffs, {}), {})
-        links = exporter.build_display_chain_links(source, source, handoffs, {}, {116})
+        links = exporter.build_display_chain_links(source, source, handoffs, {})
         self.assertEqual(links, {112: 114})
         self.assertFalse(source[112]["s:nextQuestInChain"])
         stream = io.StringIO()
         exporter.write_stream(stream, source, display_chain_links=links)
         self.assertIn("QuestieDB.questDisplayChainLinks = {\n    [112] = 114,\n}", stream.getvalue())
         self.assertEqual(exporter.build_display_chain_links(source, source, handoffs, {"Alliance": {112: {}}}, {116}), {})
+        self.assertEqual(exporter.build_display_chain_links(source, source, handoffs, {}, {114}), {})
+        source[114]["s:preQuestSingle"] = typed([116])
+        self.assertEqual(exporter.build_display_chain_links(source, source, handoffs, {}), {})
+
+    def test_mutual_handoff_can_point_to_a_grouped_followup(self):
+        source = {
+            1: quest(),
+            2: quest(),
+            3: quest(preQuestGroup=typed([1, 2]), requiredClasses=32),
+        }
+        handoffs = exporter.audit.derive_addon_quest_handoffs([
+            {"ID": 1, "NextQuestID": 3, "ExclusiveGroup": -1},
+            {"ID": 2, "NextQuestID": 3, "ExclusiveGroup": -1},
+            {"ID": 3, "PrevQuestID": 1},
+        ])
+        self.assertEqual(exporter.build_display_chain_links(source, source, handoffs, {}), {1: 3})
+        self.assertEqual(source[3]["s:preQuestGroup"], typed([1, 2]))
+        source[1]["s:requiredClasses"] = 1
+        self.assertEqual(exporter.build_display_chain_links(source, source, handoffs, {}), {})
 
     def test_script_letter_starters_refresh_and_preserve_item_starter(self):
         source = {6681: quest(startedBy=typed({3: [17126]}))}
