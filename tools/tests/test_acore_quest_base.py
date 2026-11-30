@@ -247,6 +247,18 @@ class QuestBaseTests(unittest.TestCase):
         addon[0]["NextQuestID"] = 71
         self.assertNotIn("54", exporter.audit.derive_prev_quest_candidates(addon))
 
+    def test_prev_quest_handoffs_recognize_reviewed_series_with_different_subtitles(self):
+        source = {
+            1: quest(name="Test Flight: The Singing Ridge"),
+            2: quest(name="Test Flight: Razaan's Landing", preQuestSingle=typed([1])),
+            3: quest(name="Heroic: Archivum Data Disc"),
+            4: quest(name="Heroic: The Celestial Planetarium", preQuestSingle=typed([3])),
+        }
+        candidates = {"2": 1, "4": 3}
+        self.assertEqual(exporter.build_prev_quest_handoffs(source, source, candidates), {"1": 2})
+        source[5] = quest(preQuestSingle=typed([1]))
+        self.assertEqual(exporter.build_prev_quest_handoffs(source, source, candidates), {})
+
     def test_script_letter_starters_refresh_and_preserve_item_starter(self):
         source = {6681: quest(startedBy=typed({3: [17126]}))}
         selections = exporter.build_starter_selections(source, source,

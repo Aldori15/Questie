@@ -26,9 +26,26 @@ DEFAULT_MANIFEST = Path("tools/data/acore_quest_compatibility.json")
 
 # Different-title continuations corroborated by AzerothCore quest text.
 REVIEWED_PREV_QUEST_FOLLOWUPS = {
-    18: 6,     # Deputy Willem's two Northshire bandit quests at the vineyards.
-    21: 54,    # McBride's turn-in introduces his next assignment, the Goldshire dispatch.
-    871: 872,  # Thork's second attack on the Razormane takes out their leader.
+    18: 6,       # Deputy Willem's two Northshire bandit quests at the vineyards.
+    21: 54,      # McBride's turn-in introduces his next assignment, the Goldshire dispatch.
+    121: 143,    # Solomon follows the Stormwind response with a request to Westfall.
+    144: 145,    # After Westfall's reply, Solomon sends a request to Darkshire.
+    871: 872,    # Thork's second attack on the Razormane takes out their leader.
+    931: 2399,   # Denalan's planted fronds sprout after he receives the specimen.
+    3904: 3905,  # Milly sends the manifest once her crop is saved.
+    8278: 8282,  # After recovering, Noggle asks for the satchel he lost.
+    13604: 13607,  # The Archivum disc leads to the Celestial Planetarium in Ulduar.
+    13817: 13816,  # Heroic counterpart of the Archivum disc handoff.
+}
+
+# Series names that identify successive quests with different subtitles.
+PREV_QUEST_SERIES_NAMES = {
+    "battle at valhalas",
+    "dragonmaw race",
+    "kill on sight",
+    "test flight",
+    "the amphitheater of anguish",
+    "the conquest pit",
 }
 
 
@@ -394,8 +411,12 @@ def build_prev_quest_handoffs(source, records, candidates, excluded=()):
         if any(after.get(field, 0) not in (0, before.get(field, 0))
                for field in ("s:requiredRaces", "s:requiredClasses")):
             continue
-        title = before["s:name"]
-        if (title and title.casefold() == after["s:name"].casefold()
+        title = before["s:name"].casefold()
+        following_title = after["s:name"].casefold()
+        series, separator, _ = title.partition(":")
+        same_series = separator and series in PREV_QUEST_SERIES_NAMES and following_title.startswith(series + ":")
+        if (title and title == following_title
+                or same_series
                 or REVIEWED_PREV_QUEST_FOLLOWUPS.get(parent) == child):
             result[str(parent)] = child
     return result
