@@ -622,6 +622,34 @@ for _, case in ipairs({
     tests = tests + 1
 end
 
+do
+    local s = setup(false)
+    local profile = s.env.Questie.db.profile
+    profile.trackerEnabled = true
+    profile.hideUntrackedQuestsMapIcons = true
+    profile.showUntrackedTurnInIcons = true
+    local registered = 0
+    s.modules.QuestieTooltips.RegisterQuestStartTooltip = function() registered = registered + 1 end
+    equal(s.module:KeepsUntrackedTurnIn(s.quest.Id), false, "incomplete quest has no turn-in exception")
+    s.setReady(1)
+    equal(s.module:KeepsUntrackedTurnIn(s.quest.Id), true, "logged completed quest keeps its turn-in")
+    s.module:AddToQuestLog(s.quest)
+    s.runJobs()
+    equal(s.count("complete"), 2, "reload draws completed untracked quest on both surfaces")
+    equal(registered, 1, "reload registers the turn-in tooltip")
+    profile.showUntrackedTurnInIcons = false
+    s.module:AddFinisher(s.quest)
+    equal(registered, 1, "disabled exception leaves the tooltip hidden")
+    profile.showUntrackedTurnInIcons = true
+    s.module:AddFinisher(s.quest)
+    equal(s.count("complete"), 2, "restoring the tooltip reuses the existing pin pair")
+    equal(registered, 2, "enabling the exception restores the tooltip")
+    s.setReady(-1)
+    s.quest.isComplete = true
+    equal(s.module:KeepsUntrackedTurnIn(s.quest.Id), false, "failed quest rejects stale completion")
+    tests = tests + 1
+end
+
 -- Nameless NPC/object finishers retain tooltips, duplicate cleanup, and both map paths.
 for _, kind in ipairs({"monster", "object"}) do
     local s = setup(false)

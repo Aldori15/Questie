@@ -130,7 +130,7 @@ RefreshDisabledWatches = function()
             MapIconVisibility.HideQuestIcons()
 
             for questId in pairs(QuestiePlayer.currentQuestlog) do
-                if not QuestieQuest:ShouldShowQuestNotes(questId) then
+                if not QuestieQuest:ShouldShowQuestNotes(questId) and not QuestieQuest:KeepsUntrackedTurnIn(questId) then
                     QuestieTooltips:RemoveQuest(questId)
                 end
             end
@@ -250,13 +250,14 @@ function QuestieTracker.Initialize()
 
             -- Look for any QuestID's that don't belong in the Questie.db.char.TrackedQuests or
             -- the Questie.db.char.AutoUntrackedQuests tables. They can get out of sync.
-            if Questie.db.profile.autoTrackQuests and Questie.db.char.AutoUntrackedQuests then
+            if Questie.db.char.AutoUntrackedQuests then
                 for untrackedQuestId in pairs(Questie.db.char.AutoUntrackedQuests) do
                     if not TrackerData.ContainsQuest(untrackedQuestId) then
                         Questie.db.char.AutoUntrackedQuests[untrackedQuestId] = nil
                     end
                 end
-            elseif Questie.db.char.TrackedQuests then
+            end
+            if not Questie.db.profile.autoTrackQuests and Questie.db.char.TrackedQuests then
                 for trackedQuestId in pairs(Questie.db.char.TrackedQuests) do
                     if not TrackerData.ContainsQuest(trackedQuestId) then
                         Questie.db.char.TrackedQuests[trackedQuestId] = nil
@@ -2014,11 +2015,8 @@ function QuestieTracker:RemoveQuest(questId)
     end
 
     -- Let's remove the Quest from the Tracker tables just in case...
-    if Questie.db.char.AutoUntrackedQuests[questId] then
-        Questie.db.char.AutoUntrackedQuests[questId] = nil
-    elseif Questie.db.char.TrackedQuests[questId] then
-        Questie.db.char.TrackedQuests[questId] = nil
-    end
+    Questie.db.char.AutoUntrackedQuests[questId] = nil
+    Questie.db.char.TrackedQuests[questId] = nil
 
     if Questie.db.char.TrackerFocus then
         local focusedQuestId
@@ -2063,9 +2061,8 @@ function QuestieTracker:UntrackQuestId(questId)
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieTracker:UntrackQuestId] - ", questId)
     if not Questie.db.profile.autoTrackQuests then
         Questie.db.char.TrackedQuests[questId] = nil
-    else
-        Questie.db.char.AutoUntrackedQuests[questId] = true
     end
+    Questie.db.char.AutoUntrackedQuests[questId] = true
     AutoRoute.ScheduleUpdate()
 
     CommsVisibility:ScheduleSnapshot("UNTRACK_QUEST")
@@ -2073,7 +2070,9 @@ function QuestieTracker:UntrackQuestId(questId)
     if Questie.db.profile.hideUntrackedQuestsMapIcons then
         ThreadLib.ThreadInstant(function()
             MapIconVisibility.HideQuestIcons()
-            QuestieTooltips:RemoveQuest(questId)
+            if not QuestieQuest:KeepsUntrackedTurnIn(questId) then
+                QuestieTooltips:RemoveQuest(questId)
+            end
         end)
     end
 
@@ -2101,6 +2100,17 @@ function QuestieTracker:AQW_Insert(index, expire, keepCollapsed)
         return
     end
 
+    -- Blizzard adds a temporary watch when an objective progresses. Respect explicit
+    -- untracking and keep startup watch import from undoing that choice.
+    local profile, char = Questie.db.profile, Questie.db.char
+    local progressWatch = not keepCollapsed and type(expire) == "number" and expire > 0
+        and expire ~= QUEST_WATCH_NO_EXPIRE
+    if ((progressWatch or keepCollapsed) and char.AutoUntrackedQuests[questId])
+        or (progressWatch and (profile.autoTrackQuests or char.TrackedQuests[questId])) then
+        RemoveQuestWatch(index, true)
+        return
+    end
+
     -- This prevents double calling this function
     local now = GetTime()
     if index and index == QuestieTracker.last_aqw and (now - lastAQW) < 0.1 then
@@ -2119,9 +2129,11 @@ function QuestieTracker:AQW_Insert(index, expire, keepCollapsed)
         if not Questie.db.profile.autoTrackQuests then
             if Questie.db.char.TrackedQuests[questId] then
                 Questie.db.char.TrackedQuests[questId] = nil
+                Questie.db.char.AutoUntrackedQuests[questId] = true
             else
                 -- Add quest to the tracker
                 Questie.db.char.TrackedQuests[questId] = true
+                Questie.db.char.AutoUntrackedQuests[questId] = nil
             end
         else
             if Questie.db.char.AutoUntrackedQuests[questId] then

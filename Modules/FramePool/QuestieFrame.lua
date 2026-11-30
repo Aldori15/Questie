@@ -491,7 +491,9 @@ function _QuestieFrame:ShouldBeHidden()
         or ((not QuestieIconVisibility:IsEnabled("turnin", isMinimap)) and iconType == "complete")
         or (isObjective and not QuestieIconVisibility:IsEnabled("objective", isMinimap))
         or (profile.hideUnexploredMapIcons and not QuestieMap.utils.IsExplored(self.UiMapID, self.x, self.y)) -- Hides unexplored map icons
-        or (profile.hideUntrackedQuestsMapIcons and not QuestieQuest:ShouldShowQuestNotes(questId))           -- Hides untracked map icons
+        or (profile.hideUntrackedQuestsMapIcons
+            and not (iconType == "complete" and profile.showUntrackedTurnInIcons)
+            and not QuestieQuest:ShouldShowQuestNotes(questId))
         or (data.ObjectiveData and data.ObjectiveData.HideIcons)
         or (data.QuestData and data.QuestData.HideIcons and iconType ~= "complete")
         or (data.IsItemStartQuestSource and (not QuestieIconVisibility:IsEnabled("itemStart", isMinimap)))

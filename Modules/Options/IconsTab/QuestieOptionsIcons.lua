@@ -518,7 +518,7 @@ function QuestieOptions.tabs.icons:Initialize()
                         -- Hides tooltips for untracked quests
                         if value == true then
                             for _, quest in pairs(QuestiePlayer.currentQuestlog) do
-                                if not QuestieQuest:ShouldShowQuestNotes(quest.Id) then
+                                if not QuestieQuest:ShouldShowQuestNotes(quest.Id) and not QuestieQuest:KeepsUntrackedTurnIn(quest.Id) then
                                     QuestieTooltips:RemoveQuest(quest.Id)
                                 end
                             end
@@ -530,6 +530,33 @@ function QuestieOptions.tabs.icons:Initialize()
                                 QuestieQuest:PopulateObjectiveNotes(quest)
                             end
                         end
+                    end)
+                end,
+            },
+            showUntrackedTurnInIcons = {
+                type = "toggle",
+                order = 1.35,
+                name = function() return l10n("Keep untracked turn-in icons") end,
+                desc = function() return l10n("Keep turn-in pins visible for completed quests that are not tracked.") end,
+                width = "full",
+                disabled = function()
+                    return not Questie.db.profile.enabled or not Questie.db.profile.hideUntrackedQuestsMapIcons
+                end,
+                get = function(info) return QuestieOptions:GetProfileValue(info) end,
+                set = function(_, value)
+                    Questie.db.profile.showUntrackedTurnInIcons = value
+                    ThreadLib.ThreadInstant(function()
+                        for questId, quest in pairs(QuestiePlayer.currentQuestlog) do
+                            if not QuestieQuest:ShouldShowQuestNotes(questId) then
+                                if QuestieQuest:KeepsUntrackedTurnIn(questId) then
+                                    QuestieQuest:AddFinisher(quest)
+                                else
+                                    QuestieTooltips:RemoveQuest(questId)
+                                end
+                            end
+                        end
+                        MapIconVisibility.HideQuestIcons()
+                        MapIconVisibility.ShowQuestIcons()
                     end)
                 end,
             },

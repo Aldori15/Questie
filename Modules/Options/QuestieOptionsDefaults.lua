@@ -185,6 +185,7 @@ function QuestieOptionsDefaults:Load()
             showPartyQuestObjectives = true,
             hideUnexploredMapIcons = false,
             hideUntrackedQuestsMapIcons = false,
+            showUntrackedTurnInIcons = true,
             hideUnfocusedQuestObjectiveIcons = false,
             showRepeatableQuests = true,
             showRepeatableQuestMapIcons = true,

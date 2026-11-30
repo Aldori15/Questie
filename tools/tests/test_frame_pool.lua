@@ -116,6 +116,7 @@ do
     local player = h.module("QuestiePlayer")
     player.currentQuestlog = {[844] = true, [868] = true}
     local shouldHide = h.module("QuestieFrame").private.ShouldBeHidden
+    h.module("QuestieQuest").ShouldShowQuestNotes = function() return false end
 
     for _, isMinimap in ipairs({false, true}) do
         local frame = {data = {Id = 868, Type = "monster"}, miniMapIcon = isMinimap}
@@ -140,6 +141,16 @@ do
         equal(shouldHide(frame), false, "clearing focus restores visibility")
         char.TrackerFocus = "999 1"
         equal(shouldHide(frame), false, "stale focus does not hide active objectives")
+        profile.hideUntrackedQuestsMapIcons, profile.showUntrackedTurnInIcons = true, true
+        equal(shouldHide(frame), true, "untracked objectives remain hidden")
+        frame.data.Type = "complete"
+        equal(shouldHide(frame), false, "untracked turn-in stays visible")
+        h.module("QuestieIconVisibility").IsEnabled = function(_, category) return category ~= "turnin" end
+        equal(shouldHide(frame), true, "completed-quest switch takes precedence")
+        h.module("QuestieIconVisibility").IsEnabled = function() return true end
+        profile.showUntrackedTurnInIcons = false
+        equal(shouldHide(frame), true, "disabling the exception hides the pin")
+        profile.hideUntrackedQuestsMapIcons = false
     end
 end
 

@@ -223,6 +223,7 @@ equal(char.collapsedQuests[900001], nil, "Retracking expands quest")
 equal(char.collapsedZones[group], nil, "Retracking expands displayed group")
 tracker:UntrackQuestId(900001)
 equal(char.TrackedQuests[900001], nil, "Manual untracking")
+char.AutoUntrackedQuests = {} -- The options toggle clears the previous tracking mode's exclusions.
 profile.autoTrackQuests, shift = true, true
 clock = clock + 1
 tracker:AQW_Insert(4, 0)
@@ -230,6 +231,36 @@ equal(char.AutoUntrackedQuests[900001], true, "Automatic mode supports manual un
 clock = clock + 1
 tracker:AQW_Insert(4, 0)
 equal(char.AutoUntrackedQuests[900001], nil, "Automatic mode supports retracking")
+do
+    local savedRemoveWatch = env.RemoveQuestWatch
+    local cleared = 0
+    env.RemoveQuestWatch = function(index, questie)
+        equal(index, logIndex(100), "removes the actual native quest watch")
+        equal(questie, true, "watch removal skips the untrack hook")
+        cleared = cleared + 1
+    end
+    shift = false
+    for _, automatic in ipairs({false, true}) do
+        profile.autoTrackQuests = automatic
+        tracker:UntrackQuestId(100)
+        clock = clock + 1
+        tracker:AQW_Insert(logIndex(100), 300)
+        equal(char.AutoUntrackedQuests[100], true, "progress watch respects explicit untracking")
+        equal(char.TrackedQuests[100], nil, "progress watch does not restore manual tracking")
+        tracker:AQW_Insert(logIndex(100), nil, true)
+        equal(char.AutoUntrackedQuests[100], true, "startup import respects explicit untracking")
+        tracker:AQW_Insert(logIndex(100), nil)
+        equal(char.AutoUntrackedQuests[100], nil, "explicit tracking still restores the quest")
+        if not automatic then
+            equal(char.TrackedQuests[100], true, "explicit manual tracking restores the row")
+            tracker:AQW_Insert(logIndex(100), 300)
+            equal(char.TrackedQuests[100], true, "progress watch leaves a manually tracked row in place")
+        end
+        tracker:RemoveQuest(100)
+    end
+    equal(cleared, 7, "temporary, imported and explicit native watches are cleared")
+    env.RemoveQuestWatch = savedRemoveWatch
+end
 loadModule("Modules/Tracker/TrackerMenu.lua")
 local menu = module("TrackerMenu"):GetMenuForQuest(quests[900001])
 local found = {}

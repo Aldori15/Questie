@@ -131,10 +131,9 @@ function QuestieOptions.tabs.tracker:Initialize()
                         get = function() return Questie.db.profile.autoTrackQuests end,
                         set = function(_, value)
                             Questie.db.profile.autoTrackQuests = value
+                            Questie.db.char.AutoUntrackedQuests = {}
                             if value then
                                 Questie.db.char.TrackedQuests = {}
-                            else
-                                Questie.db.char.AutoUntrackedQuests = {}
                             end
 
                             CommsVisibility:ScheduleSnapshot("AUTO_TRACK_QUESTS")

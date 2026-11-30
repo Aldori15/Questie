@@ -480,6 +480,29 @@ function QuestieQuest:ShouldShowQuestNotes(questId)
     return QuestieQuest:IsQuestTracked(questId)
 end
 
+function QuestieQuest:KeepsUntrackedTurnIn(questId)
+    if not (Questie.db.profile.showUntrackedTurnInIcons and Questie.db.profile.hideUntrackedQuestsMapIcons) then
+        return false
+    end
+    if Questie.db.char.hidden and Questie.db.char.hidden[questId] then return false end
+
+    local quest = QuestiePlayer.currentQuestlog[questId]
+    if not quest or not QuestLogCache.TryGetQuest(questId) then return false end
+
+    local status = quest:IsComplete()
+    return status == 1 or (status == 0 and quest.isComplete == true)
+end
+
+local function _CountCompletedObjectives(objectives)
+    local count = 0
+    for i = 1, #objectives do
+        if objectives[i] and objectives[i].Completed == true then
+            count = count + 1
+        end
+    end
+    return count
+end
+
 function QuestieQuest:HideQuest(id)
     Questie.db.char.hidden[id] = true
     AvailableQuests.RemoveQuest(id)
@@ -518,7 +541,9 @@ function QuestieQuest:UpdateQuest(questId)
             quest.WasComplete = true
 
             -- Register tooltips synchronously so quest removal cannot invalidate QuestLogCache first.
-            QuestieQuest.RegisterObjectiveTooltips(quest)
+            if QuestieQuest:ShouldShowQuestNotes(questId) or QuestieQuest:KeepsUntrackedTurnIn(questId) then
+                QuestieQuest.RegisterObjectiveTooltips(quest)
+            end
             -- The broadcast reads QuestLogCache, which a quick turn-in can remove before cleanup finishes.
             Questie:SendMessage("QC_ID_BROADCAST_QUEST_UPDATE", questId)
 
@@ -581,13 +606,7 @@ function QuestieQuest:UpdateQuest(questId)
                 -- are all complete, simulate a "Complete Quest" so the quest finisher appears on the map.
                 local allObjectivesComplete = false
                 if quest.Objectives and #quest.Objectives > 0 then
-                    local numCompleteObjectives = 0
-
-                    for i = 1, #quest.Objectives do
-                        if quest.Objectives[i] and quest.Objectives[i].Completed and quest.Objectives[i].Completed == true then
-                            numCompleteObjectives = numCompleteObjectives + 1
-                        end
-                    end
+                    local numCompleteObjectives = _CountCompletedObjectives(quest.Objectives)
 
                     if numCompleteObjectives == #quest.Objectives then
                         Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest:UpdateQuest] All Quest Objective(s) are Complete! Manually setting quest to Complete!")
@@ -598,7 +617,9 @@ function QuestieQuest:UpdateQuest(questId)
                         allObjectivesComplete = true
 
                         -- Register tooltips synchronously so quest removal cannot invalidate QuestLogCache first.
-                        QuestieQuest.RegisterObjectiveTooltips(quest)
+                        if QuestieQuest:ShouldShowQuestNotes(questId) or QuestieQuest:KeepsUntrackedTurnIn(questId) then
+                            QuestieQuest.RegisterObjectiveTooltips(quest)
+                        end
                         Questie:SendMessage("QC_ID_BROADCAST_QUEST_UPDATE", questId)
 
                         -- Only remove the map icons, but keep the tooltips
@@ -721,10 +742,10 @@ function QuestieQuest:RefreshNPCSpawns(changedNpcs)
             end
             _UnloadQuestFrames(questId, function()
                 if QuestiePlayer.currentQuestlog[questId] == quest and _IsQuestInLog(questId)
-                    and not Questie.db.char.hidden[questId] and self:ShouldShowQuestNotes(questId) then
-                    if quest:IsComplete() == 1 then
+                    and not Questie.db.char.hidden[questId] then
+                    if self:KeepsUntrackedTurnIn(questId) or (quest:IsComplete() == 1 and self:ShouldShowQuestNotes(questId)) then
                         self:AddFinisher(quest)
-                    elseif quest:IsComplete() == 0 then
+                    elseif quest:IsComplete() == 0 and self:ShouldShowQuestNotes(questId) then
                         self:UpdateObjectiveNotes(quest)
                     end
                 end
@@ -757,6 +778,10 @@ function QuestieQuest:AddToQuestLog(quest)
     end
     if self:ShouldShowQuestNotes(questId) then
         self:PopulateObjectiveNotes(quest)
+    elseif self:KeepsUntrackedTurnIn(questId) or (Questie.db.profile.showUntrackedTurnInIcons
+        and quest.Objectives and #quest.Objectives > 0 and _CountCompletedObjectives(quest.Objectives) == #quest.Objectives)
+    then
+        self:UpdateQuest(questId)
     else
         QuestieTooltips:RemoveQuest(questId)
     end
@@ -1086,12 +1111,6 @@ function QuestieQuest:AddFinisher(quest)
     -- must not suppress an accepted quest's finisher or revive a removed quest.
     if QuestiePlayer.currentQuestlog[questId] and _IsQuestInLog(questId)
         and (quest:IsComplete() == 1 or quest:IsComplete() == 0) then
-        -- Another cleanup callback may already have queued this quest's turn-in.
-        if QuestieMap:ForQuestFrames(questId, function(frame)
-            local data = frame.data
-            return not frame._needsUnload and data and data.Id == questId and data.Type == "complete"
-        end) then return end
-
         local finisher, key
 
         if quest.Finisher ~= nil then
@@ -1152,7 +1171,15 @@ function QuestieQuest:AddFinisher(quest)
                 end
             end
 
-            QuestieTooltips:RegisterQuestStartTooltip(quest.Id, finisherName, finisher.id, key, "Finisher")
+            if self:ShouldShowQuestNotes(questId) or self:KeepsUntrackedTurnIn(questId) then
+                QuestieTooltips:RegisterQuestStartTooltip(quest.Id, finisherName, finisher.id, key, "Finisher")
+            end
+
+            -- A visibility change can restore a tooltip while its pin is still pooled.
+            if QuestieMap:ForQuestFrames(questId, function(frame)
+                local data = frame.data
+                return not frame._needsUnload and data and data.Id == questId and data.Type == "complete"
+            end) then return end
 
             local finisherIcons = {}
             local finisherLocs = {}
