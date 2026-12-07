@@ -93,7 +93,8 @@ module("AutoRoute").ScheduleUpdate = noop
 loadModule("Modules/Tracker/TrackerData.lua")
 loadModule("Modules/Tracker/TrackerUtils.lua")
 loadModule("Modules/Tracker/Sorter/Sorter.lua")
-for _, name in ipairs({"byZone", "byLevel", "byComplete"}) do loadModule("Modules/Tracker/Sorter/" .. name .. ".lua") end
+loadModule("Modules/Tracker/Sorter/QuestSort.lua")
+loadModule("Modules/Tracker/Sorter/ZoneSort.lua")
 loadModule("Modules/Tracker/TrackerQuestOrder.lua")
 loadModule("Modules/Tracker/TrackerObjectiveText.lua")
 local data, order = module("TrackerData"), module("TrackerQuestOrder")

@@ -1,54 +1,25 @@
 ---@class Sorter
 local Sorter = QuestieLoader:CreateModule("Sorter")
 
----@type QuestieLib
-local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
-
 ---@class QuestSortDetails
+---@field questId QuestId
 ---@field questCompletePercent number
 ---@field quest Quest
 ---@field zoneName string
+---@field timedQuest boolean?
+---@field distance number?
+---@field spawnZone AreaId?
+---@field onPlayerContinent boolean?
 
----@param questIdA QuestId
----@param questIdB QuestId
----@return boolean
-function Sorter.CompareBySuffix(questIdA, questIdB)
-    local suffixPrioA = QuestieLib.GetQuestTypeSuffixPriority(questIdA)
-    local suffixPrioB = QuestieLib.GetQuestTypeSuffixPriority(questIdB)
-    if suffixPrioA == suffixPrioB then
-        return questIdA < questIdB
-    end
-    return suffixPrioA < suffixPrioB
-end
-
----@param questIdA QuestId
----@param questLevelA number
----@param questIdB QuestId
----@param questLevelB number
----@return boolean
-function Sorter.CompareByQuestLevelAndType(questIdA, questLevelA, questIdB, questLevelB)
-    if questLevelA == questLevelB then
-        return Sorter.CompareBySuffix(questIdA, questIdB)
-    end
-    return questLevelA < questLevelB
-end
-
---- Quests without a recorded acceptance count as oldest in either direction.
----@param questIds QuestId[]
----@param questDetails table<QuestId, QuestSortDetails>
----@param acceptOrder table<QuestId, number>
----@param reversed boolean
-function Sorter.byAcceptOrder(questIds, questDetails, acceptOrder, reversed)
+function Sorter.Sort(questIds, questDetails, questSort, zoneSort, profile)
+    local questContext = questSort.prepare and questSort.prepare(questDetails)
+    local zoneContext = zoneSort and zoneSort.prepare and zoneSort.prepare(questDetails)
+    local reverseQuests, reverseZones = profile.trackerQuestSortReversed, profile.trackerZoneSortReversed
     table.sort(questIds, function(questIdA, questIdB)
-        local orderA = acceptOrder[questIdA] or 0
-        local orderB = acceptOrder[questIdB] or 0
-        if orderA == orderB then
-            return Sorter.CompareByQuestLevelAndType(questIdA, questDetails[questIdA].quest.level,
-                questIdB, questDetails[questIdB].quest.level)
+        local a, b = questDetails[questIdA], questDetails[questIdB]
+        if zoneSort and a.zoneName ~= b.zoneName then
+            return zoneSort.compare(a.zoneName, b.zoneName, reverseZones, zoneContext)
         end
-        if reversed then
-            return orderA < orderB
-        end
-        return orderA > orderB
+        return questSort.compare(a, b, reverseQuests, questContext)
     end)
 end
