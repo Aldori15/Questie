@@ -50,6 +50,7 @@ end
 ---@field b number
 ---@field a number
 ---@field OLDSetVertexColor function
+---@field questBadge Texture?
 
 ---@param frameId number
 ---@param OnEnter function
@@ -113,6 +114,7 @@ function QuestieFrame.CreateIconFrame(frameId, OnEnter)
     newFrame.BaseOnHide = _QuestieFrame.BaseOnHide
 
     newFrame.UpdateTexture = _QuestieFrame.UpdateTexture
+    newFrame.SetQuestIcon = _QuestieFrame.SetQuestIcon
     newFrame.Unload = _QuestieFrame.Unload
 
     -- functions for fake hide/unhide
@@ -142,6 +144,7 @@ function _QuestieFrame.SetVertexColor(self, r, g, b, a)
     self.g = g or 1
     self.b = b or 1
     self.a = a or 1
+    if self.questBadge then self.questBadge:SetAlpha(self.a) end
 end
 
 function QuestieFrame.ResetHoverHighlights(self)
@@ -234,8 +237,16 @@ local function ResizeHoverTextures(self)
     self.glowTexture:SetSize(width * 1.8, height * 1.8)
 end
 
+local function ResizeQuestBadge(self)
+    if self.texture.questBadge then
+        local scale = 0.62 * (self.questHovered and 1.2 or 1)
+        self.questBadge:SetSize(self:GetWidth() * scale, self:GetHeight() * scale)
+    end
+end
+
 function _QuestieFrame:OnSizeChanged()
     if self.questHovered then ResizeHoverTextures(self) end
+    ResizeQuestBadge(self)
 end
 
 function _QuestieFrame:GlowUpdate()
@@ -297,6 +308,7 @@ function _QuestieFrame:SetHoverHighlight(highlighted)
         self.texture:SetAllPoints(self)
         self.overlayTexture:SetAllPoints(self)
     end
+    ResizeQuestBadge(self)
     if self:IsShown() then ApplyGlow(self) end
 end
 
@@ -317,6 +329,19 @@ function _QuestieFrame:BaseOnHide()
     self.glowTexture:Hide()
 end
 
+function _QuestieFrame:SetQuestIcon(texture)
+    local target = self.texture.questBadge or self.texture
+    target:SetTexture(texture)
+end
+
+local function ClearQuestBadge(self)
+    if self.texture.questBadge then
+        self.questBadge:Hide()
+        self.questBadge:SetTexture(nil)
+        self.texture.questBadge = nil
+    end
+end
+
 function _QuestieFrame:UpdateTexture(texture)
     --Different settings depending on noteType
     local globalScale
@@ -335,8 +360,27 @@ function _QuestieFrame:UpdateTexture(texture)
         alpha = 1;
     end
 
-    self.texture:SetTexture(texture)
-    if self.data and self.data.TexCoords then
+    local pinTexture
+    if self.data.StarterType == "Object" then
+        pinTexture = Questie.icons.object
+    elseif self.data.StarterType == "itemFromMonster" or self.data.StarterType == "itemFromObject" then
+        pinTexture = Questie.icons.loot
+    end
+
+    if pinTexture then
+        if not self.questBadge then
+            self.questBadge = self:CreateTexture(nil, "OVERLAY")
+            self.questBadge:SetPoint("TOPRIGHT", self.texture, "TOPRIGHT")
+        end
+        self.texture:SetTexture(pinTexture)
+        self.texture.questBadge = self.questBadge
+        self.questBadge:Show()
+    else
+        ClearQuestBadge(self)
+    end
+    self:SetQuestIcon(texture)
+
+    if not pinTexture and self.data.TexCoords then
         self.texture:SetTexCoord(unpack(self.data.TexCoords))
     else
         self.texture:SetTexCoord(0, 1, 0, 1)
@@ -349,10 +393,6 @@ function _QuestieFrame:UpdateTexture(texture)
         overlayTexture = "raid_overlay.blp"
     elseif self.data.isDungeonQuest then
         overlayTexture = "dungeon_overlay.blp"
-    elseif self.data.StarterType == "itemFromMonster" or self.data.StarterType == "itemFromObject" then
-        overlayTexture = "loot_overlay.blp"
-    elseif self.data.StarterType == "Object" or self.data.FinisherType == "Object" then
-        overlayTexture = "object_overlay.blp"
     end
 
     if overlayTexture then
@@ -374,6 +414,7 @@ function _QuestieFrame:UpdateTexture(texture)
     else
         self:SetSize(16, 16)
     end
+    ResizeQuestBadge(self)
 
     -- Party member objectives (quests the local player does not have) are dimmed so they are
     -- visually distinct from the player's own quest icons. Frame alpha composes with the
@@ -424,6 +465,7 @@ function _QuestieFrame:Unload()
     HBDPins:RemoveWorldMapIcon(Questie, self)
     QuestieDBMIntegration:UnregisterHudQuestIcon(tostring(self))
 
+    ClearQuestBadge(self)
     self.texture:SetVertexColor(1, 1, 1, 1)
     self.texture:SetTexCoord(0, 1, 0, 1)
     if self.overlayTexture then

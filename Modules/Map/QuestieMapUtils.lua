@@ -135,10 +135,16 @@ function QuestieMap.utils.SetDrawOrder(frame)
     frame:SetFrameStrata(strata)
     frame:SetFrameLevel(layer:GetFrameLevel() + 1)
 
-    -- These sublayers only control the regions within this individual icon.
-    frame.glowTexture:SetDrawLayer("ARTWORK", -1)
-    frame.texture:SetDrawLayer("OVERLAY", 0)
-    frame.overlayTexture:SetDrawLayer("OVERLAY", 1)
+    -- Use separate draw layers so the starter badge stays above the artwork on 3.3.5.
+    if frame.texture.questBadge then
+        frame.glowTexture:SetDrawLayer("BACKGROUND")
+        frame.texture:SetDrawLayer("BORDER")
+        frame.overlayTexture:SetDrawLayer("ARTWORK")
+    else
+        frame.glowTexture:SetDrawLayer("ARTWORK", -1)
+        frame.texture:SetDrawLayer("OVERLAY", 0)
+        frame.overlayTexture:SetDrawLayer("OVERLAY", 1)
+    end
 end
 
 function QuestieMap.utils.SetLineDrawOrder(frame)

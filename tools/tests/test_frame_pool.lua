@@ -163,7 +163,9 @@ do
             GetVertexColor = function(self) return self.r, self.g, self.b, self.a end,
             SetSize = function(self, w, height) self.width, self.height = w, height end,
             ClearAllPoints = function(self) self.fillsFrame = false end, SetPoint = noop,
-            SetAllPoints = function(self) self.fillsFrame = true end, SetTexture = noop, SetTexCoord = noop,
+            SetAllPoints = function(self) self.fillsFrame = true end,
+            SetTexture = function(self, path) self.path = path end, SetTexCoord = noop,
+            SetAlpha = function(self, alpha) self.alpha = alpha end,
             Hide = function(self) self.shown = false end, Show = function(self) self.shown = true end}
     end
     local function pin(id, surface, mini)
@@ -210,6 +212,46 @@ do
     h.map.ProcessQueue()
     h.map:SetHoveredQuest(tracker)
     equal(world.questHovered, nil, "old quest hover does not leak onto recycled pin")
+
+    h.env.Questie.icons = {loot = "loot.blp", object = "object.blp"}
+    mini.CreateTexture = texture
+    mini.SetQuestIcon = methods.SetQuestIcon
+    mini.texture.OLDSetVertexColor = mini.texture.SetVertexColor
+    mini.texture.SetVertexColor = methods.SetVertexColor
+    mini.texture.a = 0.4
+    mini.data = {StarterType = "itemFromMonster"}
+    methods.UpdateTexture(mini, "available_gray.blp")
+    equal(mini.texture.path, "loot.blp", "item starter uses the bag")
+    equal(mini.questBadge.path, "available_gray.blp", "item starter has gray quest badge")
+    mini:SetQuestIcon("available.blp")
+    equal(mini.questBadge.path, "available.blp", "live updates swap the badge")
+    equal(mini.texture.path, "loot.blp", "live updates keep the bag")
+    equal(mini.questBadge.alpha, 0.4, "badge preserves minimap alpha")
+    mini.texture:SetVertexColor(1, 1, 1, 0.2)
+    equal(mini.questBadge.alpha, 0.2, "badge fades with the pin")
+
+    mini.data = {StarterType = "Object"}
+    methods.UpdateTexture(mini, "available.blp")
+    equal(mini.texture.path, "object.blp", "object starter uses the cogwheel")
+    equal(mini.questBadge.path, "available.blp", "object starter has an availability badge")
+
+    h.module("QuestieLib").AddonPath = ""
+    mini.data = {StarterType = "Object", isDungeonQuest = true}
+    methods.UpdateTexture(mini, "available.blp")
+    equal(mini.overlayTexture.path, "Icons\\dungeon_overlay.blp", "dungeon starter keeps its overlay")
+    mini.data = {FinisherType = "Object"}
+    methods.UpdateTexture(mini, "complete.blp")
+    equal(mini.texture.path, "complete.blp", "object finisher uses the full quest icon")
+    equal(mini.questBadge.shown, false, "object finisher has no badge")
+    mini.data = {StarterType = "Object"}
+    methods.UpdateTexture(mini, "available.blp")
+    h.pool:UnloadFrame(mini)
+    equal(mini.questBadge.shown, false, "pool release hides the badge")
+    equal(mini.texture.questBadge, nil, "pool release clears the texture's badge reference")
+    mini.data = {}
+    methods.UpdateTexture(mini, "complete.blp")
+    equal(mini.texture.path, "complete.blp", "regular turn-in uses the full quest icon")
+    equal(mini.questBadge.shown, false, "regular turn-in has no badge")
 end
 
 print("Frame pool regressions passed (reuse, deferred draws, focused visibility and quest hover)")

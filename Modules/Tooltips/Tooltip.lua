@@ -513,14 +513,10 @@ function QuestieTooltips:GetTooltip(key, playerZone, npcStarterState)
                         local level, _ = QuestieLib.GetEffectiveQuestLevel(questId)
                         local availableIcon, completeIcon = _GetQuestTooltipIconNames(questId, level)
                         local iconSize = 18
-                        if tooltip.type == "NPC" then
+                        if tooltip.type == "NPC" or tooltip.type == "Object" or tooltip.type == "itemFromMonster" or tooltip.type == "itemFromObject" then
                             questString = "|T" .. QuestieLib.AddonPath .. "Icons\\" .. availableIcon .. ".blp:" .. iconSize .. "|t" .. questString
                         elseif tooltip.type == "Finisher" then
                             questString = "|T" .. QuestieLib.AddonPath .. "Icons\\" .. completeIcon .. ".blp:" .. iconSize .. "|t" .. questString
-                        elseif tooltip.type == "itemFromMonster" or tooltip.type == "itemFromObject" then
-                            questString = "|T" .. QuestieLib.AddonPath .. "Icons\\available_mobdrop.blp:" .. iconSize .. "|t" .. questString
-                        elseif tooltip.type == "Object" then
-                            questString = "|T" .. QuestieLib.AddonPath .. "Icons\\available_object.blp:" .. iconSize .. "|t" .. questString
                         end
                     end
                     tinsert(tooltipLines, questString)
