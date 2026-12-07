@@ -244,3 +244,45 @@ for _, startup in ipairs({"fresh", "cached"}) do
 end
 print("PASS: " .. checked .. " quest objective packets retain order; all objective types adapt in order")
 print("PASS: quest 6143 tooltips, map targets and completion agree on fresh and cached startup")
+
+-- Shared finisher IDs must prefer the player's faction without losing hostile-only turn-ins.
+do
+    local finishers, factions
+    local previousPairs = env.pairs
+    env.pairs = function(value)
+        if value == finishers then return ipairs(value) end
+        return previousPairs(value)
+    end
+    db.QueryNPCSingle = function(id, field)
+        if field == "name" then return "Finisher " .. id end
+        if field == "friendlyToFaction" then return factions[id] end
+    end
+    db.QueryQuest = function(id) return rows[id] end
+    db.QueryQuestSingle = function(id, key) return rows[id] and rows[id][db.questKeys[key]] end
+    db.QuestPointers = rows
+    local cases = {
+        {"Alliance", {10, 20}, {[10] = "A", [20] = "H"}, 10},
+        {"Alliance", {20, 10}, {[10] = "A", [20] = "H"}, 10},
+        {"Horde", {20, 10}, {[10] = "A", [20] = "H"}, 20},
+        {"Horde", {10, 20}, {[10] = "A", [20] = "H"}, 20},
+        {"Alliance", {10, 20}, {[10] = "AH", [20] = "H"}, 10},
+        {"Alliance", {10, 20}, {[20] = "H"}, 10},
+        {"Alliance", {20}, {[20] = "H"}, 20},
+        {"Alliance", {10, 20}, {[10] = "H", [20] = "H"}, 20},
+        {"Alliance", {10, 20}, {[10] = "A", [20] = "AH"}, 20},
+        {false, {10, 20}, {[10] = "A", [20] = "H"}, 20},
+    }
+    for index, case in ipairs(cases) do
+        modules.QuestiePlayer.faction = case[1] or nil
+        finishers, factions = case[2], case[3]
+        local row = {}
+        for field, value in pairs({name = "Faction finisher", startedBy = {},
+            finishedBy = {finishers}, sourceItemId = 0, specialFlags = 0, objectives = {}}) do
+            row[db.questKeys[field]] = value
+        end
+        local id = 900000 + index
+        rows[id] = row
+        equal(db.GetQuest(id).Finisher.Id, case[4], "faction finisher case " .. index)
+    end
+end
+print("PASS: faction finisher selection preserves neutral and hostile-only alternatives")
