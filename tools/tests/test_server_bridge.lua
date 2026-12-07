@@ -2514,7 +2514,9 @@ do
     env._G, env.bit, env.unpack = env, bit32, table.unpack
     env.QuestieCompat.HBD, env.QuestieCompat.HBDPins = {}, {}
     env.QuestieCompat.C_Timer, env.QuestieCompat.C_Map = {}, {}
-    mods.ZoneDB = {GetDungeonLocation = function() return nil end, IsDungeonZone = function() return false end}
+    assert(loadfile("Database/Zones/zoneTables.lua", "t", env))()
+    assert(loadfile("Database/Zones/zoneDB.lua", "t", env))()
+    mods.ZoneDB:Initialize()
     mods.l10n = setmetatable({}, {__call = function(_, text) return text end})
     mods.WeaponMasterSkills = {AppendSkillsToTitle = function(title) return title end}
     local spawns = {[210] = {{10, 20, 0, 1, 571, 1, 4477}, {11, 21, 0, 1, 571, 2, 4477}}}
@@ -2529,12 +2531,14 @@ do
     assert(loadfile("Modules/Map/QuestieMap.lua", "t", env))()
     local map, serial = mods.QuestieMap, 0
     map.DrawManualIcon = function(_, data, zone, x, y, typ)
+        if not mods.ZoneDB:GetUiMapIdByAreaId(zone) then return end
         typ, serial = typ or "any", serial + 1
         local name = "phaseManual" .. serial
-        env[name] = {name = name, data = data, x = x, y = y}
+        env[name] = {name = name, data = data, zone = zone, x = x, y = y}
         map.manualFrames[typ] = map.manualFrames[typ] or {}
         map.manualFrames[typ][data.id] = map.manualFrames[typ][data.id] or {}
         table.insert(map.manualFrames[typ][data.id], name)
+        return env[name]
     end
     mods.AvailableQuests.InvalidateSpawnVisibility = function() end
     mods.QuestieQuest = {RefreshSpawnVisibility = function() end}
@@ -2573,6 +2577,37 @@ do
     equal(#map:GetManualFrames(29343), 2, "expiry restores only previously hidden manual locations")
     equal(map:GetManualFrames(29400)[1], remote, "expiry preserves unrelated manual NPC frame")
     equal(#map:GetManualFrames(-192000), 0, "expiry cannot restore explicitly removed manual object")
+
+    local dungeonSpawns = {[209] = {{66.14, 71.15}, {-1, -1}}, [236] = {{-1, -1}}}
+    mods.QuestieDB.GetObject = function() return {id = 192001, name = "Object", spawns = dungeonSpawns} end
+    map:ShowObject(192001)
+    local entrance, interior = table.unpack(map:GetManualFrames(-192001))
+    equal(#map:GetManualFrames(-192001), 2, "one entrance and one interior pin across dungeon aliases")
+    equal(entrance.zone, 130, "Shadowfang entrance appears in Silverpine")
+    equal(interior.zone, 209, "real spawn appears inside Shadowfang")
+    equal(interior.x, 66.14, "interior pin preserves its coordinates")
+
+    mods.QuestieDB.GetNPC = function()
+        return {id = 3914, name = "NPC", spawns = {[209] = {{-1, -1}}},
+            waypoints = {[209] = {{{42, 52}, {43, 53}}}}}
+    end
+    local anchor
+    map.DrawWaypoints = function(_, icon) anchor = icon end
+    map:ShowNPC(3914, nil, nil, nil, nil, nil, "excluded", true)
+    equal(#map:GetManualFrames(3914, "excluded"), 0, "dungeon exclusion also applies to waypoints")
+    map:ShowNPC(3914)
+    equal(#map:GetManualFrames(3914), 2, "placeholder draws an entrance and waypoints supply an interior anchor")
+    equal(anchor.zone, 209, "waypoints attach to a pin inside the dungeon")
+    equal(anchor.x, 42, "waypoint pin uses its first real coordinate")
+
+    local diagnostics = 0
+    env.Questie.ShouldPrintDebug = function() return true end
+    env.Questie.Debug = function() diagnostics = diagnostics + 1 end
+    env.debugstack = debug.traceback
+    equal(mods.ZoneDB:GetUiMapIdByAreaId(236), nil, "Shadowfang alias has no direct UI map")
+    equal(diagnostics, 0, "known entrance alias needs no missing-map warning")
+    equal(mods.ZoneDB:GetUiMapIdByAreaId(999999), nil, "invalid area has no UI map")
+    equal(diagnostics, 2, "invalid area still logs a diagnostic and stack")
     tests = tests + 1
 end
 

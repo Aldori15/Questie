@@ -87,10 +87,11 @@ function ZoneDB:GetDungeons()
 end
 
 ---@param areaId AreaId
----@return UiMapId
+---@return UiMapId?
 function ZoneDB:GetUiMapIdByAreaId(areaId)
     local uiMapId = areaIdToUiMapId[areaId] or specialZoneIdToUiMapId[areaId] or wdmInstanceFloorZoneIdToUiMapId[areaId]
-    if not uiMapId and Questie.ShouldPrintDebug and Questie.ShouldPrintDebug(Questie.DEBUG_CRITICAL) then
+    if not uiMapId and Questie.ShouldPrintDebug and Questie.ShouldPrintDebug(Questie.DEBUG_CRITICAL)
+        and not self:GetDungeonLocation(areaId) then
         Questie.Debug(Questie.DEBUG_CRITICAL, "No UiMapId found for AreaId: " .. tostring(areaId))
         Questie.Debug(Questie.DEBUG_CRITICAL, debugstack())
     end

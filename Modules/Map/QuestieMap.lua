@@ -622,6 +622,20 @@ function QuestieMap.ProcessQueue()
     end
 end
 
+local function _DrawManualSpawn(data, zone, coords, typ, drawnEntrances)
+    local entrances = ZoneDB:GetDungeonLocation(zone)
+    if entrances then
+        if not drawnEntrances[entrances] then
+            for _, entrance in ipairs(entrances) do
+                QuestieMap:DrawManualIcon(data, entrance[1], entrance[2], entrance[3], typ)
+            end
+            drawnEntrances[entrances] = true
+        end
+        if coords[1] == -1 or coords[2] == -1 then return end
+    end
+    return QuestieMap:DrawManualIcon(data, zone, coords[1], coords[2], typ, coords)
+end
+
 -- Show NPC on map
 -- This function does the same for manualFrames as similar functions in
 -- QuestieQuest do for questIdFrames
@@ -682,6 +696,7 @@ function QuestieMap:ShowNPC(npcID, icon, scale, title, body, disableShiftToRemov
 
     local manualIcons = {}
     local visibleSpawnZones = {}
+    local drawnEntrances = {}
     -- draw the notes
     for zone, spawns in pairs(npcSpawns) do
         if (zone ~= nil and spawns ~= nil) and ((not excludeDungeon) or (not ZoneDB.IsDungeonZone(zone))) then
@@ -689,16 +704,8 @@ function QuestieMap:ShowNPC(npcID, icon, scale, title, body, disableShiftToRemov
                 if _IsSpawnVisible(coords) and (not singlePinNpcIds[npcID] or not manualIcons[zone]) then
                     visibleSpawnZones[zone] = true
 
-                    -- instance spawn, draw entrance on map
-                    local dungeonLocation = ZoneDB:GetDungeonLocation(zone)
-                    if dungeonLocation ~= nil then
-                        for _, value in ipairs(dungeonLocation) do
-                            QuestieMap:DrawManualIcon(data, value[1], value[2], value[3], typ)
-                        end
-                    -- world spawn
-                    else
-                        manualIcons[zone] = QuestieMap:DrawManualIcon(data, zone, coords[1], coords[2], typ, coords)
-                    end
+                    local spawnIcon = _DrawManualSpawn(data, zone, coords, typ, drawnEntrances)
+                    manualIcons[zone] = spawnIcon or manualIcons[zone]
                 end
             end
         end
@@ -706,12 +713,15 @@ function QuestieMap:ShowNPC(npcID, icon, scale, title, body, disableShiftToRemov
     -- draw waypoints
     if npcWaypoints then
         for zone, waypoints in pairs(npcWaypoints) do
+            local first = waypoints[1] and waypoints[1][1]
             if (visibleSpawnZones[zone] or not npcSpawns[zone]) and
-                (not ZoneDB:GetDungeonLocation(zone)) and waypoints[1] and waypoints[1][1] and waypoints[1][1][1] then
-                if not manualIcons[zone] then
-                    manualIcons[zone] = QuestieMap:DrawManualIcon(data, zone, waypoints[1][1][1], waypoints[1][1][2], typ)
+                ((not excludeDungeon) or (not ZoneDB.IsDungeonZone(zone))) and first and first[1] then
+                if not manualIcons[zone] and first[1] ~= -1 and first[2] ~= -1 then
+                    manualIcons[zone] = QuestieMap:DrawManualIcon(data, zone, first[1], first[2], typ)
                 end
-                QuestieMap:DrawWaypoints(manualIcons[zone], waypoints, zone, nil, "m_" .. npc.id)
+                if manualIcons[zone] then
+                    QuestieMap:DrawWaypoints(manualIcons[zone], waypoints, zone, nil, "m_" .. npc.id)
+                end
             end
         end
     end
@@ -790,21 +800,13 @@ function QuestieMap:ShowObject(objectID, icon, scale, title, body, disableShiftT
     }
     data.ManualTooltipData.disableShiftToRemove = disableShiftToRemove
 
+    local drawnEntrances = {}
     -- draw the notes
     for zone, spawns in pairs(object.spawns) do
         if (zone ~= nil and spawns ~= nil) then
             for _, coords in ipairs(spawns) do
                 if _IsSpawnVisible(coords) then
-                    -- instance spawn, draw entrance on map
-                    local dungeonLocation = ZoneDB:GetDungeonLocation(zone)
-                    if dungeonLocation ~= nil then
-                        for _, value in ipairs(dungeonLocation) do
-                            QuestieMap:DrawManualIcon(data, value[1], value[2], value[3], typ)
-                        end
-                        -- world spawn
-                    else
-                        QuestieMap:DrawManualIcon(data, zone, coords[1], coords[2], typ, coords)
-                    end
+                    _DrawManualSpawn(data, zone, coords, typ, drawnEntrances)
                 end
             end
         end
@@ -834,7 +836,9 @@ function QuestieMap:DrawManualIcon(data, areaID, x, y, typ, spawn)
 
     local uiMapId = ZoneDB:GetUiMapIdByAreaId(areaID)
     if (not uiMapId) then
-        Questie.Debug(Questie.DEBUG_CRITICAL, "[QuestieMap:DrawManualIcon] No UiMapID for areaId:", areaID, tostring(data.Name))
+        if not ZoneDB:GetDungeonLocation(areaID) then
+            Questie.Debug(Questie.DEBUG_CRITICAL, "[QuestieMap:DrawManualIcon] No UiMapID for areaId:", areaID, tostring(data.Name))
+        end
         return nil, nil
     end
     local originalX, originalY = x, y
