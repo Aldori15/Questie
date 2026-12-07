@@ -315,19 +315,21 @@ end
 
 function QuestieAuto.QUEST_DETAIL()
     local autoAccept = _GetAutoAcceptSettings()
-    if (not shouldRunAuto) or (not autoAccept.enabled) or QuestieAuto.IsModifierHeld() or (not _IsAllowedNPC("questnpc")) then
+    if (not shouldRunAuto) or QuestieAuto.IsModifierHeld() or (not _IsAllowedNPC("questnpc")) then
         return
     end
 
-    local questNpcGuid = UnitGUID("questnpc")
-    if autoAccept.rejectSharedInBattleground and UnitInBattleground("player") and questNpcGuid then
-        local unitType = strsplit("-", questNpcGuid)
-        if unitType == "Player" then
+    if autoAccept.rejectSharedInBattleground and UnitInBattleground("player") then
+        -- The native GUID retains the player type, which the NPC/object adapter omits.
+        local giverGuid = _G.UnitGUID("questnpc")
+        if giverGuid and giverGuid:sub(1, 6) == "0x0000" then
             DeclineQuest()
             Questie:Print(l10n("Automatically rejected quest shared by player."))
             return
         end
     end
+
+    if not autoAccept.enabled then return end
 
     local questId = GetQuestID(true, nil, "questnpc")
     if questId == 0 then

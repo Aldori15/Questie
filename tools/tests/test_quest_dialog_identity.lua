@@ -41,6 +41,7 @@ local function harness()
     end
     env.QuestieLoader = {CreateModule = function(_, name) return module(name) end,
         ImportModule = function(_, name) return module(name) end}
+    setmetatable(module("l10n"), {__call = function(_, text) return text end})
     env.UnitGUID = function(unit)
         assert(unit ~= "target", "Selected target must not identify a dialog giver")
         calls[#calls + 1] = unit; return units[unit]
@@ -112,7 +113,7 @@ local function harness()
     local byNpc = upvalue(available.ValidateAvailableQuestsFromGossipShow, "availableQuestsByNpc")
     local h = {auto = module("QuestieAuto"), available = available, units = units, actions = actions,
         calls = calls, broadcasts = broadcasts, drawn = drawn, db = db, compat = compat,
-        player = module("QuestiePlayer"), titles = availableTitles, global = env.Questie.db.global}
+        player = module("QuestiePlayer"), titles = availableTitles, global = env.Questie.db.global, env = env}
     function h:npc(id, questIds)
         byNpc[id] = {}; for _, questId in ipairs(questIds) do byNpc[id][questId] = true end
     end
@@ -173,6 +174,32 @@ h.compat.GetAvailableQuests = function() return {title = "Unresolved quest", que
 h.auto.private.disallowedQuests = {accept = {[20] = true}}
 h.auto.GOSSIP_SHOW()
 equal(h.actions.SelectGossipAvailableQuest, 1, "An unresolved list entry cannot borrow another dialog's quest ID")
+
+do
+    local share = harness()
+    local profile = share.env.Questie.db.profile
+    share.units.questnpc = "0x00000000000001A2"
+    profile.autoAccept.enabled = false
+    share.auto.QUEST_DETAIL()
+    equal(share.actions.DeclineQuest, 1, "Player offer is rejected in a battleground with Auto Accept off")
+    equal(share.actions.AcceptQuest, nil, "Rejection does not accept the offer")
+
+    profile.autoModifier = "shift"
+    share.env.IsShiftKeyDown = function() return true end
+    share.auto.QUEST_DETAIL()
+    equal(share.actions.DeclineQuest, 1, "Modifier bypasses rejection")
+    share.env.IsShiftKeyDown = function() return false end
+
+    share.env.UnitInBattleground = function() return false end
+    share.auto.QUEST_DETAIL()
+    equal(share.actions.DeclineQuest, 1, "Player offer stays open outside battlegrounds")
+
+    share.env.UnitInBattleground = function() return true end
+    share.units.questnpc = rawGuid(111)
+    share.auto.QUEST_DETAIL()
+    equal(share.actions.DeclineQuest, 1, "NPC offer stays open in a battleground")
+    equal(share.actions.AcceptQuest, nil, "Auto Accept off leaves the NPC offer manual")
+end
 
 for _, case in ipairs({{"ValidateAvailableQuestsFromGossipShow", "npc"},
     {"ValidateAvailableQuestsFromQuestGreeting", "npc"}, {"ValidateAvailableQuestsFromQuestDetail", "questnpc"}}) do
