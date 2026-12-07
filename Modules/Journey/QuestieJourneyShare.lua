@@ -174,8 +174,7 @@ StaticPopupDialogs["QUESTIE_JOURNEY_IMPORT_CONFIRM"] = {
     OnAccept = function()
         Questie.db.char.journey = _pendingJourneyImport
         _pendingJourneyImport = nil
-        local sortMode = Questie.db.profile.trackerSortObjectives
-        if sortMode == "byLatest" or sortMode == "byLatestReversed" then
+        if Questie.db.profile.trackerQuestSort == "latest" then
             QuestieCombatQueue:Queue(function() QuestieTracker:Update(true) end)
         end
         if _journeyCharacterBrowserFrame then

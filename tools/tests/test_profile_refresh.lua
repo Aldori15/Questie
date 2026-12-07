@@ -83,11 +83,12 @@ end
 module("MinimapIcon").Refresh = noop
 module("TrackerBaseFrame").OnProfileChange = function() trackerChanges = trackerChanges + 1 end
 module("CommsVisibility").ScheduleSnapshot = function() snapshots = snapshots + 1 end
+loadFile("Modules/Migration.lua")
 loadFile("Questie.lua")
 env.Questie.SetIcons = noop
 env.QuestieConfig = {profiles = {
     Second = {nameplateTargetFrameScale = 2, nameplateTargetFrameX = 4, nameplateTargetFrameY = 7,
-        DBMHUDZoom = 200, DBMHUDRefresh = 0.06},
+        DBMHUDZoom = 200, DBMHUDRefresh = 0.06, trackerSortObjectives = "byZonePlayerProximityReversed"},
     Hidden = {nameplateTargetFrameEnabled = false},
 }}
 env.Questie:OnInitialize()
@@ -113,6 +114,11 @@ equal(icon.point[2], 4, "profile switch reapplies target icon X")
 equal(icon.point[3], 7, "profile switch reapplies target icon Y")
 equal(hud.zoom, 200, "active HUD adopts profile zoom")
 equal(hud.rate, 0.06, "active HUD adopts profile refresh rate")
+equal(db.profile.trackerSortObjectives, nil, "switching profiles clears the legacy sort")
+equal(db.profile.trackerZoneSort, "proximity", "switching profiles migrates zone sorting")
+equal(db.profile.trackerQuestSort, "proximity", "switching profiles migrates quest sorting")
+equal(db.profile.trackerZoneSortReversed, true, "switching profiles migrates zone direction")
+equal(db.profile.trackerQuestSortReversed, true, "switching profiles migrates quest direction")
 
 db:CopyProfile("Default")
 applied(2)

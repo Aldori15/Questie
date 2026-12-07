@@ -70,6 +70,9 @@ local function setup(mode, useCombatQueue)
     loadModule("Modules/Libs/QuestieLoader.lua", env)
     local loader = env.QuestieLoader
     local function module(name) return loader:CreateModule(name) end
+    loadModule("Modules/Migration.lua", env)
+    local migrateSort = loader:ImportModule("Migration").MigrateTrackerSorting
+    migrateSort()
     local localization = module("l10n")
     localization.zoneLookup = {{[100] = "Alpha"}}
     localization.questCategoryLookup = {[-373] = "Jewelcrafting"}
@@ -111,7 +114,10 @@ local function setup(mode, useCombatQueue)
     s.owner = loader:ImportModule("TrackerQuestOrder")
     equal(type(s.owner.GetSortedQuestIds), "function", "ordering available after manifest load")
     function s.sort(newMode)
-        if newMode then env.Questie.db.profile.trackerSortObjectives = newMode end
+        if newMode then
+            env.Questie.db.profile.trackerSortObjectives = newMode
+            migrateSort()
+        end
         return s.owner:GetSortedQuestIds()
     end
     function s.quest(id, level, zone, objectives, complete, distance, spawnZone, priority)
@@ -229,27 +235,46 @@ do
     order(s.sort(), {3, 4, 1, 2, 5}, "minimum distance ranks groups and unknown group is last")
     order(s.sort("byZonePlayerProximityReversed"), {2, 1, 4, 3, 5}, "reverse ranks groups and keeps unknown last")
     char.AutoUntrackedQuests[3] = true
-    order(s.sort("byZonePlayerProximity"), {1, 2, 3, 4, 5}, "untracked quest cannot rank its group")
+    order(s.sort("byZonePlayerProximity"), {1, 2, 4, 5}, "untracked quest cannot rank its group")
     profile.autoTrackQuests, char.TrackedQuests[1], char.TrackedQuests[4] = false, true, true
-    order(s.sort(), {1, 2, 3, 4, 5}, "manual tracking uses the same visibility rules")
+    order(s.sort(), {1, 4}, "manual tracking uses the same visibility rules")
     profile.autoTrackQuests, char.AutoUntrackedQuests[3] = true, nil
     profile.trackerShowCompleteQuests = false
-    order(s.sort(), {1, 2, 3, 4, 5}, "hidden completed quest cannot rank its group")
+    order(s.sort(), {1, 2, 4, 5}, "hidden completed quest cannot rank its group")
     s.questTimers[3] = 30
     order(s.sort(), {3, 4, 1, 2, 5}, "newly complete timed quest ranks without a prior renderer pass")
     ready.trackTimedQuest, s.questTimers[3] = true, nil
-    order(s.sort(), {1, 2, 3, 4, 5}, "expired timer cannot rank a hidden completed quest")
+    order(s.sort(), {1, 2, 4, 5}, "expired timer cannot rank a hidden completed quest")
     s.inCombat = true
     order(s.sort(), {3, 4, 1, 2, 5}, "combat sort uses last rendered timer state")
     s.inCombat, s.spawns[4].distance = false, 4
-    order(s.sort(), {3, 4, 1, 2, 5}, "equal group distances use alphabetical headings")
+    order(s.sort(), {4, 1, 2, 5}, "equal group distances use alphabetical headings")
     s.spawns[4].distance = 5
     s.sort()
     s.spawns[4].distance, s.x = 3, 0.02
     s.tickers[#s.tickers].callback()
     equal(#s.queued, 1, "movement that changes only the zone order queues a redraw")
     s.queued[1]()
-    order(s.renderedIds, {3, 4, 1, 2, 5}, "movement redraw uses fresh zone distances")
+    order(s.renderedIds, {4, 1, 2, 5}, "movement redraw uses fresh zone distances")
+    tests = tests + 1
+end
+
+do
+    local s = setup("byZone")
+    local profile = s.env.Questie.db.profile
+    profile.trackerZoneSort, profile.trackerQuestSort = "proximity", "level"
+    profile.trackerQuestSortReversed = true
+    s.quest(1, 10, 100, {}, false, 1, 100)
+    s.quest(2, 20, 100, {}, false, 10, 100)
+    s.quest(3, 15, 200, {}, false, 5, 100)
+    order(s.sort(), {2, 1, 3}, "zone proximity and reverse quest level are independent")
+
+    profile.trackerShowOnlyCurrentZoneQuests = true
+    local data = s.env.QuestieLoader:ImportModule("TrackerData")
+    data.GetCurrentZoneMatches = function() return {[1] = false, [2] = true, [3] = true} end
+    order(s.sort(), {3, 2}, "the closest hidden quest cannot rank its group")
+    profile.trackerZoneSortReversed = true
+    order(s.sort(), {2, 3}, "the zone direction can be changed independently")
     tests = tests + 1
 end
 
@@ -436,7 +461,7 @@ for _, change in ipairs({"disabled", "static", "instance"}) do
     s.sort(); s.tickers[1].callback()
     s.spawns[1].distance, s.x = 20, 1; s.tickers[1].callback()
     if change == "disabled" then s.env.Questie.db.profile.trackerEnabled = false
-    elseif change == "static" then s.env.Questie.db.profile.trackerSortObjectives = "byLevel"
+    elseif change == "static" then s.env.Questie.db.profile.trackerQuestSort = "level"
     else s.inInstance = true end
     s.queued[1]()
     equal(s.updates, 0, "invalid pending render skipped: " .. change)

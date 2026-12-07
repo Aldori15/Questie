@@ -5,6 +5,32 @@ local l10n = QuestieLoader:ImportModule("l10n")
 ---@type QuestieIconVisibility
 local QuestieIconVisibility = QuestieLoader:ImportModule("QuestieIconVisibility")
 
+local formerTrackerSorts = {
+    byZone = {"alphabetical", "level"},
+    byZonePlayerProximity = {"proximity", "proximity"},
+    byZonePlayerProximityReversed = {"proximity", "proximity", true, true},
+    byLevel = {"none", "level"},
+    byLevelReversed = {"none", "level", false, true},
+    byComplete = {"none", "complete"},
+    byCompleteReversed = {"none", "complete", false, true},
+    byLatest = {"none", "latest"},
+    byLatestReversed = {"none", "latest", false, true},
+    byProximity = {"none", "proximity"},
+    byProximityReversed = {"none", "proximity", false, true},
+}
+
+function Migration.MigrateTrackerSorting()
+    local profile = Questie.db.profile
+    local sorts = formerTrackerSorts[profile.trackerSortObjectives]
+    if sorts then
+        profile.trackerZoneSort = sorts[1]
+        profile.trackerQuestSort = sorts[2]
+        profile.trackerZoneSortReversed = sorts[3] or false
+        profile.trackerQuestSortReversed = sorts[4] or false
+    end
+    profile.trackerSortObjectives = nil
+end
+
 -- add functions to this table to migrate users who have not yet run said function.
 -- make sure to always add to the end of the table as it runs first to last
 local migrationFunctions = {
@@ -195,6 +221,7 @@ local migrationFunctions = {
             profile.trackerbindOpenQuestLog = "disabled"
         end
     end,
+    [37] = Migration.MigrateTrackerSorting,
 }
 
 function Migration:Migrate()

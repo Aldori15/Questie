@@ -616,18 +616,6 @@ end
 -- Only a completed layout is current. Explicit requests invalidate before throttling.
 local layoutRevision
 
--- Group names also key saved collapse state. Translate only the displayed label.
-local questSortHeadingKeys = {
-    ["Quests (By %% Complete)"] = "By %% Complete",
-    ["Quests (By %% Complete Reversed)"] = "By %% Complete (Reversed)",
-    ["Quests (By Level)"] = "By Level",
-    ["Quests (By Level Reversed)"] = "By Level (Reversed)",
-    ["Quests (By Latest)"] = "By Latest",
-    ["Quests (By Latest Reversed)"] = "By Latest (Reversed)",
-    ["Quests (By Proximity)"] = "By Proximity",
-    ["Quests (By Proximity Reversed)"] = "By Proximity (Reversed)",
-}
-
 local function _Update(self, force, onlyIfChanged)
     if not onlyIfChanged then layoutRevision = nil end
     -- Prevents calling the tracker too often, especially when the QuestieCombatQueue empties after combat ends
@@ -679,7 +667,7 @@ local function _Update(self, force, onlyIfChanged)
     requestedWidth = nil
 
     -- Setup local QuestieTracker:Update vars
-    local sortedQuestIds, questDetails = TrackerQuestOrder:GetSortedQuestIds(quests)
+    local sortedQuestIds, questDetails, flatQuestGroup = TrackerQuestOrder:GetSortedQuestIds(quests, zoneMatches)
     local trackerFontSizeZone = Questie.db.profile.trackerFontSizeZone
     local trackerFontSizeQuest = Questie.db.profile.trackerFontSizeQuest
     local itemColumnShown, questTitlesShown = false, false
@@ -687,10 +675,9 @@ local function _Update(self, force, onlyIfChanged)
         local details = questDetails[questId]
         local quest = details.quest
         local complete = quest:IsComplete()
-        if (not zoneMatches or zoneMatches[questId]) and TrackerData.IsQuestShown(questId, complete, quest.trackTimedQuest)
-            and not Questie.db.char.collapsedZones[details.zoneName] then
+        if not Questie.db.char.collapsedZones[details.zoneName] then
             questTitlesShown = true
-            local timedQuest = quest.trackTimedQuest
+            local timedQuest = details.timedQuest
             local minimizable = complete == 1 or complete == -1 or (#quest.Objectives == 0 and quest.isComplete == true)
             local autoCollapsed = Questie.db.profile.collapseCompletedQuests and minimizable and not timedQuest
             if not Questie.db.char.collapsedQuests[questId] and not autoCollapsed then
@@ -726,7 +713,7 @@ local function _Update(self, force, onlyIfChanged)
             local timeRemainingString, timeRemaining = TrackerQuestTimers:GetRemainingTime(quest, nil, true)
             local timedQuest = quest.trackTimedQuest
 
-            if (not zoneMatches or zoneMatches[questId]) and TrackerData.IsQuestShown(questId, complete, timedQuest) then
+            do
                 -- Add Quest Zones
                 if zoneCheck ~= zoneName then
                     firstQuestInZone = true
@@ -752,9 +739,8 @@ local function _Update(self, force, onlyIfChanged)
 
                     -- Set Zone Title and default Min/Max states
                     local zoneLabel = zoneName
-                    local sortHeadingKey = questSortHeadingKeys[zoneName]
-                    if sortHeadingKey then
-                        zoneLabel = l10n("Quests") .. " (" .. l10n(sortHeadingKey) .. ")"
+                    if flatQuestGroup then
+                        zoneLabel = l10n("Quests")
                     elseif zoneName == "Unknown Zone" then
                         zoneLabel = l10n("Unknown Zone")
                     end

@@ -3,6 +3,7 @@
 -------------------------
 ---@type QuestieOptionsDefaults
 local QuestieOptionsDefaults = QuestieLoader:ImportModule("QuestieOptionsDefaults")
+local Migration = QuestieLoader:ImportModule("Migration")
 ---@type QuestieEventHandler
 local QuestieEventHandler = QuestieLoader:ImportModule("QuestieEventHandler")
 ---@type QuestieQuest
@@ -57,6 +58,7 @@ function Questie:OnDisable()
 end
 
 function Questie:RefreshConfig(_, db, profileName)
+    Migration.MigrateTrackerSorting()
     local waypoints = QuestieLoader:ImportModule("QuestieWaypoints")
     if waypoints.Refresh then waypoints.Refresh() end
     Questie:SetIcons()

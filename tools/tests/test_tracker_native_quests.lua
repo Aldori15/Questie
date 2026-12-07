@@ -47,7 +47,7 @@ env.ExpandQuestHeader = noop
 env.QuestLog_UpdateQuestDetails, env.QuestLog_Update = noop, noop
 env.UIParent, env.StaticPopupDialogs = {}, {}
 local char = {TrackedQuests = {}, AutoUntrackedQuests = {}, collapsedQuests = {}, collapsedZones = {}}
-local profile = {trackerEnabled = true, autoTrackQuests = false, trackerSortObjectives = "byZone"}
+local profile = {trackerEnabled = true, autoTrackQuests = false, trackerZoneSort = "alphabetical", trackerQuestSort = "level"}
 env.Questie = {db = {char = char, profile = profile}, Debug = noop, Colorize = function(_, text) return text end}
 env.QuestieCompat = {IsInGroup = function() return false end, IsInRaid = function() return false end,
     GetQuestLogTitle = logTitle, GetQuestLogIndexByID = logIndex,
@@ -156,14 +156,15 @@ cache[900001] = nil
 equal(data.Refresh()[900001].Objectives, previous, "Loading gap retains accepted display snapshot")
 cache[900001] = {objectives = {[1] = {text = "Crystals", type = "item", numFulfilled = 3, numRequired = 5, raw_finished = false}}}
 equal(data.Refresh()[900001].Objectives[1].Collected, 3, "Loading recovery updates progress")
+profile.autoTrackQuests = true
 local ids, details = order:GetSortedQuestIds()
 equal(#ids, 4, "Native and known quests both sort")
 equal(details[900001].zoneName, "Zone A", "Native header reaches renderer details")
-for _, mode in ipairs({"byLevel", "byComplete", "byZonePlayerProximity"}) do
-    profile.trackerSortObjectives = mode
+for _, mode in ipairs({"level", "complete", "proximity"}) do
+    profile.trackerQuestSort = mode
     equal(#(order:GetSortedQuestIds()), 4, "Native quests survive " .. mode)
 end
-profile.trackerSortObjectives = "byLevel"
+profile.autoTrackQuests, profile.trackerZoneSort, profile.trackerQuestSort = false, "none", "level"
 loadModule("Modules/Tracker/QuestieTracker.lua")
 local tracker = module("QuestieTracker")
 local group = order.GetQuestGroupName(quests[900001])
@@ -195,8 +196,8 @@ do
     replace(tracker, "HookBaseTracker", noop)
     replace(tracker, "HandleZoneChanged", noop)
     replace(tracker, "Update", function() updates = updates + 1 end)
-    for _, sortMode in ipairs({"byZone", "byLevel"}) do
-        profile.trackerSortObjectives = sortMode
+    for _, sortMode in ipairs({"alphabetical", "none"}) do
+        profile.trackerZoneSort = sortMode
         local knownGroup = order.GetQuestGroupName(known)
         local nativeGroup = order.GetQuestGroupName(quests[900001])
         for _, automatic in ipairs({false, true}) do
@@ -226,11 +227,11 @@ do
     end
     tracker.started, tracker.last_aqw = nil, nil
     char.TrackedQuests = {}
-    profile.autoTrackQuests, profile.trackerSortObjectives = false, "byLevel"
+    profile.autoTrackQuests, profile.trackerZoneSort = false, "none"
 end
 
-for _, sortMode in ipairs({"byZone", "byLevel"}) do
-    profile.trackerSortObjectives = sortMode
+for _, sortMode in ipairs({"alphabetical", "none"}) do
+    profile.trackerZoneSort = sortMode
     for _, id in ipairs({100, 900001}) do
         local displayGroup = order.GetQuestGroupName(data.GetQuest(id))
         char.TrackedQuests[id] = nil
@@ -243,7 +244,7 @@ for _, sortMode in ipairs({"byZone", "byLevel"}) do
         tracker:UntrackQuestId(id)
     end
 end
-profile.trackerSortObjectives = "byLevel"
+profile.trackerZoneSort = "none"
 local trackedBefore = char.TrackedQuests[100]
 tracker:AQW_Insert(nil, 0, true)
 tracker:AQW_Insert(0, 0, true)

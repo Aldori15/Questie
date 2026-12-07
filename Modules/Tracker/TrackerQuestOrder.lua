@@ -135,73 +135,57 @@ local function _DidQuestOrderChange(sortedQuestIds, orderCopy)
     return false
 end
 
----@param zoneOrSort ZoneOrSort
----@param questId QuestId
----@return string zoneName Returns the zone name for a quest based on the quests zoneOrSort value and the current tracker sorting method. If the quest has no explicit zone or category, it will return "Unknown Zone".
---- If the sorting method is not byZone, it will return a custom zone name based on the sorting type.
-local function _GetZoneName(zoneOrSort, questId)
-    if not zoneOrSort then
-        return "Unknown Zone"
-    end
-
-    local zoneName
-    local sortObj = Questie.db.profile.trackerSortObjectives
-    if sortObj == "byZone" or sortObj == "byZonePlayerProximity" or sortObj == "byZonePlayerProximityReversed" then
-        if (zoneOrSort) > 0 then
-            -- Valid ZoneID
-            zoneName = TrackerUtils:GetZoneNameByID(zoneOrSort, "Unknown Zone")
-        elseif (zoneOrSort) < 0 then
-            -- Valid CategoryID
-            zoneName = TrackerUtils:GetCategoryNameByID(zoneOrSort)
-        else
-            -- The quest has no explicit zone or category. Fallback to "Unknown Zone"
-            zoneName = "Unknown Zone"
-            Questie.Debug(Questie.DEBUG_CRITICAL, "[TrackerQuestOrder:_GetZoneName] zoneOrSort", zoneOrSort, "of quest", questId, "is not in the Database!")
-        end
-    else
-        -- Let's create custom Zones based on Sorting type.
-        if sortObj == "byComplete" then
-            zoneName = "Quests (By %% Complete)"
-        elseif sortObj == "byCompleteReversed" then
-            zoneName = "Quests (By %% Complete Reversed)"
-        elseif sortObj == "byLevel" then
-            zoneName = "Quests (By Level)"
-        elseif sortObj == "byLevelReversed" then
-            zoneName = "Quests (By Level Reversed)"
-        elseif sortObj == "byLatest" then
-            zoneName = "Quests (By Latest)"
-        elseif sortObj == "byLatestReversed" then
-            zoneName = "Quests (By Latest Reversed)"
-        elseif sortObj == "byProximity" then
-            zoneName = "Quests (By Proximity)"
-        elseif sortObj == "byProximityReversed" then
-            zoneName = "Quests (By Proximity Reversed)"
-        end
-    end
-    return zoneName or "Unknown Zone"
+local function _GroupsByZone(profile)
+    return profile.trackerZoneSort == "alphabetical" or profile.trackerZoneSort == "proximity"
 end
+
+-- Keep the original keys for characters with saved collapsed groups.
+local flatGroupKeys = {level = "By Level", complete = "By %% Complete", latest = "By Latest", proximity = "By Proximity"}
 
 function TrackerQuestOrder.GetQuestGroupName(quest)
-    local mode = Questie.db.profile.trackerSortObjectives
-    if quest.NativeOnly and (mode == "byZone" or mode == "byZonePlayerProximity" or mode == "byZonePlayerProximityReversed") then
-        return quest.zoneName
+    local profile = Questie.db.profile
+    if not _GroupsByZone(profile) then
+        local key = flatGroupKeys[profile.trackerQuestSort]
+        if not key then return "Quests" end
+        return "Quests (" .. key .. (profile.trackerQuestSortReversed and " Reversed" or "") .. ")"
     end
-    return _GetZoneName(quest.zoneOrSort or 0, quest.Id)
+    if quest.NativeOnly then return quest.zoneName end
+
+    local zoneOrSort = quest.zoneOrSort or 0
+    if zoneOrSort > 0 then return TrackerUtils:GetZoneNameByID(zoneOrSort, "Unknown Zone") end
+    if zoneOrSort < 0 then return TrackerUtils:GetCategoryNameByID(zoneOrSort) end
+    Questie.Debug(Questie.DEBUG_CRITICAL, "[TrackerQuestOrder:GetQuestGroupName] Missing zone for quest", quest.Id)
+    return "Unknown Zone"
 end
 
-local function _CollectQuestDetails(quests)
+local function _GetVisibleQuestState(questId, quest)
+    local complete = quest:IsComplete()
+    local timedQuest = quest.trackTimedQuest
+    if complete == 1 and not Questie.db.profile.trackerShowCompleteQuests
+        and TrackerData.IsQuestShown(questId, complete, true) and not InCombatLockdown() then
+        -- Read the Wrath timer before the first layout and after expiration.
+        local _, remaining = TrackerQuestTimers:GetRemainingTimeByQuestId(questId)
+        timedQuest = remaining ~= nil
+    end
+    return TrackerData.IsQuestShown(questId, complete, timedQuest), complete, timedQuest
+end
+
+local function _CollectQuestDetails(quests, zoneMatches)
     ---@type QuestId[]
     local sortedQuestIds = {}
     ---@type table<QuestId, QuestSortDetails>
     local questDetails = {}
 
-    -- Update quest objectives
-    for questId, quest in pairs(quests or TrackerData.Refresh()) do
-        if quest then
+    for questId, quest in pairs(quests) do
+        local shown, complete, timedQuest
+        if not zoneMatches or zoneMatches[questId] then
+            shown, complete, timedQuest = _GetVisibleQuestState(questId, quest)
+        end
+        if shown then
             tinsert(sortedQuestIds, questId)
 
             local percent = 0
-            if quest:IsComplete() == 1 or ((not quest.NativeOnly) and (not next(quest.Objectives))) then
+            if complete == 1 or ((not quest.NativeOnly) and (not next(quest.Objectives))) then
                 percent = 1
             else
                 local count = 0
@@ -221,6 +205,7 @@ local function _CollectQuestDetails(quests)
                 quest = quest,
                 zoneName = TrackerQuestOrder.GetQuestGroupName(quest),
                 questCompletePercent = percent,
+                timedQuest = timedQuest,
             }
         end
     end
@@ -228,49 +213,27 @@ local function _CollectQuestDetails(quests)
     return sortedQuestIds, questDetails
 end
 
-local function _IsProximitySort(sortObj)
-    return sortObj == "byProximity" or sortObj == "byProximityReversed"
-        or sortObj == "byZonePlayerProximity" or sortObj == "byZonePlayerProximityReversed"
+local function _IsProximitySort(profile)
+    return profile.trackerZoneSort == "proximity" or profile.trackerQuestSort == "proximity"
 end
 
-local function _CanRankZone(questId, quest)
-    local complete = quest:IsComplete()
-    local timedQuest = quest.trackTimedQuest
-    if complete == 1 and not Questie.db.profile.trackerShowCompleteQuests
-        and TrackerData.IsQuestShown(questId, complete, true) and not InCombatLockdown() then
-        -- Read the Wrath timer before the first layout and after expiration.
-        -- The movement ticker can also sort during combat, when selection is deferred.
-        local _, remaining = TrackerQuestTimers:GetRemainingTimeByQuestId(questId)
-        timedQuest = remaining ~= nil
-    end
-    return TrackerData.IsQuestShown(questId, complete, timedQuest)
-end
-
-local function _SortByProximity(sortedQuestIds, questDetails, sortObj)
-    local byZone = sortObj == "byZonePlayerProximity" or sortObj == "byZonePlayerProximityReversed"
-    local reversed = sortObj == "byProximityReversed" or sortObj == "byZonePlayerProximityReversed"
-    local continent = _GetContinent(C_Map.GetBestMapForUnit("player"))
+local function _GetProximity(sortedQuestIds, questDetails)
     local proximity, zoneDistances = {}, {}
     for _, questId in ipairs(sortedQuestIds) do
         local details = questDetails[questId]
         local distance, zone, questContinent = _GetNearestQuestSortData(details.quest)
         proximity[questId] = {distance = distance, continent = questContinent}
-        if byZone and zone and distance and _CanRankZone(questId, details.quest) then
+        if zone and distance then
             local name = details.zoneName
             zoneDistances[name] = math.min(zoneDistances[name] or math.huge, distance)
         end
     end
+    return proximity, zoneDistances
+end
 
+local function _SortQuestsByProximity(sortedQuestIds, questDetails, proximity, reversed)
+    local continent = _GetContinent(C_Map.GetBestMapForUnit("player"))
     table.sort(sortedQuestIds, function(a, b)
-        if byZone and questDetails[a].zoneName ~= questDetails[b].zoneName then
-            local aZone, bZone = questDetails[a].zoneName, questDetails[b].zoneName
-            local aDistance, bDistance = zoneDistances[aZone], zoneDistances[bZone]
-            if aDistance == bDistance then return aZone < bZone end
-            if not aDistance then return false end
-            if not bDistance then return true end
-            if reversed then return aDistance > bDistance end
-            return aDistance < bDistance
-        end
         local aHere, bHere = proximity[a].continent == continent, proximity[b].continent == continent
         if aHere ~= bHere then
             if reversed then return bHere end
@@ -293,6 +256,52 @@ local function _SortByProximity(sortedQuestIds, questDetails, sortObj)
     end)
 end
 
+local function _Sort(quests, zoneMatches, profile)
+    local sortedQuestIds, questDetails = _CollectQuestDetails(quests, zoneMatches)
+    local proximity, zoneDistances
+    if _IsProximitySort(profile) then
+        proximity, zoneDistances = _GetProximity(sortedQuestIds, questDetails)
+    end
+
+    local questSort, reverseQuests = profile.trackerQuestSort, profile.trackerQuestSortReversed
+    if questSort == "level" then
+        local sort = reverseQuests and Sorter.byLevelReverse or Sorter.byLevel
+        sort(sortedQuestIds, questDetails)
+    elseif questSort == "complete" then
+        local sort = reverseQuests and Sorter.byCompleteReverse or Sorter.byComplete
+        sort(sortedQuestIds, questDetails)
+    elseif questSort == "latest" then
+        Sorter.byAcceptOrder(sortedQuestIds, questDetails, _GetAcceptOrder(), reverseQuests)
+    elseif questSort == "proximity" then
+        _SortQuestsByProximity(sortedQuestIds, questDetails, proximity, reverseQuests)
+    else
+        table.sort(sortedQuestIds)
+    end
+
+    local zoneSort, reverseZones = profile.trackerZoneSort, profile.trackerZoneSortReversed
+    if zoneSort == "alphabetical" then
+        Sorter.byZone(sortedQuestIds, questDetails, function(a, b)
+            if reverseZones then return a > b end
+            return a < b
+        end)
+    elseif zoneSort == "proximity" then
+        Sorter.byZone(sortedQuestIds, questDetails, function(a, b)
+            local aDistance, bDistance = zoneDistances[a], zoneDistances[b]
+            if aDistance == bDistance then return a < b end
+            if not aDistance then return false end
+            if not bDistance then return true end
+            if reverseZones then return aDistance > bDistance end
+            return aDistance < bDistance
+        end)
+    end
+    return sortedQuestIds, questDetails
+end
+
+local function _GetSortKey(profile)
+    return table.concat({profile.trackerZoneSort or "", profile.trackerQuestSort or "",
+        tostring(profile.trackerZoneSortReversed), tostring(profile.trackerQuestSortReversed)}, ":")
+end
+
 local function _StopProximityTimer()
     if proximityTimer then
         proximityTimer.ticker:Cancel()
@@ -304,8 +313,8 @@ end
 local function _RefreshProximityOrder(state)
     -- A cancelled callback must never affect a replacement timer.
     if proximityTimer ~= state then return end
-    if Questie.db.profile.trackerSortObjectives ~= state.sortObj
-        or not Questie.db.profile.trackerEnabled or IsInInstance() then
+    local profile = Questie.db.profile
+    if _GetSortKey(profile) ~= state.sortKey or not profile.trackerEnabled or IsInInstance() then
         _StopProximityTimer()
         return
     end
@@ -322,8 +331,9 @@ local function _RefreshProximityOrder(state)
 
     -- Read the live log and distances, rather than the first render's captured data.
     -- Sort a separate list so movement cannot mutate an in-progress render.
-    local sortedQuestIds, questDetails = _CollectQuestDetails()
-    _SortByProximity(sortedQuestIds, questDetails, state.sortObj)
+    local quests = TrackerData.Refresh()
+    local zoneMatches = profile.trackerShowOnlyCurrentZoneQuests and TrackerData.GetCurrentZoneMatches(quests)
+    local sortedQuestIds = _Sort(quests, zoneMatches, profile)
     if not _DidQuestOrderChange(sortedQuestIds, state.sortedQuestIds) then return end
 
     state.updatePending = true
@@ -331,7 +341,7 @@ local function _RefreshProximityOrder(state)
     QuestieCombatQueue:Queue(function()
         state.updatePending = false
         if proximityTimer ~= state or state.version ~= version
-            or Questie.db.profile.trackerSortObjectives ~= state.sortObj
+            or _GetSortKey(Questie.db.profile) ~= state.sortKey
             or not Questie.db.profile.trackerEnabled or IsInInstance() then
             return
         end
@@ -340,16 +350,17 @@ local function _RefreshProximityOrder(state)
     end)
 end
 
-local function _UpdateProximityTimer(sortObj, sortedQuestIds)
-    if not _IsProximitySort(sortObj) or not Questie.db.profile.trackerEnabled or IsInInstance() then
+local function _UpdateProximityTimer(profile, sortedQuestIds)
+    if not _IsProximitySort(profile) or not profile.trackerEnabled or IsInInstance() then
         _StopProximityTimer()
         return
     end
-    if proximityTimer and proximityTimer.sortObj ~= sortObj then
+    local sortKey = _GetSortKey(profile)
+    if proximityTimer and proximityTimer.sortKey ~= sortKey then
         _StopProximityTimer()
     end
     if not proximityTimer then
-        local state = {sortObj = sortObj, version = 0}
+        local state = {sortKey = sortKey, version = 0}
         proximityTimer = state
         state.ticker = C_Timer.NewTicker(5.0, function() _RefreshProximityOrder(state) end)
     end
@@ -362,26 +373,13 @@ end
 
 ---@return QuestId[] sortedQuestIds
 ---@return table<QuestId, QuestSortDetails> questDetails
-function TrackerQuestOrder:GetSortedQuestIds(quests)
-    local sortedQuestIds, questDetails = _CollectQuestDetails(quests)
-    local sortObj = Questie.db.profile.trackerSortObjectives
-
-    if sortObj == "byZone" then
-        Sorter.byZone(sortedQuestIds, questDetails)
-    elseif sortObj == "byComplete" then
-        Sorter.byComplete(sortedQuestIds, questDetails)
-    elseif sortObj == "byCompleteReversed" then
-        Sorter.byCompleteReverse(sortedQuestIds, questDetails)
-    elseif sortObj == "byLevel" then
-        Sorter.byLevel(sortedQuestIds, questDetails)
-    elseif sortObj == "byLevelReversed" then
-        Sorter.byLevelReverse(sortedQuestIds, questDetails)
-    elseif sortObj == "byLatest" or sortObj == "byLatestReversed" then
-        Sorter.byAcceptOrder(sortedQuestIds, questDetails, _GetAcceptOrder(), sortObj == "byLatestReversed")
-    elseif _IsProximitySort(sortObj) then
-        _SortByProximity(sortedQuestIds, questDetails, sortObj)
+function TrackerQuestOrder:GetSortedQuestIds(quests, zoneMatches)
+    local profile = Questie.db.profile
+    if not quests then
+        quests = TrackerData.Refresh()
+        zoneMatches = profile.trackerShowOnlyCurrentZoneQuests and TrackerData.GetCurrentZoneMatches(quests)
     end
-
-    _UpdateProximityTimer(sortObj, sortedQuestIds)
-    return sortedQuestIds, questDetails
+    local sortedQuestIds, questDetails = _Sort(quests, zoneMatches, profile)
+    _UpdateProximityTimer(profile, sortedQuestIds)
+    return sortedQuestIds, questDetails, not _GroupsByZone(profile)
 end

@@ -240,7 +240,10 @@ do
     local percent = 0.25
     local groupName = "Hellfire Peninsula"
     loader:ImportModule("TrackerQuestOrder").GetSortedQuestIds = function()
-        return {10055}, {[10055] = {quest = quest, zoneName = groupName, questCompletePercent = percent}}
+        local data = loader:ImportModule("TrackerData")
+        if not data.IsQuestShown(quest.Id, quest:IsComplete(), quest.trackTimedQuest) then return {}, {} end
+        return {10055}, {[10055] = {quest = quest, zoneName = groupName, questCompletePercent = percent}},
+            groupName:find("Quests (", 1, true) ~= nil
     end
     library.GetColoredQuestName = function() return title end
     env.Questie.Debug = noop
@@ -381,17 +384,8 @@ do
     local translations = loader:ImportModule("l10n")
     env.GetTrackedAchievements = noop
     for _, case in ipairs({
-        {"enUS", "Quests (By %% Complete)", "Quests (By % Complete)"},
-        {"enUS", "Quests (By %% Complete Reversed)", "Quests (By % Complete (Reversed))"},
-        {"enUS", "Quests (By Level)", "Quests (By Level)"},
-        {"enUS", "Quests (By Level Reversed)", "Quests (By Level (Reversed))"},
-        {"enUS", "Quests (By Latest)", "Quests (By Latest)"},
-        {"koKR", "Quests (By Latest Reversed)", "퀘스트 (최신 순 (역순))"},
-        {"enUS", "Quests (By Proximity)", "Quests (By Proximity)"},
-        {"enUS", "Quests (By Proximity Reversed)", "Quests (By Proximity (Reversed))"},
-        {"koKR", "Quests (By %% Complete)", "퀘스트 (완료율(%) 순서)"},
-        {"koKR", "Quests (By %% Complete Reversed)", "퀘스트 (완료율(%) 순서 (역순))"},
-        {"koKR", "Quests (By Proximity Reversed)", "퀘스트 (거리 순서 (역순))"},
+        {"enUS", "Quests (By %% Complete)", "Quests"},
+        {"koKR", "Quests (By Latest Reversed)", "퀘스트"},
         {"koKR", "Unknown Zone", "미확인 구역"},
         {"koKR", "Hellfire Peninsula", "Hellfire Peninsula"},
     }) do

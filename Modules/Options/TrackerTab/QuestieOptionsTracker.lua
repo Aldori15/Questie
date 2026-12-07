@@ -393,38 +393,81 @@ function QuestieOptions.tabs.tracker:Initialize()
                                     QuestieTracker:Update()
                                 end
                             },
-                            Spacer_Z = QuestieOptionsUtils:Spacer(9),
-                            sortObjectives = {
-                                type = "select",
-                                order = 10,
-                                values = function()
-                                    return {
-                                        ['byComplete'] = l10n('By %% Complete'),
-                                        ['byCompleteReversed'] = l10n('By %% Complete (Reversed)'),
-                                        ['byLevel'] = l10n('By Level'),
-                                        ['byLevelReversed'] = l10n('By Level (Reversed)'),
-                                        ['byLatest'] = l10n('By Latest'),
-                                        ['byLatestReversed'] = l10n('By Latest (Reversed)'),
-                                        ['byProximity'] = l10n('By Proximity'),
-                                        ['byProximityReversed'] = l10n('By Proximity (Reversed)'),
-                                        ['byZone'] = l10n('By Zone'),
-                                        ['byZonePlayerProximity'] = l10n('By Zone Prox'),
-                                        ['byZonePlayerProximityReversed'] = l10n('By Zone Prox (Reversed)'),
-                                    }
-                                end,
-                                style = 'dropdown',
-                                name = function() return l10n('Objective Sorting') end,
-                                desc = function() return l10n('How Objectives are sorted in the Questie Tracker.') end,
-                                disabled = function() return not Questie.db.profile.trackerEnabled end,
-                                get = function() return Questie.db.profile.trackerSortObjectives end,
-                                set = function(_, key)
-                                    Questie.db.profile.trackerSortObjectives = key
-                                    QuestieTracker:Update()
-                                end
-                            },
                         },
                     },
                 }
+            },
+            group_sorting = {
+                type = "group",
+                order = 6.5,
+                inline = true,
+                name = function() return l10n("Sorting") end,
+                disabled = function() return not Questie.db.profile.trackerEnabled end,
+                args = {
+                    zoneSort = {
+                        type = "select",
+                        order = 1,
+                        width = 1.3,
+                        name = function() return l10n("Zone Sorting") end,
+                        desc = function() return l10n('How the zones are ordered in the Questie Tracker.\n\n"None" lists all Quests under one header.') end,
+                        values = function()
+                            return {none = l10n("None"), alphabetical = l10n("By Name"), proximity = l10n("By Proximity")}
+                        end,
+                        sorting = {"none", "alphabetical", "proximity"},
+                        get = function() return Questie.db.profile.trackerZoneSort end,
+                        set = function(_, value)
+                            Questie.db.profile.trackerZoneSort = value
+                            QuestieTracker:Update(true)
+                            QuestieOptions:RefreshIfShown()
+                        end,
+                    },
+                    questSort = {
+                        type = "select",
+                        order = 2,
+                        width = 1.3,
+                        name = function() return l10n("Quest Sorting") end,
+                        desc = function() return l10n("How the Quests under a header are ordered in the Questie Tracker.") end,
+                        values = function()
+                            return {level = l10n("By Level"), complete = l10n("By %% Complete"),
+                                latest = l10n("By Latest"), proximity = l10n("By Proximity")}
+                        end,
+                        sorting = {"level", "complete", "latest", "proximity"},
+                        get = function() return Questie.db.profile.trackerQuestSort end,
+                        set = function(_, value)
+                            Questie.db.profile.trackerQuestSort = value
+                            QuestieTracker:Update(true)
+                        end,
+                    },
+                    rowBreak = {type = "description", order = 3, name = "", width = "full"},
+                    reverseZoneSpace = QuestieOptionsUtils:HorizontalSpacer(4, 1.3, function()
+                        return Questie.db.profile.trackerZoneSort ~= "none"
+                    end),
+                    reverseZones = {
+                        type = "toggle",
+                        order = 4,
+                        width = 1.3,
+                        name = function() return l10n("Reverse Zone Sorting") end,
+                        desc = function() return l10n("If checked, the zones are listed in the opposite order.") end,
+                        hidden = function() return Questie.db.profile.trackerZoneSort == "none" end,
+                        get = function() return Questie.db.profile.trackerZoneSortReversed end,
+                        set = function(_, value)
+                            Questie.db.profile.trackerZoneSortReversed = value
+                            QuestieTracker:Update(true)
+                        end,
+                    },
+                    reverseQuests = {
+                        type = "toggle",
+                        order = 5,
+                        width = 1.3,
+                        name = function() return l10n("Reverse Quest Sorting") end,
+                        desc = function() return l10n("If checked, the Quests under a header are ordered in the opposite order.") end,
+                        get = function() return Questie.db.profile.trackerQuestSortReversed end,
+                        set = function(_, value)
+                            Questie.db.profile.trackerQuestSortReversed = value
+                            QuestieTracker:Update(true)
+                        end,
+                    },
+                },
             },
             group_tracker = {
                 type = "group",

@@ -376,9 +376,11 @@ loader:ImportModule("IsleOfQuelDanas").localizedPhaseNames = {[1] = "Phase 1", [
 local sourceFile = assert(io.open("Modules/Options/QuestieOptions.lua", "r"))
 local controllerSource = sourceFile:read("*a"):gsub("\r\n", "\n")
 sourceFile:close()
-for _, method in ipairs({"GetProfileValue", "SetProfileValue"}) do
+for _, method in ipairs({"GetProfileValue", "SetProfileValue", "RefreshIfShown"}) do
     local code = assert(controllerSource:match("(function QuestieOptions:" .. method .. "%([^%)]*%).-\nend)"))
-    compile('local QuestieOptions = QuestieLoader:ImportModule("QuestieOptions")\n' .. code, "production option accessors")()
+    compile('local QuestieOptions = QuestieLoader:ImportModule("QuestieOptions")\n'
+        .. 'local QuestieOptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")\n'
+        .. code, "production option handlers")()
 end
 loadFile("Modules/Options/QuestieOptionsDefaults.lua")
 db:RegisterDefaults(loader:ImportModule("QuestieOptionsDefaults"):Load())
@@ -655,6 +657,33 @@ for key in pairs(actualTabs) do
 end
 equal(renderedTabs, 7, "all production tab definitions validate and render through the real AceConfigDialog")
 groups = groups + 1
+
+do
+    engine:SelectCategory("actual_tracker"); tick()
+    local tracker = loader:ImportModule("QuestieTracker")
+    local oldUpdate = tracker.Update
+    tracker.Update = function(_, force) equal(force, true, "sorting refreshes immediately") end
+    local zoneSort, questSort = control("zoneSort"), control("questSort")
+    local at = geometry(zoneSort.parent.children, 548)
+    local zoneX, zoneY = at(zoneSort)
+    local questX, questY = at(questSort)
+    assert(questX > zoneX and questY == zoneY, "sort dropdowns share a row")
+    local reverseZoneX, reverseZoneY = at(control("reverseZones"))
+    local reverseQuestX, reverseQuestY = at(control("reverseQuests"))
+    assert(reverseZoneX == zoneX and reverseQuestX == questX and reverseZoneY == reverseQuestY and reverseZoneY < zoneY,
+        "each reverse control is under its own dropdown")
+
+    zoneSort:Fire("OnValueChanged", "none"); tick()
+    assert(not pcall(control, "reverseZones"), "None hides reverse zone sorting")
+    at = geometry(control("questSort").parent.children, 548)
+    near(at(control("reverseQuests")), questX, "quest reverse keeps its column with no zone sort")
+    control("questSort"):Fire("OnValueChanged", "complete"); tick()
+    control("zoneSort"):Fire("OnValueChanged", "alphabetical"); tick()
+    equal(control("questSort").value, "complete", "changing the zone sort preserves the quest sort")
+    assert(control("reverseZones"), "selecting a zone sort restores its reverse control")
+    tracker.Update = oldUpdate
+    groups = groups + 1
+end
 
 for _, width in ipairs({548, 568, 708}) do
     engine:SelectCategory("actual_general"); tick()
