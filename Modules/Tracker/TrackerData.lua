@@ -47,8 +47,9 @@ end
 ---Compare display inputs for both database quests and native-only quests.
 ---Explicit UI/settings updates bypass this optimization; countdown seconds do not affect layout.
 ---@param quests table<QuestId, Quest> @The already refreshed display records, shared with quest ordering.
+---@param zoneMatches table<QuestId, boolean>?
 ---@return number
-function TrackerData.GetLayoutRevision(quests)
+function TrackerData.GetLayoutRevision(quests, zoneMatches)
     for id, quest in pairs(quests) do
         local complete = quest:IsComplete()
         local items, usableWhenComplete = TrackerUtils:GetQuestItemButtonState(quest, complete)
@@ -56,7 +57,8 @@ function TrackerData.GetLayoutRevision(quests)
         AppendSignature(parts, quest.NativeOnly, quest.name, quest.level, quest.zoneName, quest.zoneOrSort,
             complete, quest.isComplete, quest.isDaily, quest.objectivesLoaded,
             not quest.NativeOnly and QuestieLib:GetQuestTypeSuffix(id) or "",
-            TrackerUtils:GetCompletionText(quest), table.concat(items, ","), usableWhenComplete)
+            TrackerUtils:GetCompletionText(quest), table.concat(items, ","), usableWhenComplete,
+            zoneMatches and zoneMatches[id])
         local cached = QuestLogCache.questLog_DO_NOT_MODIFY[id]
         AppendObjectives(parts, quest.Objectives, cached and cached.objectives)
         local signature = table.concat(parts)
@@ -179,6 +181,79 @@ function TrackerData.IsQuestShown(questId, complete, timedQuest)
     return (complete ~= 1 or profile.trackerShowCompleteQuests or timedQuest)
         and ((profile.autoTrackQuests and not char.AutoUntrackedQuests[questId])
             or (not profile.autoTrackQuests and char.TrackedQuests[questId]))
+end
+
+local function HasSpawnsInZone(spawns, zoneId)
+    for areaId in pairs(spawns or {}) do
+        if QuestieCompat.GetZoneIdForArea(areaId) == zoneId then
+            return true
+        end
+    end
+    return false
+end
+
+-- Return nil when none of the unfinished objectives have a known location.
+local function GetObjectiveZoneMatch(objectives, zoneId)
+    local hasLocations = false
+    for _, objective in pairs(objectives or {}) do
+        if not objective.Completed then
+            for _, spawn in pairs(objective.spawnList or {}) do
+                if HasSpawnsInZone(spawn.Spawns, zoneId) then
+                    return true
+                end
+                if spawn.Spawns and next(spawn.Spawns) then
+                    hasLocations = true
+                end
+            end
+        end
+    end
+    if hasLocations then return false end
+end
+
+local function IsQuestInZone(quest, zoneId)
+    local questZone = quest.zoneOrSort
+    if questZone and questZone > 0 and QuestieCompat.GetZoneIdForArea(questZone) == zoneId then
+        return true
+    end
+
+    local hasLocations = false
+    local complete = quest:IsComplete()
+    if complete == 1 or (complete ~= -1 and quest.isComplete == true) then
+        -- Match the finisher selected for this quest's turn-in marker.
+        local finisher = quest.Finisher
+        local target
+        if finisher and finisher.Type == "monster" then
+            target = QuestieDB:GetNPC(finisher.Id)
+        elseif finisher and finisher.Type == "object" then
+            target = QuestieDB:GetObject(finisher.Id)
+        end
+        if target and target.spawns and next(target.spawns) then
+            return HasSpawnsInZone(target.spawns, zoneId)
+        end
+    else
+        local objectiveMatch = GetObjectiveZoneMatch(quest.Objectives, zoneId)
+        if objectiveMatch then return true end
+        local specialMatch = GetObjectiveZoneMatch(quest.SpecialObjectives, zoneId)
+        if specialMatch then return true end
+        hasLocations = objectiveMatch ~= nil or specialMatch ~= nil
+    end
+
+    if hasLocations or (questZone and questZone > 0) then return false end
+
+    -- Native-only quests can have a localized log header without database locations.
+    local headerZone = quest.zoneName and QuestieCompat.GetZoneIdByName(quest.zoneName)
+    return not headerZone or headerZone == zoneId
+end
+
+function TrackerData.GetCurrentZoneMatches(quests)
+    local zoneId = QuestiePlayer:GetCurrentZoneId()
+    if not zoneId or zoneId == 0 then return nil end
+
+    local matches = {}
+    for id, quest in pairs(quests) do
+        matches[id] = IsQuestInZone(quest, zoneId)
+    end
+    return matches
 end
 
 function TrackerData.RemoveQuest(id)

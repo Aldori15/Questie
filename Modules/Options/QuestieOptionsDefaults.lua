@@ -104,6 +104,7 @@ function QuestieOptionsDefaults:Load()
             -- Tracker Settings Tab
             autoTrackQuests = true,
             trackerShowCompleteQuests = true,
+            trackerShowOnlyCurrentZoneQuests = false,
             trackerShowQuestLevel = true,
             collapseCompletedQuests = false,
             trackerShowQuestFocusButtons = true,

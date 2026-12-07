@@ -88,6 +88,14 @@ function TrackerVisibility.HandleZoneChanged()
             end
         end
     end
+
+    if Questie.db.profile.trackerShowOnlyCurrentZoneQuests then
+        QuestieCombatQueue:Queue(function()
+            if Questie.db.profile.trackerShowOnlyCurrentZoneQuests then
+                QuestieTracker:Update(true)
+            end
+        end)
+    end
 end
 
 ---@param enabled boolean

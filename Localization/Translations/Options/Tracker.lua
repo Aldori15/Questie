@@ -2,6 +2,30 @@
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local trackerOptionsLocales = {
+    ["Only Show Quests In Current Zone"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Nur Quests im aktuellen Gebiet anzeigen",
+        ["esES"] = "Mostrar solo misiones de la zona actual",
+        ["esMX"] = "Mostrar solo misiones de la zona actual",
+        ["frFR"] = "Afficher uniquement les quêtes de la zone actuelle",
+        ["koKR"] = "현재 지역의 퀘스트만 표시",
+        ["ptBR"] = "Mostrar apenas missões da zona atual",
+        ["ruRU"] = "Только задания текущей зоны",
+        ["zhCN"] = "只显示当前区域的任务",
+        ["zhTW"] = "只顯示目前區域的任務",
+    },
+    ["Show quests for your current zone in the Questie Tracker. Quests from other zones still appear on the map."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Der Questie-Tracker zeigt Quests für dein aktuelles Gebiet an. Quests aus anderen Gebieten bleiben auf der Karte sichtbar.",
+        ["esES"] = "Muestra las misiones de tu zona actual en el rastreador de Questie. Las misiones de otras zonas siguen apareciendo en el mapa.",
+        ["esMX"] = "Muestra las misiones de tu zona actual en el rastreador de Questie. Las misiones de otras zonas siguen apareciendo en el mapa.",
+        ["frFR"] = "Affiche les quêtes de votre zone actuelle dans le suivi de Questie. Les quêtes des autres zones restent visibles sur la carte.",
+        ["koKR"] = "퀘스티 추적기에 현재 지역의 퀘스트를 표시합니다. 다른 지역의 퀘스트는 지도에 계속 표시됩니다.",
+        ["ptBR"] = "Mostra as missões da sua zona atual no rastreador do Questie. As missões de outras zonas continuam visíveis no mapa.",
+        ["ruRU"] = "Показывает задания текущей зоны в трекере Questie. Задания других зон по-прежнему видны на карте.",
+        ["zhCN"] = "在 Questie 追踪器中显示当前区域的任务。其他区域的任务仍会显示在地图上。",
+        ["zhTW"] = "在 Questie 追蹤器中顯示目前區域的任務。其他區域的任務仍會顯示在地圖上。",
+    },
     ["This shortcut shares a Quest with your group."] = {
         ["enUS"] = true,
         ["deDE"] = "Dieser Shortcut teilt eine Quest mit deiner Gruppe.",

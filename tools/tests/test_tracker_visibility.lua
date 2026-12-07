@@ -378,4 +378,16 @@ do
     equal(s.clicks, 3, "manual collapse after restored expansion is not toggled again")
     groups = groups + 1
 end
+do
+    local s = setup({trackerShowOnlyCurrentZoneQuests = true})
+    s.combat = true
+    s.tracker.HandleZoneChanged(); s.flush()
+    equal(s.redraws, 0, "zone change waits for combat to end")
+    s.combat = false; s.flush()
+    equal(s.redraws, 1, "queued zone change redraws tracker")
+    s.profile.trackerShowOnlyCurrentZoneQuests = false
+    s.tracker.HandleZoneChanged(); s.flush()
+    equal(s.redraws, 1, "zone changes leave tracker alone when filter is off")
+    groups = groups + 1
+end
 print("Tracker visibility regressions passed (" .. groups .. " groups)")

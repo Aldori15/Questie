@@ -661,7 +661,8 @@ local function _Update(self, force, onlyIfChanged)
     end
 
     local quests = TrackerData.Refresh()
-    local revision = TrackerData.GetLayoutRevision(quests)
+    local zoneMatches = Questie.db.profile.trackerShowOnlyCurrentZoneQuests and TrackerData.GetCurrentZoneMatches(quests)
+    local revision = TrackerData.GetLayoutRevision(quests, zoneMatches)
     if onlyIfChanged and revision == layoutRevision then return end
     -- No-change checks must not throttle the next explicit update.
     lastTrackerUpdate = now
@@ -686,7 +687,8 @@ local function _Update(self, force, onlyIfChanged)
         local details = questDetails[questId]
         local quest = details.quest
         local complete = quest:IsComplete()
-        if TrackerData.IsQuestShown(questId, complete, quest.trackTimedQuest) and not Questie.db.char.collapsedZones[details.zoneName] then
+        if (not zoneMatches or zoneMatches[questId]) and TrackerData.IsQuestShown(questId, complete, quest.trackTimedQuest)
+            and not Questie.db.char.collapsedZones[details.zoneName] then
             questTitlesShown = true
             local timedQuest = quest.trackTimedQuest
             local minimizable = complete == 1 or complete == -1 or (#quest.Objectives == 0 and quest.isComplete == true)
@@ -724,7 +726,7 @@ local function _Update(self, force, onlyIfChanged)
             local timeRemainingString, timeRemaining = TrackerQuestTimers:GetRemainingTime(quest, nil, true)
             local timedQuest = quest.trackTimedQuest
 
-            if TrackerData.IsQuestShown(questId, complete, timedQuest) then
+            if (not zoneMatches or zoneMatches[questId]) and TrackerData.IsQuestShown(questId, complete, timedQuest) then
                 -- Add Quest Zones
                 if zoneCheck ~= zoneName then
                     firstQuestInZone = true

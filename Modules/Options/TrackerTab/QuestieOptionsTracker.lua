@@ -7,6 +7,7 @@ local QuestieOptions = QuestieLoader:ImportModule("QuestieOptions")
 local QuestieOptionsUtils = QuestieLoader:ImportModule("QuestieOptionsUtils")
 ---@type QuestieTracker
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
+local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 ---@type TrackerBaseFrame
 local TrackerBaseFrame = QuestieLoader:ImportModule("TrackerBaseFrame")
 ---@type TrackerFadeTicker
@@ -159,6 +160,18 @@ function QuestieOptions.tabs.tracker:Initialize()
                         set = function(_, value)
                             Questie.db.profile.trackerShowQuestLevel = value
                             QuestieTracker:Update()
+                        end
+                    },
+                    showOnlyCurrentZoneQuests = {
+                        type = "toggle",
+                        order = 3,
+                        width = 1.5,
+                        name = function() return l10n('Only Show Quests In Current Zone') end,
+                        desc = function() return l10n('Show quests for your current zone in the Questie Tracker. Quests from other zones still appear on the map.') end,
+                        get = function() return Questie.db.profile.trackerShowOnlyCurrentZoneQuests end,
+                        set = function(_, value)
+                            Questie.db.profile.trackerShowOnlyCurrentZoneQuests = value
+                            QuestieCombatQueue:Queue(QuestieTracker.Update, QuestieTracker, true)
                         end
                     },
                     listAchievementsFirst = {

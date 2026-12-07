@@ -1283,16 +1283,25 @@ function QuestieCompat.GetCurrentAreaId()
     return nil
 end
 
----Returns the player's current AzerothCore AreaTable parent zone ID.
----@return number?
-function QuestieCompat.GetCurrentZoneId()
-    local areaId = QuestieCompat.GetCurrentAreaId()
+---Use the same parent zone for the player and for quest locations.
+function QuestieCompat.GetZoneIdForArea(areaId)
     if not areaId then
         return nil
     end
 
     local subZoneToParentZone = ZoneDB.private and ZoneDB.private.subZoneToParentZone
     return subZoneToParentZone and subZoneToParentZone[areaId] or areaId
+end
+
+function QuestieCompat.GetZoneIdByName(name)
+    EnsureLocalizedZoneNameMappings()
+    return QuestieCompat.GetZoneIdForArea(zoneNameToAreaId[name])
+end
+
+---Returns the player's current AzerothCore AreaTable parent zone ID.
+---@return number?
+function QuestieCompat.GetCurrentZoneId()
+    return QuestieCompat.GetZoneIdForArea(QuestieCompat.GetCurrentAreaId())
 end
 
 -- maps mapAreaID to Zone and Continent index

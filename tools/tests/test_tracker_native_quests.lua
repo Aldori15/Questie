@@ -102,6 +102,40 @@ equal(quests[100], known, "Known map object identity retained")
 equal(module("QuestiePlayer").currentQuestlog[900001], nil, "Native display cannot enter map object storage")
 equal(quests[900001].zoneName, "Zone A", "Hidden quest resolves header ordinal")
 equal(quests[900002].zoneName, "Zone B", "Second hidden header is not a log index")
+do
+    local zoneId = 100
+    module("QuestiePlayer").GetCurrentZoneId = function() return zoneId end
+    env.QuestieCompat.GetZoneIdForArea = function(areaId) return areaId == 101 and 100 or areaId end
+    env.QuestieCompat.GetZoneIdByName = function(name) return ({["Zone A"] = 100, ["Zone B"] = 200})[name] end
+    module("QuestieDB").GetNPC = function() return {spawns = {[100] = {{1, 1}}}} end
+    module("QuestieDB").GetObject = function() return {spawns = {[200] = {{1, 1}}}} end
+
+    local localObjective = {spawnList = {{Spawns = {[101] = {{1, 1}}}}}}
+    local crossZone = {zoneOrSort = 200, Objectives = {localObjective}, IsComplete = function() return 0 end}
+    local completed = {zoneOrSort = 200, Objectives = {localObjective}, Finisher = {Type = "object", Id = 10},
+        IsComplete = function() return 1 end}
+    local category = {zoneOrSort = -81, SpecialObjectives = {{spawnList = {{Spawns = {}}}}},
+        IsComplete = function() return 0 end}
+    local candidates = {[100] = known, [1] = crossZone, [2] = completed, [3] = category,
+        [900001] = quests[900001], [900002] = quests[900002]}
+    local matches = data.GetCurrentZoneMatches(candidates)
+    equal(matches[100], true, "Quest's zone matches")
+    equal(matches[1], true, "Open objective in a local subzone matches")
+    equal(matches[2], false, "Completed quest has an object finisher elsewhere")
+    equal(matches[3], true, "Empty spawns do not place a category quest")
+    equal(matches[900001], true, "Native local header matches")
+    equal(matches[900002], false, "Native remote header is filtered")
+
+    crossZone.Objectives, crossZone.SpecialObjectives = {}, {localObjective}
+    completed.Finisher = {Type = "monster", Id = 11}
+    equal(data.GetCurrentZoneMatches(candidates)[1], true, "Unfinished special objective matches")
+    localObjective.Completed = true
+    matches = data.GetCurrentZoneMatches(candidates)
+    equal(matches[1], false, "Finished special objective no longer matches")
+    equal(matches[2], true, "Completed quest has an NPC finisher here")
+    zoneId = 0
+    equal(data.GetCurrentZoneMatches(candidates), nil, "Unknown zone leaves tracker unfiltered")
+end
 useHeaderLogIndex = true
 equal(data.Refresh()[900002].zoneName, "Zone B", "Native header keys also work when the client returns log indices")
 useHeaderLogIndex = false
