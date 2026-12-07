@@ -505,12 +505,21 @@ end
 
 function QuestieQuest:HideQuest(id)
     Questie.db.char.hidden[id] = true
-    AvailableQuests.RemoveQuest(id)
+    MapIconVisibility.RefreshQuestPins(id)
+    if not QuestiePlayer.currentQuestlog[id] then
+        AvailableQuests.RemoveAvailableQuest(id)
+    end
     CommsVisibility:ScheduleSnapshot("HIDE_QUEST")
 end
 
 function QuestieQuest:UnhideQuest(id)
     Questie.db.char.hidden[id] = nil
+    MapIconVisibility.RefreshQuestPins(id)
+    local quest = QuestiePlayer.currentQuestlog[id]
+    if type(quest) == "table" then
+        if self:KeepsUntrackedTurnIn(id) then self:AddFinisher(quest) end
+        _UpdateOptionalTravelHints(quest)
+    end
     CommsVisibility:ScheduleSnapshot("UNHIDE_QUEST")
     AvailableQuests.CalculateAndDrawAll()
 end
@@ -741,8 +750,7 @@ function QuestieQuest:RefreshNPCSpawns(changedNpcs)
                 end
             end
             _UnloadQuestFrames(questId, function()
-                if QuestiePlayer.currentQuestlog[questId] == quest and _IsQuestInLog(questId)
-                    and not Questie.db.char.hidden[questId] then
+                if QuestiePlayer.currentQuestlog[questId] == quest and _IsQuestInLog(questId) then
                     if self:KeepsUntrackedTurnIn(questId) or (quest:IsComplete() == 1 and self:ShouldShowQuestNotes(questId)) then
                         self:AddFinisher(quest)
                     elseif quest:IsComplete() == 0 and self:ShouldShowQuestNotes(questId) then

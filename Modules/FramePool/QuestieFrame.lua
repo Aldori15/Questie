@@ -557,6 +557,8 @@ function _QuestieFrame:ShouldBeHidden()
     local isMinimap = self.miniMapIcon
     local isObjective = iconType == "monster" or iconType == "object" or iconType == "event" or iconType == "item"
 
+    if Questie.db.char.hidden and Questie.db.char.hidden[questId] then return true end
+
     if profile.hideUnfocusedQuestObjectiveIcons and isObjective then
         local focus = Questie.db.char.TrackerFocus
         local focusType = type(focus)

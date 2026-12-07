@@ -48,7 +48,7 @@ local function harness(secondsPerDraw)
     loadModule("Modules/Map/QuestieMap.lua")
     local pool, map = modules.QuestieFramePool, modules.QuestieMap
     map.utils.SetDrawOrder = noop
-    return {pool = pool, map = map, visible = visible, db = env.Questie.db, env = env, module = module, draw = function(frame, id, surface)
+    return {pool = pool, map = map, visible = visible, db = env.Questie.db, env = env, module = module, loadModule = loadModule, draw = function(frame, id, surface)
         frame.data = {Id = id}
         map:QueueDraw(surface, env.Questie, frame)
     end}
@@ -87,6 +87,59 @@ end
 checkDrawBudget(0.0003, 50, 27)
 checkDrawBudget(0, 260, 250)
 checkDrawBudget(nil, 50, 24)
+
+do
+    local h = harness()
+    h.loadModule("Modules/Map/MapIconVisibility.lua")
+    h.loadModule("Modules/Quest/QuestieQuest.lua")
+    local db, profile = h.module("QuestieDB"), h.db.profile
+    profile.enabled, profile.enableMapIcons, profile.enableMiniMapIcons = true, true, true
+    h.db.char.hidden = {}
+    for _, method in ipairs({"IsRepeatable", "IsActiveEventQuest", "IsDungeonQuest", "IsRaidQuest", "IsPvPQuest"}) do
+        db[method] = function() return false end
+    end
+    h.module("QuestieIconVisibility").IsEnabled = function(_, _, isMinimap) return not isMinimap or profile.enableMiniMapIcons end
+    h.module("QuestiePlayer").currentQuestlog = {[844] = {}}
+    h.module("CommsVisibility").ScheduleSnapshot = noop
+    local removed, calculated = 0, 0
+    h.module("AvailableQuests").RemoveAvailableQuest = function() removed = removed + 1 end
+    h.module("AvailableQuests").CalculateAndDrawAll = function() calculated = calculated + 1 end
+
+    local methods = h.module("QuestieFrame").private
+    local function pin(kind, minimap)
+        local frame = h.pool:GetFrame()
+        frame.data = {Id = 844, Type = kind, QuestData = {}}
+        frame.ShouldBeHidden, frame.FakeShow, frame.FakeHide = methods.ShouldBeHidden, methods.FakeShow, methods.FakeHide
+        frame.Show = function(self) h.visible[self] = true end
+        frame.Hide = function(self) h.visible[self] = false end
+        frame.IsShown = function(self) return h.visible[self] end
+        frame.FadeIn, frame.FadeOut = noop, noop
+        frame.miniMapIcon = minimap
+        local name = frame:GetName()
+        h.env[name] = frame
+        h.map.questIdFrames[844] = h.map.questIdFrames[844] or {}
+        h.map.questIdFrames[844][name] = name
+        frame:Show()
+        return frame
+    end
+    local objective, finisher = pin("monster", false), pin("complete", true)
+    local quest = h.module("QuestieQuest")
+    quest:HideQuest(844)
+    equal(h.visible[objective], false, "hiding a logged quest immediately hides its objective")
+    equal(h.visible[finisher], false, "hiding a logged quest immediately hides its turn-in")
+    equal(removed, 0, "hiding a logged quest keeps its existing pins for restoration")
+    local redraw = pin("complete", false)
+    equal(redraw:ShouldBeHidden(), true, "newly drawn pins honor the hidden quest preference")
+    redraw:FakeHide()
+    profile.enableMiniMapIcons = false
+    quest:UnhideQuest(844)
+    equal(h.visible[objective], true, "unhide immediately restores existing pins")
+    equal(h.visible[redraw], true, "unhide restores pins drawn while hidden")
+    equal(h.visible[finisher], false, "unhide respects the disabled minimap surface")
+    equal(calculated, 1, "unhide still refreshes available quests")
+    quest:HideQuest(868)
+    equal(removed, 1, "hiding an unaccepted quest removes its available starter")
+end
 
 for _, surface in ipairs({"MAP", "MINIMAP"}) do
     local h = harness()

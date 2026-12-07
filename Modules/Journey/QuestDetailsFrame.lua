@@ -116,6 +116,30 @@ local function _AddLinkedQuestParagraph(frame, lookup, header)
     end
 end
 
+local function _GetRequiredFaction(races)
+    if not races or races == 0 then return end
+
+    local alliance = bit.band(races, QuestieDB.raceKeys.ALL_ALLIANCE) ~= 0
+    local horde = bit.band(races, QuestieDB.raceKeys.ALL_HORDE) ~= 0
+    if alliance ~= horde then
+        return alliance and "Alliance" or "Horde"
+    end
+end
+
+local function _AddAlternativePrerequisites(container, quest, alternatives)
+    local faction = _GetRequiredFaction(quest.requiredRaces) or QuestiePlayer.faction
+    local shown = {}
+    for _, id in pairs(alternatives) do
+        local requiredFaction = _GetRequiredFaction(QuestieDB.QueryQuestSingle(math.abs(id), "requiredRaces"))
+        if not faction or not requiredFaction or faction == requiredFaction then
+            shown[#shown + 1] = id
+        end
+    end
+
+    QuestieJourneyUtils:Spacer(container)
+    _AddLinkedQuestParagraph(container, #shown > 0 and shown or alternatives, l10n("Requires one of these quests to be finished"))
+end
+
 local function _GetQuestDisplayName(quest)
     if quest.name and quest.name ~= "" then
         return quest.name
@@ -442,15 +466,13 @@ function QuestDetailsFrame:Draw(container, quest)
     ServerProgress:AddQuestDetails(container, quest.Id)
 
     if quest.preQuestSingle and next(quest.preQuestSingle) then
-        QuestieJourneyUtils:Spacer(container)
-        _AddLinkedQuestParagraph(container, quest.preQuestSingle, l10n("Requires one of these quests to be finished"))
+        _AddAlternativePrerequisites(container, quest, quest.preQuestSingle)
     end
 
     if quest.preQuestGroup and next(quest.preQuestGroup) then
         local alternatives = QuestieDB.GetQuestGroupPrerequisiteAlternatives(quest.Id)
         if alternatives then
-            QuestieJourneyUtils:Spacer(container)
-            _AddLinkedQuestParagraph(container, alternatives, l10n("Requires one of these quests to be finished"))
+            _AddAlternativePrerequisites(container, quest, alternatives)
         end
         QuestieJourneyUtils:Spacer(container)
         local heading = alternatives and l10n("Or complete all of these quests") or l10n("Requires all of these quests to be finished")

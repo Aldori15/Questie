@@ -512,18 +512,11 @@ function _QuestieJourney.questsByFaction:CollectFactionQuests(factionId)
                     -- if this is modified, also make sure the changes are reflected in the other file(s)
                     local requiredRaces = QuestieDB.QueryQuestSingle(questId, "requiredRaces")
                     if (not Questie.db.char.complete[questId]) and ((not hiddenQuests[questId]) or hiddenQuests[questId] == HIDE_ON_MAP) and (QuestiePlayer.HasRequiredRace(requiredRaces)) then
-                        -- some childQuest remain completed after abandoning and retaking parentQuest
-                        -- here we are checking against 
-                        local childQuestExclusiveTo = QuestieDB.QueryQuestSingle(questId, "exclusiveTo")
-                        local blockedByExclusiveTo = false
-                        for _, exclusiveToQuestId in pairs(childQuestExclusiveTo or {}) do
-                            if QuestiePlayer.currentQuestlog[exclusiveToQuestId] or Questie.db.char.complete[exclusiveToQuestId] then
-                                tinsert(factionTree[4].children, temp)
-                                completedCounter = completedCounter + 1
-                                blockedByExclusiveTo = true
-                            end
-                        end
-                        if (not blockedByExclusiveTo) then
+                        local exclusive = QuestieDB.QueryQuestSingle(questId, "exclusiveTo")
+                        if QuestieDB:IsExclusiveQuestInQuestLogOrComplete(exclusive) then
+                            tinsert(factionTree[6].children, temp)
+                            unobtainableCounter = unobtainableCounter + 1
+                        else
                             local isPreQuestSingleFulfilled = true
                             local isPreQuestGroupFulfilled = true
 
@@ -588,61 +581,18 @@ function _QuestieJourney.questsByFaction:CollectFactionQuests(factionId)
                 elseif returnReason == DoableStates.PARENT_INACTIVE then -- inactive parent
                     local parentQuest = QuestieDB.QueryQuestSingle(questId, "parentQuest")
                     if Questie.db.char.complete[parentQuest] then
-                        tinsert(factionTree[4].children, temp)
-                        completedCounter = completedCounter + 1
+                        tinsert(factionTree[6].children, temp)
+                        unobtainableCounter = unobtainableCounter + 1
                     else
                         tinsert(factionTree[5].children, temp)
                         if not QuestieDB.IsRepeatable(questId) then
                             prequestMissingCounter = prequestMissingCounter + 1
                         end
                     end
-                elseif returnReason == DoableStates.NEXTQUESTINCHAIN_ACTIVE_OR_COMPLETED then -- nextQuestInChain completed or in quest log
+                elseif returnReason == DoableStates.NEXTQUESTINCHAIN_ACTIVE_OR_COMPLETED
+                    or returnReason == DoableStates.EXCLUSIVE_COMPLETED or returnReason == DoableStates.EXCLUSIVE_IN_QUEST_LOG then
                     tinsert(factionTree[6].children, temp)
                     unobtainableCounter = unobtainableCounter + 1
-                elseif returnReason == DoableStates.EXCLUSIVE_COMPLETED or returnReason == DoableStates.EXCLUSIVE_IN_QUEST_LOG then -- exclusive quest completed or in quest log
-                    local nextQuestInChain = QuestieDB.QueryQuestSingle(questId, "nextQuestInChain")
-                    local preQuestSingle = QuestieDB.QueryQuestSingle(questId, "preQuestSingle")
-                    local questDecidedCategory = false
-                    -- checking for cases where the exclusiveTo is on the same level as other preQuestSingle values
-                    if preQuestSingle then
-                        for i = 1, #preQuestSingle do
-                            local exclusivePreQuests = QuestieDB.QueryQuestSingle(preQuestSingle[i], "exclusiveTo")
-                            if exclusivePreQuests then
-                                for _, exclusivePreQuestId in pairs(exclusivePreQuests) do
-                                    if not questDecidedCategory and (Questie.db.char.complete[exclusivePreQuestId] or QuestiePlayer.currentQuestlog[exclusivePreQuestId]) then
-                                        tinsert(factionTree[6].children, temp)
-                                        unobtainableCounter = unobtainableCounter + 1
-                                        questDecidedCategory = true
-                                        break
-                                    end
-                                end
-                            end
-                        end
-                    end
-                    -- checking for cases where the exclusiveTo is on the same level as other nextQuestInChain values
-                    if nextQuestInChain and nextQuestInChain ~= 0 then
-                        local exclusiveFollowups = QuestieDB.QueryQuestSingle(nextQuestInChain, "exclusiveTo")
-                        if exclusiveFollowups then
-                            for _, exclusiveFollowupId in pairs(exclusiveFollowups) do
-                                if not questDecidedCategory and (Questie.db.char.complete[exclusiveFollowupId] or QuestiePlayer.currentQuestlog[exclusiveFollowupId]) then
-                                    tinsert(factionTree[6].children, temp)
-                                    unobtainableCounter = unobtainableCounter + 1
-                                    questDecidedCategory = true
-                                    break
-                                end
-                            end
-                        end
-                    end
-                    -- "Regular" exclusives
-                    if not questDecidedCategory then
-                        if QuestieDB.IsRepeatable(questId) then
-                            tinsert(factionTree[6].children, temp)
-                            unobtainableCounter = unobtainableCounter + 1
-                        else
-                            tinsert(factionTree[4].children, temp)
-                            completedCounter = completedCounter + 1
-                        end
-                    end
                 elseif returnReason == DoableStates.MISSING_DAILY then -- not today's daily quest
                     tinsert(factionTree[6].children, temp)
                     unobtainableCounter = unobtainableCounter + 1

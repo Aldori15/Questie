@@ -144,6 +144,15 @@ function MapIconVisibility.HideQuestIcons()
     _HideQuestIcons()
 end
 
+function MapIconVisibility.RefreshQuestPins(questId)
+    local frames = {[questId] = QuestieMap.questIdFrames[questId]}
+    if Questie.db.char.hidden[questId] then
+        _HideQuestIcons(frames)
+    else
+        _ShowQuestIcons(frames)
+    end
+end
+
 function MapIconVisibility.HideManualIcons()
     for category, townsfolk in pairs(QuestieMap.manualFrames) do
         for _, frameList in pairs(townsfolk) do

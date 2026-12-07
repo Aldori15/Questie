@@ -27,7 +27,7 @@ env.QuestieCompat = {HBDPins = {}}
 env.Questie = {LOWLEVEL_NONE = 1, LOWLEVEL_ALL = 2}
 run(read("Modules/Options/QuestieOptionsDefaults.lua"), "@Modules/Options/QuestieOptionsDefaults.lua")
 local profile = module("QuestieOptionsDefaults"):Load().profile
-env.Questie.db = {profile = profile}
+env.Questie.db = {profile = profile, char = {}}
 equal(profile.showAvailableQuests, true, "new profiles enable the available-quest master switch")
 run(read("Modules/QuestieIconVisibility.lua"), "@Modules/QuestieIconVisibility.lua")
 run(read("Modules/FramePool/QuestieFrame.lua"), "@Modules/FramePool/QuestieFrame.lua")

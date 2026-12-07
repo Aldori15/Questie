@@ -4,7 +4,7 @@ local function equal(actual, expected, label)
 end
 local function noop() end
 local env = setmetatable({}, {__index = _G})
-env._G, env.abs = env, math.abs
+env._G, env.abs, env.tinsert = env, math.abs, table.insert
 env.string = setmetatable({trim = function(value) return tostring(value):match("^%s*(.-)%s*$") end}, {__index = string})
 local modules, widgets, links, rendered, chat = {}, {}, {}, {}, {}
 local shift, tooltipShown = false, false
@@ -82,6 +82,13 @@ lib.GetColoredQuestName = function(_, id) return "Quest " .. id end
 module("QuestieLink").GetQuestInsertStringById = function(_, id) return "335-link:" .. id end
 local db = module("QuestieDB")
 local player = module("QuestiePlayer")
+db.raceKeys = {ALL_ALLIANCE = 1101, ALL_HORDE = 690}
+env.bit = {band = function(left, right)
+    for mask = 0, 10 do
+        if math.floor(left / 2^mask) % 2 == 1 and math.floor(right / 2^mask) % 2 == 1 then return 1 end
+    end
+    return 0
+end}
 player.HasRequiredRace = function(race) return race ~= 2 end
 player.HasRequiredClass = function(class) return class ~= 4 end
 db.GetQuestUnlocks = noop
@@ -142,6 +149,31 @@ for offset, id in ipairs({2847, 2848, 2849, 2850}) do
 end
 
 local originalQuery = db.QueryQuestSingle
+do
+    local races = {[40] = 1, [41] = 2, [42] = 0}
+    db.QueryQuestSingle = function(id, key)
+        if key == "requiredRaces" then return races[id] end
+        return originalQuery(id, key)
+    end
+    player.faction = "Alliance"
+    local container = create(nil, "SimpleGroup")
+    drawQuest(details, container, {Id = 5, name = "Parent", preQuestSingle = {-40, 41, 42}})
+    local group = container.children[#container.children]
+    for _, child in ipairs(container.children) do
+        if child.title == "Requires one of these quests to be finished" then group = child end
+    end
+    equal(#group.children, 2, "opposite-faction alternative is filtered for a neutral quest")
+    equal(group.children[1]:GetUserData("id"), 40, "signed same-faction link is preserved")
+    equal(group.children[2]:GetUserData("id"), 42, "neutral alternative remains visible")
+
+    local first = #links + 1
+    drawQuest(details, create(nil, "SimpleGroup"), {Id = 5, name = "Parent", requiredRaces = 2, preQuestSingle = {40, 41}})
+    equal(#links, first, "quest faction takes precedence over player faction")
+    equal(links[first]:GetUserData("id"), 41, "viewer can still inspect the quest's own prerequisite")
+    drawQuest(details, create(nil, "SimpleGroup"), {Id = 5, name = "Parent", requiredRaces = 2, preQuestSingle = {40}})
+    equal(links[#links]:GetUserData("id"), 40, "a sole prerequisite remains visible")
+    player.faction = nil
+end
 db.QueryQuestSingle = function(id, key)
     if id == 5 and key == "nextQuestInChain" then return 6 end
     if id == 70 and key == "requiredClasses" then return 4 end
@@ -378,4 +410,46 @@ do
     journey:RefreshCompletionView()
     equal(draws, 2, "a closed Journey does not redraw")
 end
-print("Journey navigation, quest chains, difficulty, pooled trees, selection and completion refresh passed")
+do
+    local quests = {[101] = true, [102] = true, [103] = true, [104] = true, [4963] = true}
+    local states = {PARENT_ACTIVE = 1, PARENT_INACTIVE = 2, COMPLETED = 3, EXCLUSIVE_COMPLETED = 4, EXCLUSIVE_IN_QUEST_LOG = 5}
+    db.DoableStates = setmetatable(states, {__index = function() return -1 end})
+    db.QuestPointers = quests
+    db.QueryQuest = function() return {0} end
+    db.IsDoableVerbose = function(id) return nil, false, id == 4963 and states.EXCLUSIVE_IN_QUEST_LOG or id - 100 end
+    db.QueryQuestSingle = function(id, key)
+        if key == "exclusiveTo" then
+            if id == 4963 then return {4962} end
+            return {10, 11}
+        end
+        if key == "parentQuest" then return 12 end
+    end
+    db.IsExclusiveQuestInQuestLogOrComplete = function(_, ids)
+        for _, id in ipairs(ids or {}) do
+            if player.currentQuestlog[id] or env.Questie.db.char.complete[id] then return true end
+        end
+        return false
+    end
+    player.currentQuestlog = {[10] = true, [1799] = true, [4962] = true}
+    env.Questie.db.char.complete[11], env.Questie.db.char.complete[12] = true, true
+    lib.SortQuestIDsByLevel = function() return {{1, 101}, {1, 102}, {1, 103}, {1, 104}, {40, 4963}} end
+    module("QuestieQuestBlacklist").AQWarEffortQuests = {}
+    module("QuestieQuestBlacklist").ScourgeInvasionQuests = {}
+    module("QuestieJourneyFactions").BuildFactionIntroductionOrder = function() return {} end
+    loadModule("Modules/Journey/tabs/QuestsByZone/QuestsByZone.lua")
+    loadModule("Modules/Journey/tabs/QuestsByFaction/QuestsByFactions.lua")
+    journey.factionMap = {[1] = quests}
+
+    for _, tree in ipairs({journey.private.questsByZone:CategorizeQuests(quests), journey.private.questsByFaction:CollectFactionQuests(1)}) do
+        equal(#tree[4].children, 1, "only the quest actually completed is in Completed")
+        equal(tree[4].children[1].value, 103, "completed quest remains in Completed")
+        local unobtainable = {}
+        for _, entry in ipairs(tree[6].children) do unobtainable[entry.value] = true end
+        equal(#tree[6].children, 4, "blocked quests are counted once each in Unobtainable")
+        equal(unobtainable[101], true, "active parent's excluded child is unobtainable")
+        equal(unobtainable[102], true, "completed parent's uncompleted child is unobtainable")
+        equal(unobtainable[104], true, "a completed exclusive alternative makes the unchosen quest unobtainable")
+        equal(unobtainable[4963], true, "Shard of an Infernal is unobtainable with Shard of a Felhound active")
+    end
+end
+print("Journey navigation, prerequisites, quest categories and completion refresh passed")
