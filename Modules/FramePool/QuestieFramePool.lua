@@ -88,7 +88,7 @@ function QuestieFramePool:UpdateGlowConfig(mini, mode)
         end
     else
         for _, icon in pairs(usedFrames) do
-            if (mini and icon.miniMapIcon) or (not mini and not icon.miniMapIcon) then
+            if not icon.questHovered and ((mini and icon.miniMapIcon) or (not mini and not icon.miniMapIcon)) then
                 icon.glowTexture:Hide()
             end
         end

@@ -171,6 +171,31 @@ local fadeLogicTimerShown
 local fadeLogicCoroutine
 
 
+local hoveredQuestId, questHoverOwner
+
+function QuestieMap:IsQuestHovered(questId)
+    return questId ~= nil and questId == hoveredQuestId
+end
+
+local function SetQuestFrameHighlight(questId, highlighted)
+    if not questId then return end
+    QuestieMap:ForQuestFrames(questId, function(frame)
+        if frame.SetHoverHighlight and not frame.isManualIcon and frame.data and frame.data.Id == questId then
+            frame:SetHoverHighlight(highlighted and not frame._needsUnload)
+        end
+    end)
+end
+
+function QuestieMap:SetHoveredQuest(owner, questId)
+    if not questId and questHoverOwner ~= owner then return end
+    if hoveredQuestId ~= questId then
+        SetQuestFrameHighlight(hoveredQuestId, false)
+        hoveredQuestId = questId
+        SetQuestFrameHighlight(questId, true)
+    end
+    questHoverOwner = questId and owner or nil
+end
+
 --* TODO: How the frames are handled needs to be reworked, why are we getting them from _G
 --Get the frames for a quest, this returns all of the frames
 function QuestieMap:GetFramesForQuest(questId)

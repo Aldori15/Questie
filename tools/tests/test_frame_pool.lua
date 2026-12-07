@@ -40,7 +40,7 @@ local function harness()
     loadModule("Modules/Map/QuestieMap.lua")
     local pool, map = modules.QuestieFramePool, modules.QuestieMap
     map.utils.SetDrawOrder = noop
-    return {pool = pool, map = map, visible = visible, db = env.Questie.db, module = module, draw = function(frame, id, surface)
+    return {pool = pool, map = map, visible = visible, db = env.Questie.db, env = env, module = module, draw = function(frame, id, surface)
         frame.data = {Id = id}
         map:QueueDraw(surface, env.Questie, frame)
     end}
@@ -154,4 +154,62 @@ do
     end
 end
 
-print("Frame pool regressions passed (reuse, deferred draws and focused objective visibility)")
+do
+    local h = harness()
+    h.db.profile.alwaysGlowMap = true
+    local methods = h.module("QuestieFrame").private
+    local function texture()
+        return {SetVertexColor = function(self, r, g, b, a) self.r, self.g, self.b, self.a = r, g, b, a end,
+            GetVertexColor = function(self) return self.r, self.g, self.b, self.a end,
+            SetSize = function(self, w, height) self.width, self.height = w, height end,
+            ClearAllPoints = function(self) self.fillsFrame = false end, SetPoint = noop,
+            SetAllPoints = function(self) self.fillsFrame = true end, SetTexture = noop, SetTexCoord = noop,
+            Hide = function(self) self.shown = false end, Show = function(self) self.shown = true end}
+    end
+    local function pin(id, surface, mini)
+        local frame = h.pool:GetFrame()
+        frame.texture, frame.overlayTexture, frame.glowTexture = texture(), texture(), texture()
+        frame.SetHoverHighlight = methods.SetHoverHighlight
+        frame.GetWidth = function(self) return self.width or 16 end
+        frame.GetHeight = frame.GetWidth
+        frame.IsShown = function(self) return h.visible[self] == true end
+        frame.miniMapIcon = mini
+        h.draw(frame, id, surface)
+        frame.data.Type = "monster"
+        frame.data.ObjectiveData = {Color = {0.5, 0.25, 0.75}}
+        local name = frame:GetName()
+        h.env[name] = frame
+        h.map.questIdFrames[id] = h.map.questIdFrames[id] or {}
+        h.map.questIdFrames[id][name] = name
+        return frame
+    end
+    local world, mini = pin(844, "MAP", false), pin(844, "MINIMAP", true)
+    local other = pin(868, "MAP", false)
+    h.map.ProcessQueue()
+    local tracker, log = {}, {}
+    h.map:SetHoveredQuest(tracker, 844)
+    equal(world.glowTexture.r, 1, "hover makes world pin glow white")
+    equal(mini.glowTexture.shown, true, "same quest's minimap pin glows")
+    equal(other.questHovered, nil, "other quests do not highlight")
+    world.width = 20
+    methods.OnSizeChanged(world)
+    equal(world.texture.width, 24, "hovered artwork follows the pin size")
+    h.map:SetHoveredQuest(log, 844)
+    h.map:SetHoveredQuest(tracker)
+    equal(world.questHovered, true, "tracker leave cannot clear the quest log hover")
+    h.map:SetHoveredQuest(log)
+    equal(world.texture.fillsFrame, true, "leaving restores artwork anchors")
+    equal(world.glowTexture.r, 0.5, "leaving restores the configured objective glow")
+    equal(mini.glowTexture.shown, false, "leaving clears hover-only minimap glow")
+    h.map:SetHoveredQuest(tracker, 844)
+    h.pool:UnloadFrame(world)
+    equal(world.questHovered, nil, "pool release clears hover")
+    equal(world.overlayTexture.fillsFrame, true, "pool release restores overlay anchors")
+    equal(h.pool:GetFrame(), world, "recycled frame is available")
+    h.draw(world, 868, "MAP")
+    h.map.ProcessQueue()
+    h.map:SetHoveredQuest(tracker)
+    equal(world.questHovered, nil, "old quest hover does not leak onto recycled pin")
+end
+
+print("Frame pool regressions passed (reuse, deferred draws, focused visibility and quest hover)")

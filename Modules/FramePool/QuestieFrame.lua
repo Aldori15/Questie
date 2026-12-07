@@ -107,6 +107,8 @@ function QuestieFrame.CreateIconFrame(frameId, OnEnter)
     newFrame:SetScript("OnClick", _QuestieFrame.OnClick);
 
     newFrame.GlowUpdate = _QuestieFrame.GlowUpdate
+    newFrame.SetHoverHighlight = _QuestieFrame.SetHoverHighlight
+    newFrame:SetScript("OnSizeChanged", _QuestieFrame.OnSizeChanged)
     newFrame.BaseOnShow = _QuestieFrame.BaseOnShow
     newFrame.BaseOnHide = _QuestieFrame.BaseOnHide
 
@@ -225,7 +227,23 @@ function _QuestieFrame:OnClick(button)
     end
 end
 
+local function ResizeHoverTextures(self)
+    local width, height = self:GetWidth(), self:GetHeight()
+    self.texture:SetSize(width * 1.2, height * 1.2)
+    self.overlayTexture:SetSize(width * 1.2, height * 1.2)
+    self.glowTexture:SetSize(width * 1.8, height * 1.8)
+end
+
+function _QuestieFrame:OnSizeChanged()
+    if self.questHovered then ResizeHoverTextures(self) end
+end
+
 function _QuestieFrame:GlowUpdate()
+    if self.questHovered then
+        local alpha = GetObjectiveGlowAlpha(self)
+        if self.glowTexture.a ~= alpha then self.glowTexture:SetVertexColor(1, 1, 1, alpha) end
+        return
+    end
     if self.glowTexture:IsShown() then
         --Due to this always being 1:1 we can assume that if one isn't correct, the other isn't either
         --We can also assume that both change at the same time so we only check one.
@@ -243,8 +261,12 @@ function _QuestieFrame:GlowUpdate()
     end
 end
 
-function _QuestieFrame:BaseOnShow()
-    if QuestieWaypoints.OwnerChanged then QuestieWaypoints.OwnerChanged(self) end
+local function ApplyGlow(self)
+    if self.questHovered then
+        self.glowTexture:SetVertexColor(1, 1, 1, GetObjectiveGlowAlpha(self))
+        self.glowTexture:Show()
+        return
+    end
     local data = self.data
 
     if ((self.miniMapIcon and Questie.db.profile.alwaysGlowMinimap) or ((not self.miniMapIcon) and Questie.db.profile.alwaysGlowMap)) and
@@ -256,6 +278,37 @@ function _QuestieFrame:BaseOnShow()
         local _, _, _, alpha = self.texture:GetVertexColor()
         self.glowTexture:SetVertexColor(data.ObjectiveData.Color[1], data.ObjectiveData.Color[2], data.ObjectiveData.Color[3], GetObjectiveGlowAlpha(self, alpha))
         self.glowTexture:Show()
+    else
+        self.glowTexture:Hide()
+    end
+end
+
+function _QuestieFrame:SetHoverHighlight(highlighted)
+    if highlighted == (self.questHovered == true) then return end
+    self.questHovered = highlighted or nil
+    self.texture:ClearAllPoints()
+    self.overlayTexture:ClearAllPoints()
+    if highlighted then
+        -- Resize only the artwork so the minimap anchor and click area stay in place.
+        self.texture:SetPoint("CENTER", self)
+        self.overlayTexture:SetPoint("CENTER", self)
+        ResizeHoverTextures(self)
+    else
+        self.texture:SetAllPoints(self)
+        self.overlayTexture:SetAllPoints(self)
+    end
+    if self:IsShown() then ApplyGlow(self) end
+end
+
+function _QuestieFrame:BaseOnShow()
+    if QuestieWaypoints.OwnerChanged then QuestieWaypoints.OwnerChanged(self) end
+    local questId = self.data and not self.isManualIcon and self.data.Id
+    local highlighted = questId and not self._needsUnload and QuestieMap.IsQuestHovered
+        and QuestieMap:IsQuestHovered(questId)
+    if (highlighted == true) ~= (self.questHovered == true) then
+        self:SetHoverHighlight(highlighted == true)
+    else
+        ApplyGlow(self)
     end
 end
 
@@ -334,6 +387,7 @@ end
 
 function _QuestieFrame:Unload()
     self._hidden_by_flash = nil
+    if self.questHovered then self:SetHoverHighlight(false) end
     if QuestieWaypoints.RemoveOwner then QuestieWaypoints.RemoveOwner(self) end
     if QuestieWaypoints.OwnerChanged then QuestieWaypoints.OwnerChanged(self) end
     if self.serverPatrolTracked then

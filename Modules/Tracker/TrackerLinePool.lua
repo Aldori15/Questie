@@ -47,6 +47,7 @@ local linePoolSize = 250
 local lineIndex = 0
 local linePool = {}
 local lineMarginLeft = 10
+local mapHoverLine
 
 local function GetCachedUnboundedStringWidth(label)
     local text = label:GetText()
@@ -278,7 +279,13 @@ function TrackerLinePool.Initialize(questFrame)
             TrackerQuestTooltip.Hide(self)
         end)
 
-        line:SetScript("OnHide", TrackerQuestTooltip.Hide)
+        line:SetScript("OnHide", function(self)
+            TrackerQuestTooltip.Hide(self)
+            if mapHoverLine == self then
+                mapHoverLine = nil
+                QuestieMap:SetHoveredQuest(TrackerLinePool)
+            end
+        end)
 
         -- create objective complete criteria marks
         local criteriaMark = CreateFrame("Button", "linePool.criteriaMark" .. i, line)
@@ -901,6 +908,17 @@ TrackerLinePool.OnClickAchieve = function(self, button)
 end
 
 TrackerLinePool.OnHighlightEnter = function(self)
+    local quest = self.Quest
+    local isQuestLine = self.mode == "quest" or
+        (self.mode == "objective" and self:GetScript("OnClick") == TrackerLinePool.OnClickQuest)
+    if isQuestLine and quest and not quest.NativeOnly then
+        mapHoverLine = self
+        QuestieMap:SetHoveredQuest(TrackerLinePool, quest.Id)
+    elseif mapHoverLine then
+        mapHoverLine = nil
+        QuestieMap:SetHoveredQuest(TrackerLinePool)
+    end
+
     if Questie.db.profile.trackerDisableHoverFade then
         return
     end
@@ -917,6 +935,10 @@ TrackerLinePool.OnHighlightEnter = function(self)
 end
 
 TrackerLinePool.OnHighlightLeave = function()
+    if mapHoverLine then
+        mapHoverLine = nil
+        QuestieMap:SetHoveredQuest(TrackerLinePool)
+    end
     local highestIndex = TrackerLinePool.GetHighestIndex()
     for i = 1, highestIndex do
         linePool[i]:SetAlpha(1)
