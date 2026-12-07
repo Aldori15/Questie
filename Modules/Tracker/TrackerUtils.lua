@@ -410,59 +410,34 @@ function TrackerUtils:GetCompletionText(quest)
     end
 end
 
----@param zoneId number Zone ID number
----@return string @Zone Name (Localized) or "Unknown Zone"
 local function GetLocalizedZoneNameFromLookup(zoneId)
-    if zoneCache[zoneId] then
-        return zoneCache[zoneId]
-    end
-
-    if zoneId <= 0 or type(zoneId) ~= "number" then
-        return "Unknown Zone"
-    end
-
     for _, zone in pairs(l10n.zoneLookup) do
         if zone[zoneId] then
-            zoneCache[zoneId] = l10n(zone[zoneId])
-            return zoneCache[zoneId]
+            return l10n(zone[zoneId])
         end
     end
-
-    return nil
 end
 
----@param zoneId number Zone ID number
----@return string @Zone Name (Localized) or "Unknown Zone"
-local function GetZoneNameByIDFallback(zoneId)
-    local localizedZoneName = GetLocalizedZoneNameFromLookup(zoneId)
-    if localizedZoneName then
-        return localizedZoneName
+---@param zoneId number?
+---@param fallback string? @Stable grouping key when used by the tracker.
+---@return string
+function TrackerUtils:GetZoneNameByID(zoneId, fallback)
+    if type(zoneId) == "number" and zoneId > 0 then
+        if zoneCache[zoneId] == nil then
+            local zoneName = GetLocalizedZoneNameFromLookup(zoneId) or C_Map.GetAreaInfo(zoneId)
+            if not zoneName then
+                local dungeonName = ZoneDB:GetLocalizedDungeonName(zoneId)
+                zoneName = dungeonName and l10n(dungeonName)
+            end
+            if not zoneName then
+                Questie.Debug(Questie.DEBUG_CRITICAL, "[GetZoneNameByID]: Unable to find a zone name for zoneId", zoneId)
+            end
+            zoneCache[zoneId] = zoneName or false
+        end
+        if zoneCache[zoneId] then return zoneCache[zoneId] end
     end
 
-    Questie.Debug(Questie.DEBUG_CRITICAL, "[GetZoneNameByIDFallback]: Unable to find a zone name for zoneId", zoneId)
-
-    return "Unknown Zone"
-end
-
----@param zoneId number Zone ID number
----@return string @Zone Name (Localized)
-function TrackerUtils:GetZoneNameByID(zoneId)
-    if zoneCache[zoneId] then
-        return zoneCache[zoneId]
-    end
-
-    local localizedZoneName = GetLocalizedZoneNameFromLookup(zoneId)
-    if localizedZoneName then
-        zoneCache[zoneId] = localizedZoneName
-    elseif C_Map.GetAreaInfo(zoneId) then
-        zoneCache[zoneId] = C_Map.GetAreaInfo(zoneId)
-    elseif ZoneDB:GetLocalizedDungeonName(zoneId) then
-        zoneCache[zoneId] = l10n(ZoneDB:GetLocalizedDungeonName(zoneId))
-    else
-        zoneCache[zoneId] = GetZoneNameByIDFallback(zoneId)
-    end
-
-    return zoneCache[zoneId]
+    return fallback or l10n("Unknown Zone")
 end
 
 ---@param catId number Catagory ID number

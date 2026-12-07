@@ -149,7 +149,7 @@ local function _GetZoneName(zoneOrSort, questId)
     if sortObj == "byZone" or sortObj == "byZonePlayerProximity" or sortObj == "byZonePlayerProximityReversed" then
         if (zoneOrSort) > 0 then
             -- Valid ZoneID
-            zoneName = TrackerUtils:GetZoneNameByID(zoneOrSort)
+            zoneName = TrackerUtils:GetZoneNameByID(zoneOrSort, "Unknown Zone")
         elseif (zoneOrSort) < 0 then
             -- Valid CategoryID
             zoneName = TrackerUtils:GetCategoryNameByID(zoneOrSort)
