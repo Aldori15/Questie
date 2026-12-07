@@ -61,7 +61,7 @@ module("QuestieDB").QueryNPCSingle = function(id, field)
     return field == "name" and ("Trainer " .. id) or nil
 end
 local map, shown, draws = module("QuestieMap"), {}, 0
-map._mapDrawQueue, map._minimapDrawQueue = {}, {}
+map.GetDrawQueueSize = function() return 0 end
 map.ProcessQueue = noop
 map.ShowNPC = function(_, id, _, _, _, _, _, key)
     shown[key] = shown[key] or {}

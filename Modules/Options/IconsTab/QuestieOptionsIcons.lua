@@ -35,7 +35,6 @@ local QuestieIconVisibility = QuestieLoader:ImportModule("QuestieIconVisibility"
 --- COMPATIBILITY ---
 local C_Timer = QuestieCompat.C_Timer
 
-local math_max = math.max
 
 QuestieOptions.tabs.icons = {...}
 local optionsDefaults = QuestieOptionsDefaults:Load()
@@ -57,7 +56,7 @@ local function _InvalidateIconOptionCache()
 end
 
 local function _FlushDrawQueue()
-    local queueSize = math_max(#QuestieMap._mapDrawQueue, #QuestieMap._minimapDrawQueue)
+    local queueSize = QuestieMap.GetDrawQueueSize()
     local iterations = 1
 
     if queueSize > 800 then
@@ -71,7 +70,7 @@ local function _FlushDrawQueue()
     end
 
     for _ = 1, iterations do
-        if (#QuestieMap._mapDrawQueue == 0) and (#QuestieMap._minimapDrawQueue == 0) then
+        if QuestieMap.GetDrawQueueSize() == 0 then
             break
         end
         QuestieMap.ProcessQueue()

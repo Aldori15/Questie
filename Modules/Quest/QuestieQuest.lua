@@ -340,7 +340,7 @@ function QuestieQuest:SmoothReset()
             return QuestLogCache.TestGameCache()
         end,
         function()
-            return #QuestieMap._mapDrawQueue == 0 and #QuestieMap._minimapDrawQueue == 0 -- wait until draw queue is finished
+            return QuestieMap.GetDrawQueueSize() == 0
         end,
         function()
             QuestieQuest._clearAllNotesDone = false
@@ -361,7 +361,7 @@ function QuestieQuest:SmoothReset()
             return true
         end,
         function()
-            return #QuestieMap._mapDrawQueue == 0 and #QuestieMap._minimapDrawQueue == 0 -- wait until draw queue is finished
+            return QuestieMap.GetDrawQueueSize() == 0
         end,
         function()
             -- Rebuild derived completion from the current native log, not the retained database objects.
@@ -425,7 +425,7 @@ function QuestieQuest:SmoothReset()
             return resetQuestIds[resetQuestIndex] == nil
         end,
         function()
-            return (not QuestieQuest._resetNeedsAvailables) and #QuestieMap._mapDrawQueue == 0 and #QuestieMap._minimapDrawQueue == 0
+            return (not QuestieQuest._resetNeedsAvailables) and QuestieMap.GetDrawQueueSize() == 0
         end,
         function()
             QuestieQuest._isResetting = nil

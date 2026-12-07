@@ -53,7 +53,6 @@ local HBD = QuestieCompat.HBD or LibStub("HereBeDragonsQuestie-2.0")
 
 local tinsert = tinsert
 local strlower = string.lower
-local math_max = math.max
 local math_huge = math.huge
 
 local professionKeys = QuestieProfessions.professionKeys
@@ -166,7 +165,7 @@ end
 local function _FlushDrawQueue()
     -- Drain part of the queue immediately so freshly enabled townsfolk icons
     -- appear sooner instead of waiting only for the periodic queue ticker.
-    local queueSize = math_max(#QuestieMap._mapDrawQueue, #QuestieMap._minimapDrawQueue)
+    local queueSize = QuestieMap.GetDrawQueueSize()
     local iterations = 1
 
     if queueSize > 800 then
@@ -180,7 +179,7 @@ local function _FlushDrawQueue()
     end
 
     for _ = 1, iterations do
-        if (#QuestieMap._mapDrawQueue == 0) and (#QuestieMap._minimapDrawQueue == 0) then
+        if QuestieMap.GetDrawQueueSize() == 0 then
             break
         end
         QuestieMap.ProcessQueue()

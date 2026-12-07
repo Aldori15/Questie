@@ -201,6 +201,7 @@ end
 for _, change in ipairs({"present", "removed", "cache-missing"}) do
     local s = setup(false)
     local tick, stopped, updates = nil, false, 0
+    local queuedDraws, clears = 1, 0
     s.quest.WasComplete, s.quest.isComplete, s.quest.sourceItemId = true, true, 12345
     s.quest.SpecialObjectives = {}
     s.modules.QuestiePlayer.currentQuestlog[999] = 999 -- Native-only entries need no derived-state reset.
@@ -208,7 +209,7 @@ for _, change in ipairs({"present", "removed", "cache-missing"}) do
     s.env.GetItemCount = function() return 0 end
     s.modules.QuestieDB.QueryItemSingle = function(_, field) if field == "name" then return "Source item" end end
     s.modules.QuestLogCache.TestGameCache = function() return true end
-    s.modules.QuestieMap._mapDrawQueue, s.modules.QuestieMap._minimapDrawQueue = {}, {}
+    s.modules.QuestieMap.GetDrawQueueSize = function() return queuedDraws end
     s.modules.QuestieDBMIntegration.ClearAll = function() end
     s.modules.QuestieMenu.OnLogin = function() end
     s.modules.QuestieProfessions.Update = function() end
@@ -224,7 +225,8 @@ for _, change in ipairs({"present", "removed", "cache-missing"}) do
         tick = callback
         return {Cancel = function() stopped = true end}
     end
-    s.module.ClearAllNotes, s.module.ClearAllToolTips = function() end, function() end
+    s.module.ClearAllNotes = function() clears = clears + 1 end
+    s.module.ClearAllToolTips = function() end
     s.module.GetAllQuestIdsNoObjectives = function()
         equal(s.quest.WasComplete, nil, "redraw clears derived completed state before rebuilding")
         equal(s.quest.isComplete, nil, "redraw clears derived completion override before rebuilding")
@@ -235,6 +237,9 @@ for _, change in ipairs({"present", "removed", "cache-missing"}) do
         equal(s.quest.Objectives[1].Id, 12345, "redraw reconstructs the missing source-item objective")
     end
     s.module:SmoothReset()
+    for _ = 1, 3 do tick(); s.runJobs() end
+    equal(clears, 0, "redraw waits for queued pins before clearing notes")
+    queuedDraws = 0
     for _ = 1, 30 do
         if stopped then break end
         tick(); s.runJobs()

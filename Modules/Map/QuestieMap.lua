@@ -364,16 +364,14 @@ local mapDrawQueue = {}
 local minimapDrawQueue = {}
 local mapDrawQueueHead, mapDrawQueueTail = 1, 0
 local minimapDrawQueueHead, minimapDrawQueueTail = 1, 0
+local getDrawTime = QuestieLoader.GetProfilerTime
+local MIN_DRAWS_PER_CYCLE = 24
+local MAX_DRAWS_PER_CYCLE = 250
+local DRAW_BUDGET_SECONDS = 0.008
 
-QuestieMap._mapDrawQueue = mapDrawQueue
-QuestieMap._minimapDrawQueue = minimapDrawQueue
-
-local function _GetDrawQueueSize(head, tail)
-    if tail < head then
-        return 0
-    end
-
-    return tail - head + 1
+---Each draw iteration can process one entry from each queue.
+function QuestieMap.GetDrawQueueSize()
+    return math_max(mapDrawQueueTail - mapDrawQueueHead + 1, minimapDrawQueueTail - minimapDrawQueueHead + 1)
 end
 
 local function _PopDrawQueue(queue, head, tail)
@@ -566,27 +564,18 @@ function QuestieMap:QueueDraw(drawType, ...)
 end
 
 function QuestieMap.ProcessQueue()
-    local mapQueueSize = _GetDrawQueueSize(mapDrawQueueHead, mapDrawQueueTail)
-    local minimapQueueSize = _GetDrawQueueSize(minimapDrawQueueHead, minimapDrawQueueTail)
+    local queueSize = QuestieMap.GetDrawQueueSize()
+    if queueSize == 0 then return end
 
-    if mapQueueSize == 0 and minimapQueueSize == 0 then
-        -- Nothing to process
-        return
-    end
-
+    local deadline = getDrawTime and (getDrawTime() + DRAW_BUDGET_SECONDS)
     local scaleValue = QuestieMap.GetScaleValue()
-    local queueSize = math_max(mapQueueSize, minimapQueueSize)
-    local maxPerTick = 24
+    local maxDraws = deadline and MAX_DRAWS_PER_CYCLE or MIN_DRAWS_PER_CYCLE
 
-    if queueSize > 600 then
-        maxPerTick = 96
-    elseif queueSize > 250 then
-        maxPerTick = 64
-    elseif queueSize > 100 then
-        maxPerTick = 48
-    end
+    for iteration = 1, math_min(maxDraws, queueSize) do
+        if deadline and iteration > MIN_DRAWS_PER_CYCLE and getDrawTime() >= deadline then
+            break
+        end
 
-    for _ = 1, math_min(maxPerTick, queueSize) do
         local mapDrawCall
         mapDrawCall, mapDrawQueueHead, mapDrawQueueTail = _PopDrawQueue(mapDrawQueue, mapDrawQueueHead, mapDrawQueueTail)
         if mapDrawCall then

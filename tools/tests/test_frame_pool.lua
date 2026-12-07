@@ -3,7 +3,7 @@ local function equal(actual, expected, label)
     assert(actual == expected, label .. ": " .. tostring(actual) .. " ~= " .. tostring(expected))
 end
 local function noop() end
-local function harness()
+local function harness(secondsPerDraw)
     local env = setmetatable({}, {__index = _G})
     env._G, env.unpack = env, unpack or table.unpack
     local modules, visible = {}, {}
@@ -13,9 +13,17 @@ local function harness()
     end
     env.QuestieLoader = {CreateModule = function(_, name) return module(name) end,
         ImportModule = function(_, name) return module(name) end}
+    local now = 0
+    if secondsPerDraw then
+        env.QuestieLoader.GetProfilerTime = function() return now end
+    end
+    local function publish(_, _, frame)
+        visible[frame] = true
+        now = now + (secondsPerDraw or 0)
+    end
     local pins = {
-        AddWorldMapIconMap = function(_, _, frame) visible[frame] = true end,
-        AddMinimapIconMap = function(_, _, frame) visible[frame] = true end,
+        AddWorldMapIconMap = publish,
+        AddMinimapIconMap = publish,
         RemoveWorldMapIcon = function(_, _, frame) visible[frame] = nil end,
         RemoveMinimapIcon = function(_, _, frame) visible[frame] = nil end,
     }
@@ -45,6 +53,40 @@ local function harness()
         map:QueueDraw(surface, env.Questie, frame)
     end}
 end
+
+do
+    local h = harness(0.001)
+    local worldFrames = {}
+    for index = 1, 30 do
+        local frame = h.pool:GetFrame()
+        worldFrames[index] = frame
+        h.draw(frame, index, "MAP")
+    end
+    local minimapFrame = h.pool:GetFrame()
+    h.draw(minimapFrame, 1, "MINIMAP")
+    equal(h.map.GetDrawQueueSize(), 30, "queue size uses the longer surface")
+    h.map.ProcessQueue()
+    equal(h.visible[minimapFrame], true, "shorter queue draws in the same cycle")
+    equal(h.visible[worldFrames[24]], true, "slow cycle makes minimum progress in order")
+    equal(h.visible[worldFrames[25]], nil, "expired budget defers extra draws")
+    equal(h.map.GetDrawQueueSize(), 6, "partly consumed queue reports remaining draws")
+    h.map.ProcessQueue()
+    equal(h.visible[worldFrames[30]], true, "remaining world pins draw after minimap drains")
+    equal(h.map.GetDrawQueueSize(), 0, "both queues report empty")
+end
+
+local function checkDrawBudget(secondsPerDraw, queued, expected)
+    local h = harness(secondsPerDraw)
+    for index = 1, queued do
+        h.draw(h.pool:GetFrame(), index, "MINIMAP")
+    end
+    h.map.ProcessQueue()
+    equal(h.map.GetDrawQueueSize(), queued - expected, "budgeted minimap-only cycle")
+end
+
+checkDrawBudget(0.0003, 50, 27)
+checkDrawBudget(0, 260, 250)
+checkDrawBudget(nil, 50, 24)
 
 for _, surface in ipairs({"MAP", "MINIMAP"}) do
     local h = harness()
