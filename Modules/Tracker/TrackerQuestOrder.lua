@@ -89,7 +89,14 @@ local function _GetNearestQuestSortData(quest)
 
     local _, zone, _, _, _, distance = QuestieMap:GetNearestQuestSpawn(quest)
     if not zone then
-        return distance, nil, nil
+        if Questie.ShouldPrintDebug and Questie.ShouldPrintDebug(Questie.DEBUG_CRITICAL) then
+            Questie.Debug(Questie.DEBUG_CRITICAL, "[TrackerQuestOrder] No spawn zone for quest", quest.Id, quest.zoneName, quest.zoneOrSort)
+            for index, objective in pairs(quest.Objectives) do
+                Questie.Debug(Questie.DEBUG_CRITICAL, "Objective", index, "complete:", objective.Completed,
+                    objective.Type, objective.Id, objective.Description)
+            end
+        end
+        return nil, nil, nil
     end
 
     local uiMapId = ZoneDB:GetUiMapIdByAreaId(zone)

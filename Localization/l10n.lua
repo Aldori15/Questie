@@ -284,13 +284,19 @@ function _l10n:translate(key, ...)
 
     local translationEntry = l10n.translations[key]
     if not translationEntry then
-        if (Questie.db.profile.debugEnabled) then Questie.Debug(Questie.DEBUG_ELEVATED, "ERROR: Translations for '" .. tostring(key) .. "' are missing completely!") end
+        if Questie.ShouldPrintDebug and Questie.ShouldPrintDebug(Questie.DEBUG_ELEVATED) then
+            Questie.Debug(Questie.DEBUG_ELEVATED, "ERROR: Translations for '" .. tostring(key) .. "' are missing completely!")
+            Questie.Debug(Questie.DEBUG_ELEVATED, debugstack())
+        end
         return format(key, unpack(args))
     end
 
     local translationValue = translationEntry[locale]
     if (not translationValue) then
-        if (Questie.db.profile.debugEnabled) then Questie.Debug(Questie.DEBUG_ELEVATED, "ERROR: Translations for '" .. tostring(key) .. "' are missing the entry for language" , locale, "!") end
+        if Questie.ShouldPrintDebug and Questie.ShouldPrintDebug(Questie.DEBUG_ELEVATED) then
+            Questie.Debug(Questie.DEBUG_ELEVATED, "ERROR: Translations for '" .. tostring(key) .. "' are missing the entry for language", locale, "!")
+            Questie.Debug(Questie.DEBUG_ELEVATED, debugstack())
+        end
         return format(key, unpack(args))
     end
 

@@ -278,6 +278,28 @@ do
     tests = tests + 1
 end
 
+do
+    local s = setup("byProximityReversed")
+    s.quest(1, 5, 100, {}, false, 4, 100)
+    s.quest(2, 20, 100, {{Type = "monster", Id = 100, Needed = 1}}, false, 999999999)
+    s.quest(3, 10, 100).NativeOnly = true
+    local messages = {}
+    local questie = s.env.Questie
+    questie.Debug = function(_, ...) messages[#messages + 1] = {...} end
+    questie.ShouldPrintDebug = function() return false end
+    local ids, details = s.sort()
+    order(ids, {2, 3, 1}, "missing spawn uses the same distance tie-break as a native-only quest")
+    equal(details[2].distance, nil, "missing zone discards the placeholder distance")
+    equal(#messages, 0, "disabled debug output skips spawn diagnostics")
+
+    questie.ShouldPrintDebug = function() return true end
+    s.sort()
+    equal(#messages, 2, "logs the mapped quest and its objective only")
+    equal(messages[1][2], 2, "diagnostic identifies the missing-spawn quest")
+    equal(messages[2][6], 100, "diagnostic identifies the objective")
+    tests = tests + 1
+end
+
 -- Switching modes cancels the previous timer and clears its diagnostic flag.
 do
     local s = populated("byProximity")

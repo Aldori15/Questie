@@ -9,7 +9,8 @@ local function module(name)
 end
 env.QuestieLoader = {CreateModule = function(_, name) return module(name) end,
     ImportModule = function(_, name) return module(name) end}
-env.Questie = {db = {profile = {debugEnabled = true}}, Debug = function(_, message)
+env.debugstack = function() return "stack" end
+env.Questie = {db = {profile = {debugEnabled = true}}, ShouldPrintDebug = function() return true end, Debug = function(_, message)
     warnings[#warnings + 1] = message
 end}
 local function read(path)

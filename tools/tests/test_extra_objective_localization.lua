@@ -38,8 +38,10 @@ local function setup(locale)
         GetCVar = function() return "" end,
         GetLocale = function() return locale end,
         InCombatLockdown = function() return false end,
+        debugstack = function() return "stack" end,
         Questie = {
             db = {profile = {debugEnabled = true}},
+            ShouldPrintDebug = function() return true end,
             Debug = function(_, message) warnings[#warnings + 1] = message end,
             Error = function(message) error(message) end,
         },
