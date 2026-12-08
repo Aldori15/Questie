@@ -1464,7 +1464,7 @@ local function _Update(self, force, onlyIfChanged)
                         line.label:SetPoint("TOPLEFT", line, "TOPLEFT", questMarginLeft, 0)
 
                         -- Set Achievement Title
-                        if Questie.db.profile.enableTooltipsQuestID then
+                        if Questie.db.profile.showTrackerQuestID then
                             line.label:SetText("|cFFFFFF00" .. achieve.Name .. " (" .. achieve.Id .. ")|r")
                         else
                             line.label:SetText("|cFFFFFF00" .. achieve.Name .. "|r")

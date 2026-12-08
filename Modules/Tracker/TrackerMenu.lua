@@ -535,7 +535,8 @@ function TrackerMenu:GetMenuForQuest(quest)
     local subMenu = {}
 
     if quest.NativeOnly then
-        tinsert(menu, {text = TrackerData.GetColoredQuestName(quest, Questie.db.profile.enableTooltipsQuestLevel, true), isTitle = true})
+        tinsert(menu, {text = TrackerData.GetColoredQuestName(quest, Questie.db.profile.enableTooltipsQuestLevel, true, nil,
+            Questie.db.profile.showTooltipQuestID == true), isTitle = true})
         if TrackerUtils.CanShareQuest(quest.Id) then TrackerMenu.addShareQuestOption(menu, quest) end
         TrackerMenu.minMaxQuestOption(menu, quest)
         TrackerMenu.addShowInQuestLogOption(menu, quest)

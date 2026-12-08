@@ -275,13 +275,14 @@ function TrackerData.SetNativeQuestPreview(id)
     return true, id and "Native quest preview enabled: " .. id or "Native quest preview disabled."
 end
 
-function TrackerData.GetColoredQuestName(quest, showLevel, showState, blizzLike)
+function TrackerData.GetColoredQuestName(quest, showLevel, showState, blizzLike, showId)
+    if showId == nil then showId = Questie.db.profile.showTrackerQuestID == true end
     if not quest.NativeOnly then
-        return QuestieLib:GetColoredQuestName(quest.Id, showLevel, showState, blizzLike)
+        return QuestieLib:GetColoredQuestName(quest.Id, showLevel, showState, blizzLike, showId)
     end
     local name = quest.name
     if showLevel then name = "[" .. quest.level .. "] " .. name end
-    if Questie.db.profile.enableTooltipsQuestID then name = name .. " (" .. quest.Id .. ")" end
+    if showId then name = name .. " (" .. quest.Id .. ")" end
     if showState then
         if quest:IsComplete() == -1 then
             name = name .. " " .. Questie:Colorize("(" .. l10n("Failed") .. ")", "red")

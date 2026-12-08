@@ -40,6 +40,14 @@ function Migration.MigrateDebugPrint(db)
     db.global.debugPrintMigrated = true
 end
 
+function Migration.MigrateQuestIdSettings(profile)
+    if profile.enableTooltipsQuestID then
+        profile.showTooltipQuestID = true
+        profile.showTrackerQuestID = true
+    end
+    profile.enableTooltipsQuestID = nil
+end
+
 -- add functions to this table to migrate users who have not yet run said function.
 -- make sure to always add to the end of the table as it runs first to last
 local migrationFunctions = {

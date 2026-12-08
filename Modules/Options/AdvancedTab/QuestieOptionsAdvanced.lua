@@ -37,6 +37,58 @@ local function _GetAutomaticLocale()
     return l10n:GetFallbackLocale(GetLocale())
 end
 
+local function _IdToggle(order, surface, key, description, onChanged)
+    return {
+        type = "toggle",
+        order = order,
+        name = function() return l10n(surface) end,
+        desc = function() return l10n(description) end,
+        disabled = function() return surface == "Tooltip" and not Questie.db.profile.enableTooltips end,
+        get = function() return Questie.db.profile[key] end,
+        set = function(_, value)
+            Questie.db.profile[key] = value
+            if onChanged then onChanged() end
+        end,
+    }
+end
+
+local function _IdRow(order, label, args)
+    return {type = "group", inline = true, order = order, name = function() return l10n(label) end, args = args}
+end
+
+local function _RefreshJourney()
+    QuestieJourney:RefreshDisplay()
+end
+
+local function _IdOptions()
+    return _IdRow(5.02, "Show IDs", {
+        quest = _IdRow(1, "Quest IDs", {
+            tooltip = _IdToggle(1, "Tooltip", "showTooltipQuestID", "If checked, the IDs of quests will be shown in the tooltip."),
+            journey = _IdToggle(2, "Journey", "showJourneyQuestID", "If checked, the IDs of quests will be shown in the journey.", _RefreshJourney),
+            tracker = _IdToggle(3, "Tracker", "showTrackerQuestID", "If checked, the IDs of quests will be shown in the tracker.", function()
+                QuestieTracker:Update(true)
+            end),
+        }),
+        npc = _IdRow(2, "NPC IDs", {
+            tooltip = _IdToggle(1, "Tooltip", "enableTooltipsNPCID", "If checked, the IDs of NPCs will be shown in the tooltip."),
+            journey = _IdToggle(2, "Journey", "showJourneyNPCID", "If checked, the IDs of NPCs will be shown in the journey.", _RefreshJourney),
+        }),
+        object = _IdRow(3, "Object IDs", {
+            tooltip = _IdToggle(1, "Tooltip", "enableTooltipsObjectID",
+                "If checked, the ID of objects will be shown in tooltips. These are guesses and only show the first matching ID in the QuestieDB."),
+            journey = _IdToggle(2, "Journey", "showJourneyObjectID", "If checked, the IDs of objects will be shown in the journey.", _RefreshJourney),
+        }),
+        item = _IdRow(4, "Item IDs", {
+            tooltip = _IdToggle(1, "Tooltip", "enableTooltipsItemID", "If checked, the IDs of items will be shown in the tooltip."),
+            journey = _IdToggle(2, "Journey", "showJourneyItemID", "If checked, the IDs of items will be shown in the journey.", _RefreshJourney),
+        }),
+        spell = _IdRow(5, "Spell IDs", {
+            tooltip = _IdToggle(1, "Tooltip", "enableTooltipsSpellID",
+                "When this is checked, spell IDs will be shown in spell, buff and debuff tooltips."),
+        }),
+    })
+end
+
 function QuestieOptions.tabs.advanced:Initialize()
     -- This needs to be called inside of the Init process for l10n to be fully loaded
     StaticPopupDialogs["QUESTIE_LANG_CHANGED_RELOAD"] = {
@@ -316,67 +368,7 @@ function QuestieOptions.tabs.advanced:Initialize()
                     Questie.db.profile.bugWorkarounds = value
                 end
             },
-            showItemIDs = {
-                type = "toggle",
-                order = 5.02,
-                name = function() return l10n('Show Item IDs'); end,
-                desc = function() return l10n('When this is checked, the ID of items will shown in tooltips.'); end,
-                disabled = function() return (not Questie.db.profile.enableTooltips); end,
-                width = "full",
-                get = function() return Questie.db.profile.enableTooltipsItemID; end,
-                set = function (_, value)
-                    Questie.db.profile.enableTooltipsItemID = value
-                end
-            },
-            showNPCIDs = {
-                type = "toggle",
-                order = 5.03,
-                name = function() return l10n('Show NPC IDs'); end,
-                desc = function() return l10n('When this is checked, the ID of NPCs will be shown in tooltips.'); end,
-                disabled = function() return (not Questie.db.profile.enableTooltips); end,
-                width = "full",
-                get = function() return Questie.db.profile.enableTooltipsNPCID; end,
-                set = function (_, value)
-                    Questie.db.profile.enableTooltipsNPCID = value
-                end
-            },
-            showObjectIDs = {
-                type = "toggle",
-                order = 5.04,
-                name = function() return l10n('Show Object IDs'); end,
-                desc = function() return l10n('When this is checked, the ID of objects will be shown in tooltips. These are guesses and only show the first matching ID in the QuestieDB.'); end,
-                disabled = function() return (not Questie.db.profile.enableTooltips); end,
-                width = "full",
-                get = function() return Questie.db.profile.enableTooltipsObjectID; end,
-                set = function (_, value)
-                    Questie.db.profile.enableTooltipsObjectID = value
-                end
-            },
-            showSpellIDs = {
-                type = "toggle",
-                order = 5.045,
-                name = function() return l10n('Show Spell IDs'); end,
-                desc = function() return l10n('When this is checked, spell IDs will be shown in spell, buff and debuff tooltips.'); end,
-                disabled = function() return (not Questie.db.profile.enableTooltips); end,
-                width = "full",
-                get = function() return Questie.db.profile.enableTooltipsSpellID; end,
-                set = function (_, value)
-                    Questie.db.profile.enableTooltipsSpellID = value
-                end
-            },
-            showQuestIDs = {
-                type = "toggle",
-                order = 5.05,
-                name = function() return l10n('Show Quest IDs'); end,
-                desc = function() return l10n('When this is checked, the ID of quests will show in tooltips and the tracker.'); end,
-                disabled = function() return (not Questie.db.profile.enableTooltips); end,
-                width = "full",
-                get = function() return Questie.db.profile.enableTooltipsQuestID; end,
-                set = function (_, value)
-                    Questie.db.profile.enableTooltipsQuestID = value
-                    QuestieTracker:Update()
-                end
-            },
+            showIDs = _IdOptions(),
             debugEnabled = {
                 type = "toggle",
                 order = 5.06,

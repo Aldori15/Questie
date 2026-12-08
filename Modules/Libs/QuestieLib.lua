@@ -176,7 +176,8 @@ end
 ---@param showLevel number @ Whether the quest level should be included
 ---@param showState boolean @ Whether to show (Complete/Failed)
 ---@param blizzLike boolean? @Compatibility flag used by older 3.3.5 callers
-function QuestieLib:GetColoredQuestName(questId, showLevel, showState, blizzLike)
+---@param showId boolean? @Defaults to the tooltip ID setting
+function QuestieLib:GetColoredQuestName(questId, showLevel, showState, blizzLike, showId)
     if type(questId) ~= "number" then
         return l10n("Unknown")
     end
@@ -191,7 +192,8 @@ function QuestieLib:GetColoredQuestName(questId, showLevel, showState, blizzLike
         name = QuestieLib:GetLevelString(questId, level, blizzLike) .. name
     end
 
-    if Questie.db.profile.enableTooltipsQuestID then
+    if showId == nil then showId = Questie.db.profile.showTooltipQuestID end
+    if showId then
         name = name .. " " .. l10n("(") .. questId .. l10n(")")
     end
 

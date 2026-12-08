@@ -28,6 +28,7 @@ local l10n = QuestieLoader:ImportModule("l10n")
 local ServerProgress = QuestieLoader:ImportModule("QuestieServerProgress")
 local QuestXP = QuestieLoader:ImportModule("QuestXP")
 local OptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
+local EntityData = QuestieLoader:ImportModule("JourneyEntityData")
 
 local AceGUI = LibStub("AceGUI-3.0")
 local stringrep = string.rep
@@ -482,8 +483,10 @@ function QuestDetailsFrame:Draw(container, quest)
 
     -- Generic Quest Information
 
-    local questIdLabel = _CreateLabel(Questie:Colorize(l10n("Quest ID") .. l10n(": "), "yellow") .. quest.Id, true)
-    container:AddChild(questIdLabel)
+    if EntityData.ShowId("quest") then
+        local questIdLabel = _CreateLabel(Questie:Colorize(l10n("Quest ID") .. l10n(": "), "yellow") .. quest.Id, true)
+        container:AddChild(questIdLabel)
+    end
 
     local displayQuestLevel = QuestieLib.GetEffectiveQuestLevel(quest.Id)
     local levelLabel = _CreateLabel(Questie:Colorize(l10n("Quest Level") .. l10n(": "), "yellow") .. displayQuestLevel, true)
@@ -625,10 +628,9 @@ function QuestDetailsFrame:Draw(container, quest)
         startNPCNameLabel:SetColor(255, 165, 0)
         startNPCGroup:AddChild(startNPCNameLabel)
 
-        local startNPCIdLabel = AceGUI:Create("Label")
-        startNPCIdLabel:SetText(l10n("NPC ID").. l10n(": ") .. startNpc.id)
-        startNPCIdLabel:SetFullWidth(true)
-        startNPCGroup:AddChild(startNPCIdLabel)
+        if EntityData.ShowId("npc") then
+            startNPCGroup:AddChild(_CreateLabel(EntityData.IdLabel("npc") .. l10n(": ") .. startNpc.id, true))
+        end
 
         local startNPCZoneLabel = AceGUI:Create("Label")
         local startindex = 0
@@ -703,10 +705,9 @@ function QuestDetailsFrame:Draw(container, quest)
             startObjectNameLabel:SetFullWidth(true)
             startObjectGroup:AddChild(startObjectNameLabel)
 
-            local startObjectIdLabel = AceGUI:Create("Label")
-            startObjectIdLabel:SetText(l10n("Object ID") .. l10n(": ") .. startObj.id)
-            startObjectIdLabel:SetFullWidth(true)
-            startObjectGroup:AddChild(startObjectIdLabel)
+            if EntityData.ShowId("object") then
+                startObjectGroup:AddChild(_CreateLabel(EntityData.IdLabel("object") .. l10n(": ") .. startObj.id, true))
+            end
 
             local startObjectZoneLabel = AceGUI:Create("Label")
             local startindex = 0
@@ -776,10 +777,9 @@ function QuestDetailsFrame:Draw(container, quest)
             startItemNameLabel:SetFullWidth(true)
             startItemGroup:AddChild(startItemNameLabel)
 
-            local startItemIdLabel = AceGUI:Create("Label")
-            startItemIdLabel:SetText(l10n("Item ID") .. l10n(": ") .. startItem.Id)
-            startItemIdLabel:SetFullWidth(true)
-            startItemGroup:AddChild(startItemIdLabel)
+            if EntityData.ShowId("item") then
+                startItemGroup:AddChild(_CreateLabel(EntityData.IdLabel("item") .. l10n(": ") .. startItem.Id, true))
+            end
 
             QuestieJourneyUtils:Spacer(startItemGroup)
         end
@@ -811,10 +811,9 @@ function QuestDetailsFrame:Draw(container, quest)
                 endNPCNameLabel:SetFullWidth(true)
                 endNPCGroup:AddChild(endNPCNameLabel)
 
-                local endNPCIdLabel = AceGUI:Create("Label")
-                endNPCIdLabel:SetText(l10n("NPC ID") .. l10n(": ") .. endNPC.id)
-                endNPCIdLabel:SetFullWidth(true)
-                endNPCGroup:AddChild(endNPCIdLabel)
+                if EntityData.ShowId("npc") then
+                    endNPCGroup:AddChild(_CreateLabel(EntityData.IdLabel("npc") .. l10n(": ") .. endNPC.id, true))
+                end
 
                 if endNPC.spawns then
                     local endNPCZoneLabel = AceGUI:Create("Label")
@@ -896,10 +895,9 @@ function QuestDetailsFrame:Draw(container, quest)
                 endObjectNameLabel:SetFullWidth(true)
                 endObjectGroup:AddChild(endObjectNameLabel)
 
-                local endObjectIdLabel = AceGUI:Create("Label")
-                endObjectIdLabel:SetText(l10n("Object ID") .. l10n(": ") .. endObject.id)
-                endObjectIdLabel:SetFullWidth(true)
-                endObjectGroup:AddChild(endObjectIdLabel)
+                if EntityData.ShowId("object") then
+                    endObjectGroup:AddChild(_CreateLabel(EntityData.IdLabel("object") .. l10n(": ") .. endObject.id, true))
+                end
 
                 if endObject.spawns then
                     local endObjectZoneLabel = AceGUI:Create("Label")
@@ -972,7 +970,8 @@ function _QuestieJourney:GetInteractiveQuestLabel(quest)
     local label = AceGUI:Create("InteractiveLabel")
     local questId = quest.Id
 
-    label:SetText(QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, false, true))
+    label:SetText(QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, false, true,
+        EntityData.ShowId("quest")))
     label:SetUserData("id", questId)
     label:SetUserData("name", quest.name)
     label:SetCallback("OnClick", function()

@@ -304,6 +304,13 @@ for _, entry in ipairs(menu) do found[entry.text] = true end
 assert(found["Show in Quest Log"] and found["Link Quest to chat"] and found["Abandon Quest"] and found["Untrack Quest"], "Native menu retains normal actions")
 assert(not found["Focus Quest"] and not found["Show on Map"], "Native menu does not offer unsupported map actions")
 equal(data.GetQuestLink(quests[900001]), "|Hquest:900001:20|h[Native quest]|h", "Native chat link")
+local idProfile = env.Questie.db.profile
+idProfile.showTrackerQuestID, idProfile.showTooltipQuestID = true, false
+assert(data.GetColoredQuestName(quests[900001], false, false):find("(900001)", 1, true), "tracker ID is independently visible")
+assert(not data.GetColoredQuestName(quests[900001], false, false, nil, false):find("(900001)", 1, true), "tracker tooltip can hide the ID")
+idProfile.showTrackerQuestID, idProfile.showTooltipQuestID = false, true
+assert(not data.GetColoredQuestName(quests[900001], false, false):find("(900001)", 1, true), "tooltip ID does not leak into the tracker")
+idProfile.showTrackerQuestID, idProfile.showTooltipQuestID = nil, nil
 rows[4].complete = -1
 equal(data.Refresh()[900001]:IsComplete(), -1, "Native failure flag")
 rows[4].complete = 1

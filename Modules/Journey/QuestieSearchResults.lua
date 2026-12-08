@@ -160,7 +160,7 @@ function QuestieSearchResults.ShowTooltip(owner, kind, id, name, note)
         end
     end
     -- The native item tooltip hook can add the ID itself.
-    if EntityData.ShowId(kind) and not itemLink then
+    if EntityData.ShowId(kind, "tooltip") and not itemLink then
         GameTooltip:AddLine(EntityData.IdLabel(kind) .. ": " .. id, 1, 1, 1)
     end
     if note and note ~= tostring(id) then GameTooltip:AddLine(note, 1, 1, 1, true) end
@@ -170,7 +170,8 @@ end
 local function Link(parent, kind, id, name, note, width)
     local link = AceGUI:Create("InteractiveLabel")
     if width then link:SetRelativeWidth(width) else link:SetFullWidth(true) end
-    local title = kind == "quest" and QuestieLib:GetColoredQuestName(id, true, false) or ColoredName(kind, id, name)
+    local title = kind == "quest" and QuestieLib:GetColoredQuestName(id, true, false, nil, EntityData.ShowId(kind))
+        or ColoredName(kind, id, name)
     link:SetText(note and (title .. "  |cffaaaaaa" .. note .. "|r") or title)
     link:SetUserData("id", id)
     link:SetUserData("type", kind)

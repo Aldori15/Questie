@@ -231,7 +231,8 @@ function _QuestieJourney.questsByZone:CategorizeQuests(quests, summaryOnly)
         if hiddenQuests and (((not hiddenQuests[questId]) or hiddenQuests[questId] == HIDE_ON_MAP) or QuestieEvent:IsEventQuest(questId)) and QuestieDB.QuestPointers[questId] then
             local temp = {value = questId}
             if not summaryOnly then
-                temp.text = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, false)
+                temp.text = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, false, nil,
+                    Questie.db.profile.showJourneyQuestID == true)
                 temp.iconSize = 14
                 temp.useIconGutter = true
                 temp.iconGutterOffset = -3

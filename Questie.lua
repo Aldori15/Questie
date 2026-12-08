@@ -39,6 +39,9 @@ function Questie:OnInitialize()
     -- This has to happen OnInitialize to be available asap
     Questie.db = LibStub("AceDB-3.0"):New("QuestieConfig", QuestieOptionsDefaults:Load(), true)
     Migration.MigrateDebugPrint(Questie.db)
+    for _, profile in pairs(Questie.db.profiles) do
+        Migration.MigrateQuestIdSettings(profile)
+    end
 
     -- These events basically all mean the same: The active profile changed.
     Questie.db.RegisterCallback(Questie, "OnProfileChanged", "RefreshConfig")
@@ -60,6 +63,8 @@ end
 
 function Questie:RefreshConfig(_, db, profileName)
     Migration.MigrateTrackerSorting()
+    Migration.MigrateQuestIdSettings(Questie.db.profile)
+    QuestieLoader:ImportModule("QuestieJourney"):RefreshDisplay()
     local waypoints = QuestieLoader:ImportModule("QuestieWaypoints")
     if waypoints.Refresh then waypoints.Refresh() end
     Questie:SetIcons()

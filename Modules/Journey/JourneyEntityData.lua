@@ -7,19 +7,19 @@ local Lib = QuestieLoader:ImportModule("QuestieLib")
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local idSettings = {
-    quest = {"enableTooltipsQuestID", "Quest ID"},
-    npc = {"enableTooltipsNPCID", "NPC ID"},
-    object = {"enableTooltipsObjectID", "Object ID"},
-    item = {"enableTooltipsItemID", "Item ID"},
+    quest = {journey = "showJourneyQuestID", tooltip = "showTooltipQuestID", label = "Quest ID"},
+    npc = {journey = "showJourneyNPCID", tooltip = "enableTooltipsNPCID", label = "NPC ID"},
+    object = {journey = "showJourneyObjectID", tooltip = "enableTooltipsObjectID", label = "Object ID"},
+    item = {journey = "showJourneyItemID", tooltip = "enableTooltipsItemID", label = "Item ID"},
 }
 
-function Data.ShowId(kind)
+function Data.ShowId(kind, surface)
     local setting = idSettings[kind]
-    return setting and Questie.db.profile[setting[1]]
+    return setting ~= nil and Questie.db.profile[setting[surface or "journey"]] == true
 end
 
 function Data.IdLabel(kind)
-    return l10n(idSettings[kind][2])
+    return l10n(idSettings[kind].label)
 end
 
 function Data.Color(kind, id)

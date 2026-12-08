@@ -138,6 +138,22 @@ loadModule("Modules/Journey/QuestieSearchResults.lua")
 local results, details = modules.QuestieSearchResults, modules.QuestDetailsFrame
 local drawQuest, drawItem = details.Draw, results.ItemDetailsFrame
 do
+    local profile = env.Questie.db.profile
+    local function HasQuestId()
+        local container = create(nil, "SimpleGroup")
+        drawQuest(details, container, {Id = 5, name = "Quest"})
+        for _, child in ipairs(container.children) do
+            if child:GetText() == "Quest ID: 5" then return true end
+        end
+        return false
+    end
+    profile.showJourneyQuestID, profile.showTooltipQuestID = true, false
+    assert(HasQuestId(), "Journey quest details can display IDs with tooltip IDs disabled")
+    profile.showJourneyQuestID, profile.showTooltipQuestID = false, true
+    assert(not HasQuestId(), "Tooltip IDs cannot force an ID into Journey details")
+    profile.showJourneyQuestID, profile.showTooltipQuestID = nil, nil
+end
+do
     local xp = module("QuestXP")
     local cases = {{7, 15, 25, {0, 0, 25}}, {47, 65, 175, {0, 1, 75}}, {212, 6550, 15000, {1, 50, 0}},
         {60, 45, 0, {0, 0, 0}}, {61, 0, 25, {0, 0, 25}}, {62, 0, 0}}

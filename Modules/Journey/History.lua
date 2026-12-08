@@ -109,6 +109,9 @@ function _QuestieJourney:GetEntryText(entry)
             state = "ERROR!!"
         end
         local qName = QuestieDB.QueryQuestSingle(entry.Quest, "name")
+        if qName and Questie.db.profile.showJourneyQuestID then
+            qName = qName .. " (" .. entry.Quest .. ")"
+        end
         entryText = l10n('Quest %s: %s', state or "no state", qName or "no quest name")
     end
     return entryText

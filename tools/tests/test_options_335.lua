@@ -125,6 +125,36 @@ local nameplate = registered.args.nameplate_tab.args.nameplate_options_group.arg
 local unexplored = registered.args.icons_tab.args.map_settings_group.args.hideUnexploredMapIconsToggle
 local advanced = registered.args.advanced_tab.args
 local tests = 1
+do
+    local journeyRefreshes, trackerRefreshes = 0, 0
+    loader:ImportModule("QuestieJourney").RefreshDisplay = function() journeyRefreshes = journeyRefreshes + 1 end
+    loader:ImportModule("QuestieTracker").Update = function(_, force)
+        equal(force, true, "changing tracker IDs forces a redraw")
+        trackerRefreshes = trackerRefreshes + 1
+    end
+    local ids = advanced.showIDs.args
+    local questIds = ids.quest.args
+    equal(ids.spell.args.journey, nil, "spell IDs only have a tooltip control")
+    equal(ids.item.args.tracker, nil, "item IDs do not have a tracker control")
+    profile.enableTooltips = false
+    equal(questIds.tooltip.disabled(), true, "tooltip IDs depend on tooltips being enabled")
+    equal(questIds.journey.disabled(), false, "Journey IDs can be set independently of tooltips")
+    equal(questIds.tracker.disabled(), false, "tracker IDs can be set independently of tooltips")
+    profile.enableTooltips = true
+    questIds.tooltip.set(nil, true)
+    questIds.journey.set(nil, false)
+    questIds.tracker.set(nil, false)
+    equal(questIds.tooltip.get(), true, "quest tooltip IDs are enabled on their own")
+    equal(questIds.journey.get(), false, "quest Journey IDs remain off")
+    equal(questIds.tracker.get(), false, "quest tracker IDs remain off")
+    ids.npc.args.tooltip.set(nil, true)
+    ids.npc.args.journey.set(nil, false)
+    equal(ids.npc.args.tooltip.get(), true, "NPC tooltip IDs are enabled on their own")
+    equal(ids.npc.args.journey.get(), false, "NPC Journey IDs remain off")
+    equal(journeyRefreshes, 2, "only Journey changes refresh Journey")
+    equal(trackerRefreshes, 1, "only tracker changes refresh the tracker")
+    tests = tests + 1
+end
 for _, value in ipairs({true, false}) do
     instant.set({}, value)
     equal(cvar, value and "1" or "0", "instant-text state")

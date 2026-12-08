@@ -69,13 +69,16 @@ loadFile("Modules/QuestieNameplate.lua")
 modules.QuestieNameplate.private.GetValidIcon = function() return "quest-icon" end
 module("QuestieTooltips").lookupByKey = {}
 local defaults = {profile = {nameplateTargetFrameEnabled = true, nameplateTargetFrameScale = 1,
-    nameplateTargetFrameX = 0, nameplateTargetFrameY = 0, DBMHUDZoom = 100, DBMHUDRefresh = 0.03}}
+    nameplateTargetFrameX = 0, nameplateTargetFrameY = 0, DBMHUDZoom = 100, DBMHUDRefresh = 0.03,
+    showTooltipQuestID = false, showTrackerQuestID = false, showJourneyQuestID = true}}
 module("QuestieOptionsDefaults").Load = function() return defaults end
 module("ProfilerPreHook").StartIfEnabled = noop
 module("QuestieEventHandler").RegisterEarlyEvents = noop
 module("QuestieValidateGameCache").StartCheck = noop
 module("QuestieLib").AddonPath = "Interface\\AddOns\\Questie-335\\"
 local refreshes, trackerChanges, snapshots = 0, 0, 0
+local journeyRefreshes = 0
+module("QuestieJourney").RefreshDisplay = function() journeyRefreshes = journeyRefreshes + 1 end
 module("QuestieQuest").SmoothReset = function()
     refreshes = refreshes + 1
     modules.QuestieDBMIntegration:ClearAll()
@@ -87,10 +90,10 @@ loadFile("Modules/Migration.lua")
 loadFile("Questie.lua")
 env.Questie.SetIcons = noop
 env.QuestieConfig = {profiles = {
-    Default = {debugEnabled = true, debugEnabledPrint = false, debugLevel = 16},
+    Default = {debugEnabled = true, debugEnabledPrint = false, debugLevel = 16, enableTooltipsQuestID = false},
     Second = {nameplateTargetFrameScale = 2, nameplateTargetFrameX = 4, nameplateTargetFrameY = 7,
         DBMHUDZoom = 200, DBMHUDRefresh = 0.06, trackerSortObjectives = "byZonePlayerProximityReversed",
-        debugEnabledPrint = true, debugLevel = 3},
+        debugEnabledPrint = true, debugLevel = 3, enableTooltipsQuestID = true},
     Hidden = {nameplateTargetFrameEnabled = false, debugLevel = 4},
 }}
 env.Questie:OnInitialize()
@@ -103,6 +106,10 @@ do
     equal(db.profiles.Second.debugLevel, 3, "a profile with printing enabled keeps its levels")
     equal(db.profiles.Second.debugEnabledPrint, nil, "migration removes the old toggle from inactive profiles")
     equal(db.profiles.Hidden.debugLevel, 0, "the omitted old toggle also means printing was disabled")
+    equal(db.profile.showTooltipQuestID, false, "old disabled quest IDs leave tooltips off")
+    equal(db.profile.showTrackerQuestID, false, "old disabled quest IDs leave the tracker off")
+    equal(db.profile.showJourneyQuestID, true, "Journey detail IDs remain visible by default")
+    equal(db.profiles.Second.enableTooltipsQuestID, nil, "quest ID migration removes the old key from inactive profiles")
 
     local originalPrint, messages = questie.Print, {}
     questie.Print = function(_, _, message) messages[#messages + 1] = message end
@@ -128,6 +135,7 @@ local function applied(count)
     equal(refreshes, count, "AceDB applies runtime effects once")
     equal(trackerChanges, count, "existing tracker profile callback retained")
     equal(snapshots, count, "profile visibility snapshot retained")
+    equal(journeyRefreshes, count, "Journey reapplies display preferences after a profile change")
 end
 modules.QuestieNameplate:DrawTargetFrame()
 equal(assert(targetIcon()).width, 16, "initial target icon scale")
@@ -144,6 +152,12 @@ equal(db.profile.trackerZoneSort, "proximity", "switching profiles migrates zone
 equal(db.profile.trackerQuestSort, "proximity", "switching profiles migrates quest sorting")
 equal(db.profile.trackerZoneSortReversed, true, "switching profiles migrates zone direction")
 equal(db.profile.trackerQuestSortReversed, true, "switching profiles migrates quest direction")
+equal(db.profile.showTooltipQuestID, true, "old enabled quest IDs keep tooltips on")
+equal(db.profile.showTrackerQuestID, true, "old enabled quest IDs keep the tracker on")
+db.profile.showTrackerQuestID = false
+modules.Migration.MigrateQuestIdSettings(db.profile)
+equal(db.profile.showTrackerQuestID, false, "rerunning the migration preserves independent choices")
+equal(db.profile.showTooltipQuestID, true, "turning tracker IDs off leaves tooltip IDs on")
 
 db:CopyProfile("Default")
 applied(2)

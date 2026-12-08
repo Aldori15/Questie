@@ -80,6 +80,10 @@ function QuestieJourney:RefreshCompletionView()
     if self:IsShown() then QuestieJourneyFrame:RequestRefresh(true) end
 end
 
+function QuestieJourney:RefreshDisplay()
+    if self:IsShown() then QuestieJourneyFrame:RequestRefresh() end
+end
+
 function QuestieJourney:Show(initialSource)
     if not Questie.started then
         Questie:Print(l10n("Please wait a moment for Questie to finish loading"))

@@ -137,7 +137,8 @@ local function _Refresh()
     tooltip:ClearAllPoints()
     tooltip:SetPoint("BOTTOMLEFT", titleLine, "TOPLEFT")
     tooltip:ClearLines()
-    tooltip:AddLine(TrackerData.GetColoredQuestName(quest, Questie.db.profile.enableTooltipsQuestLevel, false), 1, 1, 1, true)
+    tooltip:AddLine(TrackerData.GetColoredQuestName(quest, Questie.db.profile.enableTooltipsQuestLevel, false, nil,
+        Questie.db.profile.showTooltipQuestID == true), 1, 1, 1, true)
     local rowsByIndex = {}
     local objectives = cached.objectives or {}
     local status = quest:IsComplete()

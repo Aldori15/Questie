@@ -448,7 +448,8 @@ function _QuestieJourney.questsByFaction:CollectFactionQuests(factionId, quests)
     for _, levelAndQuest in pairs(sortedQuestByLevel) do
         local questId = levelAndQuest[2]
         if QuestieDB.QuestPointers[questId] then
-            local questName = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, false)
+            local questName = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, false, nil,
+                Questie.db.profile.showJourneyQuestID == true)
 
             local reputationRewards = QuestieReputation.GetReputationReward(questId)
             if reputationRewards and next(reputationRewards) then

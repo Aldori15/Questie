@@ -1574,6 +1574,7 @@ modules.QuestieDB.GetQuestChainSuccessor = function() return 0 end
 modules.QuestieDB.GetQuestUnlocks = function() return nil end
 modules.QuestieDB.IsDoableVerbose = function() return "", false end
 modules.QuestieDB.GetNPC = function() return {id = 1, name = "NPC"} end
+assert(loadfile("Modules/Journey/JourneyEntityData.lua", "t", env))()
 assert(loadfile("Modules/Journey/QuestDetailsFrame.lua", "t", env))()
 s.reply({"U:3426:3", "U:3223:25"}, "QUELDANAS,HEARTBEAT")
 modules.QuestDetailsFrame:Draw(container, {Id = 11520, name = "Quest", Description = "Description", Starts = {NPC = {1}}})
