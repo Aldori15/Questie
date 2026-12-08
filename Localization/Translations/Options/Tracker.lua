@@ -596,7 +596,7 @@ local trackerOptionsLocales = {
     ---------------------------------------------------------
     ["Fade Min/Max Buttons"] = {
         ["ptBR"] = "Desvanecer botões Min/Max",
-        ["ruRU"] = "Скрыть '+' и '–'",
+        ["ruRU"] = "Скрыть \"+\" и \"–\"",
         ["deDE"] = "Min/Max ausblenden",
         ["koKR"] = "페이드 최소 / 최대 BTN",
         ["esMX"] = "Desvanecer botones Min/Máx",
@@ -986,7 +986,7 @@ local trackerOptionsLocales = {
     },
     ["If the Questie Tracker is stuck offscreen or lost, you can reset it's location to the center of the screen with this button."] = {
         ["ptBR"] = "Se o rastreador do Questie estiver preso fora da tela ou perdido, você poderá redefinir sua localização para o centro da tela com este botão (pode exigir / recarregar).",
-        ["ruRU"] = "Если трекер исчез полностью или оказался за пределами экрана, то нажатие этой кнопки сбросит его положение в центр экрана (может потребоваться перезагрузка пользовательского интерфейса командой '/reload')",
+        ["ruRU"] = "Если трекер исчез полностью или оказался за пределами экрана, то нажатие этой кнопки сбросит его положение в центр экрана (может потребоваться перезагрузка пользовательского интерфейса командой \"/reload\")",
         ["deDE"] = "Wenn der Questie-Tracker außerhalb des Bildschirms hängen bleibt oder verloren geht, kann seine Position mit dieser Schaltfläche auf die Mitte des Bildschirms zurückgesetzt werden (erfordert möglicherweise ein /reload).",
         ["koKR"] = "Questie 트래커가 화면을 벗어나거나 잃어버린 경우이 버튼을 사용하여 화면 중앙으로 위치를 재설정 할 수 있습니다 (/ 재로드 필요).",
         ["esMX"] = "Si el rastreador Questie está atascado o perdido, puede restablecer su ubicación en el centro de la pantalla con este botón.",
@@ -1011,7 +1011,7 @@ local trackerOptionsLocales = {
     },
     ["Change the color of Objectives in the Questie Tracker by how complete they are.\n\nNOTE: The Minimalistic option will not display the \"Blizzard Completion Text\" and just label the Quest as either \"Quest Complete!\" or \"Quest Failed!\"."] = {
         ["ptBR"] = "Mude a cor dos objetivos no rastreador do Questie conforme estiverem completos.\n\nNOTA: A opção Minimalista não exibirá o \"Texto de conclusão da Blizzard\" e apenas rotulará a missão como \"Missão Completa!\" ou \"Missão Falhou!\".",
-        ["ruRU"] = "Изменение цвета целей заданий в трекере в зависимости от прогресса выполнения.\n\nПРИМЕЧАНИЕ: Настройка 'Минимализм' не будет отображать Blizzard-ский текст об окончании задания, вместо этого будут отображаться или 'Задание выполнено!', или 'Задание провалено!'",
+        ["ruRU"] = "Изменение цвета целей заданий в трекере в зависимости от прогресса выполнения.\n\nПРИМЕЧАНИЕ: Настройка \"Минимализм\" не будет отображать текст Blizzard об окончании задания, вместо этого будет отображаться \"Задание выполнено!\" или \"Задание провалено!\"",
         ["deDE"] = "Ändert die Farbe der Quest-Ziele im Questie-Tracker je nach Fortschritt.\n\nHINWEIS: Die minimalistische Option zeigt \"Blizzards Quest-Abgeschlossen-Text\" nicht an und kennzeichnet Quests nur mit \"Quest abgeschlossen!\" oder \"Quest fehlgeschlagen!\".",
         ["koKR"] = false,
         ["esMX"] = "Cambia el color de los objetivos en el rastreador de misiones según lo completos que estén.\n\nNOTA: La opción Minimalista no mostrará el \"Texto de completo de Blizzard\" y solo etiquetará la misión como \"¡Misión completa!\" o \"¡Misión fallida!\".",
@@ -1515,7 +1515,7 @@ local trackerOptionsLocales = {
     },
     ["The font size used for the Active Quests Header."] = {
         ["ptBR"] = "O tamanho da fonte que o Missões ativas usa.",
-        ["ruRU"] = "Размер шрифта, используемого в заголовке 'Активные задания'",
+        ["ruRU"] = "Размер шрифта, используемого в заголовке \"Активные задания\"",
         ["deDE"] = "Die Schriftgröße die für aktive Quests verwendet wird.",
         ["koKR"] = "Active Quests에서 사용하는 글꼴 크기입니다.",
         ["esMX"] = "El tamaño de fuente que utiliza misiones activas.",
@@ -1540,7 +1540,7 @@ local trackerOptionsLocales = {
     },
     ["The font used for the Active Quests Header."] = {
         ["ptBR"] = "A fonte Missões ativas usa.",
-        ["ruRU"] = "Шрифт, используемый в заголовке 'Активные задания'",
+        ["ruRU"] = "Шрифт, используемый в заголовке \"Активные задания\"",
         ["deDE"] = "Die Schriftart die für aktive Quests verwendet wird.",
         ["koKR"] = "액티브 퀘스트 글꼴이 사용합니다.",
         ["esMX"] = "La fuente que utiliza misiones activas.",
@@ -1615,7 +1615,7 @@ local trackerOptionsLocales = {
     },
     ["The font size used for Quest Titles.\n\nNOTE: Objective font size will auto adjust to less than or equal to Quest font size. This is necessary to avoid any text collisions and formatting abnormalities."] = {
         ["ptBR"] = "O tamanho da fonte usado para os títulos de missão.\n\nNOTA: O tamanho da fonte do objetivo será ajustado automaticamente para menos ou igual ao tamanho da fonte da missão. Isso é necessário para evitar colisões de texto e anormalidades de formatação.",
-        ["ruRU"] = "Размер шрифта, используемого в названиях заданий.\n\nПРИМЕЧАНИЕ: Размер шрифта целей будет автоматически скорректирован до значения меньше или равно 'Размер шрифта названий заданий'. Это необходимо для того, чтобы избежать любых проблем с текстом и форматированием",
+        ["ruRU"] = "Размер шрифта, используемого в названиях заданий.\n\nПРИМЕЧАНИЕ: Размер шрифта целей будет автоматически скорректирован до значения меньше или равно \"Размер шрифта названий заданий\". Это необходимо для того, чтобы избежать любых проблем с текстом и форматированием",
         ["deDE"] = "Die Schriftgröße der Quest-Titel.\n\nHINWEIS: Die Schriftgröße für Quest-Ziele wird automatisch auf weniger als oder gleich der Quest-Titel Schriftgröße angepasst. Dies ist notwendig, um Textkollisionen und Formatierungsfehler zu vermeiden.",
         ["koKR"] = false,
         ["esMX"] = false,
@@ -1665,7 +1665,7 @@ local trackerOptionsLocales = {
     },
     ["The font size used for Objectives.\n\nNOTE: Objective font size will auto adjust to less than or equal to Quest font size. This is necessary to avoid any text collisions and formatting abnormalities."] = {
         ["ptBR"] = "O tamanho da fonte usada para os objetivos.",
-        ["ruRU"] = "Размер шрифта, используемого в наименованиях целей заданий.\n\nПРИМЕЧАНИЕ: Размер шрифта целей будет автоматически скорректирован до значения меньше или равно 'Размер шрифта названий заданий'. Это необходимо для того, чтобы избежать любых проблем с текстом и форматированием",
+        ["ruRU"] = "Размер шрифта, используемого в наименованиях целей заданий.\n\nПРИМЕЧАНИЕ: Размер шрифта целей будет автоматически скорректирован до значения меньше или равно \"Размер шрифта названий заданий\". Это необходимо для того, чтобы избежать любых проблем с текстом и форматированием",
         ["deDE"] = "Die Schriftgröße die für Quest-Ziele verwendet wird.",
         ["koKR"] = "목표에 사용되는 글꼴 크기입니다.",
         ["esMX"] = "El tamaño de fuente utilizado para los objetivos.",

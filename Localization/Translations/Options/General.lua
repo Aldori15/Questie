@@ -598,7 +598,7 @@ local generalOptionsLocales = {
         ["frFR"] = "Par défaut, Questie n'affiche que les quêtes pertinentes pour votre niveau. Vous pouvez modifier ce comportement ci-dessous.",
         ["koKR"] = "기본적으로 Questie는 레벨에 맞는 퀘스트만 표시합니다. 아래에서 이 동작을 변경할 수 있습니다.",
         ["ptBR"] = "Por padrão, o Questie só mostra missões relevantes para o seu nível. Você pode alterar esse comportamento abaixo.",
-        ["ruRU"] = "По умолчанию Questie отображает задания, соответствующие вашему уровню. Это можно изменить ниже",
+        ["ruRU"] = "По умолчанию Questie отображает задания, соответствующие вашему уровню. Это можно изменить ниже.",
         ["zhCN"] = "默认只显示与你当前等级相符的任务，可在下方更改",
         ["zhTW"] = "預設只會顯示與你等級相當的任務，可以在下方更改",
     },

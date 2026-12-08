@@ -28,7 +28,7 @@ local minimapIconLocales = {
     },
     ["Toggle My Journey"] = {
         ["ptBR"] = "Mostrar minha viagem",
-        ["ruRU"] = "Открыть 'Путешествие'",
+        ["ruRU"] = "Открыть Путешествие",
         ["deDE"] = "Meine Reise zeigen/verstecken",
         ["koKR"] = "나의 여정 창 열기",
         ["esMX"] = "Mostrar mi viaje",
@@ -64,7 +64,7 @@ local minimapIconLocales = {
     },
     ["Reload Questie"] = {
         ["ptBR"] = "Carregar Questie",
-        ["ruRU"] = "Перезагрузить аддон",
+        ["ruRU"] = "Перезагрузить Questie",
         ["deDE"] = "Questie neu laden",
         ["koKR"] = "Questie 리로드",
         ["esMX"] = "Recargar Questie",

@@ -90,7 +90,7 @@ function _MapIconTooltip.GetNextQuestInChainLines(questId, questLevel, indent)
     local xpRewardString = ""
     local xpReward = QuestXP:GetQuestLogRewardXP(questId, Questie.db.profile.showQuestXpAtMaxLevel)
     if xpReward > 0 then
-        xpRewardString = QuestieLib:PrintDifficultyColor(questLevel, l10n("(") .. FormatLargeNumber(xpReward) .. l10n("xp") .. l10n(")") .. " ", QuestieDB.IsRepeatable(questId), QuestieEvent:IsEventQuest(questId), QuestieDB.IsPvPQuest(questId))
+        xpRewardString = QuestieLib:PrintDifficultyColor(questLevel, l10n("(") .. l10n("%s XP", FormatLargeNumber(xpReward)) .. l10n(")") .. " ", QuestieDB.IsRepeatable(questId), QuestieEvent:IsEventQuest(questId), QuestieDB.IsPvPQuest(questId))
     end
 
     local moneyRewardString = ""
@@ -324,7 +324,6 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
 
     Tooltip._Rebuild = function(self)
         -- generate the tooltips
-        local xpString = l10n('xp');
         local shift = IsShiftKeyDown()
         local haveGiver = false -- hack
         local firstLine = true;
@@ -363,7 +362,7 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
                     if (quest and shift) then
                         local xpReward = QuestXP:GetQuestLogRewardXP(questData.questId, Questie.db.profile.showQuestXpAtMaxLevel)
                         if xpReward > 0 then
-                            rewardString = QuestieLib:PrintDifficultyColor(quest.level, "(" .. FormatLargeNumber(xpReward) .. xpString .. ") ", QuestieDB.IsRepeatable(questData.questId), QuestieDB.IsActiveEventQuest(questData.questId), QuestieDB.IsPvPQuest(questData.questId))
+                            rewardString = QuestieLib:PrintDifficultyColor(quest.level, "(" .. l10n("%s XP", FormatLargeNumber(xpReward)) .. ") ", QuestieDB.IsRepeatable(questData.questId), QuestieDB.IsActiveEventQuest(questData.questId), QuestieDB.IsPvPQuest(questData.questId))
                         end
 
                         local moneyReward = QuestXP.GetQuestRewardMoney(questData.questId)
@@ -476,7 +475,7 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
             r, g, b = QuestieLib:GetDifficultyColorPercent(quest.level);
             if haveGiver then
                 if shift and xpReward > 0 then
-                    local rewardString = QuestieLib:PrintDifficultyColor(quest.level, "(" .. FormatLargeNumber(xpReward) .. xpString .. ")" .. " ", QuestieDB.IsRepeatable(questId), QuestieEvent:IsEventQuest(questId), QuestieDB.IsPvPQuest(questId))
+                    local rewardString = QuestieLib:PrintDifficultyColor(quest.level, "(" .. l10n("%s XP", FormatLargeNumber(xpReward)) .. ") ", QuestieDB.IsRepeatable(questId), QuestieEvent:IsEventQuest(questId), QuestieDB.IsPvPQuest(questId))
                     tooltipRows:AddLine(" ");
                     tooltipRows:AddDoubleLine(questTitle, rewardString .. "(" .. l10n("Active") .. ")", 0.2, 1, 0.2, 1, 1, 0);
                     haveGiver = false -- looks better when only the first one shows (active)
@@ -487,7 +486,7 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
                 end
             else
                 if (quest and shift and xpReward > 0) then
-                    tooltipRows:AddDoubleLine(questTitle, "(" .. FormatLargeNumber(xpReward) .. xpString .. ")", 0.2, 1, 0.2, r, g, b);
+                    tooltipRows:AddDoubleLine(questTitle, "(" .. l10n("%s XP", FormatLargeNumber(xpReward)) .. ")", 0.2, 1, 0.2, r, g, b);
                     firstLine = false;
                 elseif (firstLine and not shift) then
                     tooltipRows:AddDoubleLine(questTitle, "(" .. l10n('Hold Shift') .. ")", 0.2, 1, 0.2, 0.43, 0.43, 0.43); --"(Shift+click)"

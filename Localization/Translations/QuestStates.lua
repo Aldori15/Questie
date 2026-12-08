@@ -52,7 +52,7 @@ local questStateLocales = {
     },
     ["Event"] = {
         ["ptBR"] = "Evento",
-        ["ruRU"] = "Игровое событие",
+        ["ruRU"] = "Событие",
         ["deDE"] = "Event",
         ["koKR"] = "이벤트",
         ["esMX"] = "Evento",

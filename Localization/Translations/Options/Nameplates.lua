@@ -244,7 +244,7 @@ local nameplateOptionsLocales = {
     },
     ["Reset Nameplates"] = {
         ["ptBR"] = "Redefinir os nomes das placas",
-        ["ruRU"] = "Сброс настроек",
+        ["ruRU"] = "Сброс индикаторов",
         ["deDE"] = "Namensplaketten zurücksetzen",
         ["koKR"] = "이름표 초기화",
         ["esMX"] = "Restablecer placas de nombre",
@@ -304,7 +304,7 @@ local nameplateOptionsLocales = {
     },
     ["Reset Target Frame"] = {
         ["ptBR"] = "Redefinir o quadro de destino",
-        ["ruRU"] = "Сброс настроек",
+        ["ruRU"] = "Сброс рамок",
         ["deDE"] = "Zielanzeige zurücksetzen",
         ["koKR"] = "대상 프레임 초기화",
         ["esMX"] = "Restablecer marco de objetivo",

@@ -52,7 +52,7 @@ local minimapOptionsLocales = {
     },
     ["Draw a glow texture behind minimap icons, colored unique to each quest."] = {
         ["ptBR"] = "Desenhe uma textura luminescente por trás dos ícones mínimos do mapa, com cores exclusivas para cada missão",
-        ["ruRU"] = "Показать/скрыть цветной ореол вокруг значков на миникарте",
+        ["ruRU"] = "Показать/скрыть уникальный для каждого задания цветной ореол вокруг значков на миникарте",
         ["deDE"] = "Zeichnet eine leuchtende Textur hinter die Minimap-Icons. Farblich einzigartig für jede Quest.",
         ["koKR"] = "미니맵 아이콘에 반짝이는 효과를 표시합니다. 퀘스트마다 각각 다른 색상을 지닙니다.",
         ["esMX"] = "Mostrar un aura detrás de los iconos de minimapa con colores únicos para cada misión",

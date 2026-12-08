@@ -82,6 +82,19 @@ for _, locale in ipairs({"enUS", "deDE", "esES", "esMX", "frFR", "koKR", "ptBR",
         l10n(key)
     end
 end
+local xpExamples = {enUS = "110 XP", ruRU = "110 опыта", zhCN = "110经验", zhTW = "110經驗值"}
+for locale, expected in pairs(xpExamples) do
+    l10n:SetUILocale(locale)
+    assert(l10n("%s XP", 110) == expected, "Incorrect XP format for " .. locale)
+end
+local trackerHelp = "Toggles the Tracker. Add 'show', 'hide', 'reset' to explicit show/hide or reset the Tracker"
+for _, locale in ipairs({"esES", "esMX", "frFR"}) do
+    l10n:SetUILocale(locale)
+    local help = l10n(trackerHelp)
+    for _, command in ipairs({"'show'", "'hide'", "'reset'"}) do
+        assert(help:find(command, 1, true), "Missing tracker command " .. command .. " for " .. locale)
+    end
+end
 assert(#warnings == 0, table.concat(warnings, "\n"))
 local count = 0
 for _ in pairs(keys) do count = count + 1 end

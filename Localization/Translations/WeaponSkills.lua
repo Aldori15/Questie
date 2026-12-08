@@ -16,7 +16,7 @@ local weaponSkillLocales = {
     },
     ["One-Handed Maces"] = {
         ["ptBR"] = "Maças de Uma Mão",
-        ["ruRU"] = "Одноручные дробящие",
+        ["ruRU"] = "Одноручное ударное оружие",
         ["deDE"] = "Einhandstreitkolben",
         ["koKR"] = "한손둔기류",
         ["esMX"] = "Mazas de una mano",
@@ -52,7 +52,7 @@ local weaponSkillLocales = {
     },
     ["Two-Handed Maces"] = {
         ["ptBR"] = "Maças de Duas Mãos",
-        ["ruRU"] = "Двуручные дробящие",
+        ["ruRU"] = "Двуручное ударное оружие",
         ["deDE"] = "Zweihandstreitkolben",
         ["koKR"] = "양손둔기류",
         ["esMX"] = "Mazas de dos manos",

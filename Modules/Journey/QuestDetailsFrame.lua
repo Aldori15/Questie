@@ -376,8 +376,7 @@ local function _AddRewards(container, questId)
     end
     local text = Questie:Colorize((REWARDS or "Rewards") .. l10n(": "), "yellow")
     if xp > 0 then
-        local unit = l10n("xp")
-        text = text .. QuestieCompat.FormatLargeNumber(xp) .. " " .. (unit == "xp" and "XP" or unit)
+        text = text .. l10n("%s XP", QuestieCompat.FormatLargeNumber(xp))
     end
     local row = AceGUI:Create(REWARD_WIDGET)
     row:SetFullWidth(true)
