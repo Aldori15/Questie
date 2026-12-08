@@ -2,6 +2,18 @@
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local questsByZoneLocales = {
+    ["%d/%d eligible one-time quests completed"] = {
+        ["enUS"] = true,
+        ["deDE"] = "%d/%d verfügbare einmalige Quests abgeschlossen",
+        ["esES"] = "%d/%d misiones no repetibles elegibles completadas",
+        ["esMX"] = "%d/%d misiones no repetibles elegibles completadas",
+        ["frFR"] = "%d/%d quêtes non répétables accessibles terminées",
+        ["koKR"] = "수행 가능한 일회성 퀘스트 %d/%d 완료",
+        ["ptBR"] = "%d/%d missões não repetíveis elegíveis concluídas",
+        ["ruRU"] = "Выполнено %d/%d доступных неповторяемых заданий",
+        ["zhCN"] = "已完成 %d/%d 个符合条件的一次性任务",
+        ["zhTW"] = "已完成 %d/%d 個符合條件的一次性任務",
+    },
     ["Raid Quests"] = {
         ["enUS"] = true,
         ["deDE"] = "Raid-Quests",

@@ -77,7 +77,7 @@ function QuestieJourney:HideJourneyWindow()
 end
 
 function QuestieJourney:RefreshCompletionView()
-    if self:IsShown() then QuestieJourneyFrame:RequestRefresh() end
+    if self:IsShown() then QuestieJourneyFrame:RequestRefresh(true) end
 end
 
 function QuestieJourney:Show(initialSource)

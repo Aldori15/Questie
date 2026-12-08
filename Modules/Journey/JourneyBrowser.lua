@@ -68,6 +68,79 @@ local function Overview(rows)
     Source(rows, "all", 0, l10n("All Quests"), nil, icons .. "QuestBook.blp")
 end
 
+local function CountQuest(summary, completed)
+    if completed == nil then return end
+    summary.total = summary.total + 1
+    if completed then summary.completed = summary.completed + 1 end
+end
+
+function JourneyBrowser.BuildCompletion(yieldWork)
+    local results, eligible, batch, batchSize = {}, {}, {}, 0
+    local function CategorizeBatch()
+        local groups = Journey.private.questsByZone:CategorizeQuests(batch, true)
+        for _, group in ipairs(groups) do
+            for _, entry in ipairs(group.children) do
+                local id = entry.value
+                if group.value == "a" or group.value == "p" or group.value == "c" then
+                    eligible[id] = group.value == "c"
+                elseif group.value == "u" and not eligible[id] then
+                    eligible[id] = nil
+                end
+            end
+        end
+        batch, batchSize = {}, 0
+    end
+    for id in pairs(DB.QuestPointers) do
+        if not (DB.IsRepeatable(id) or DB.IsDailyQuest(id) or DB.IsWeeklyQuest(id) or DB.IsMonthlyQuest(id)) then
+            batch[id], batchSize = true, batchSize + 1
+            if batchSize == 25 then CategorizeBatch() end
+        end
+        yieldWork()
+    end
+    if batchSize > 0 then CategorizeBatch() end
+
+    local all, raid = {completed = 0, total = 0}, {completed = 0, total = 0}
+    for id, completed in pairs(eligible) do
+        CountQuest(all, completed)
+        if QuestieCompat.QuestTag[id] and DB.IsRaidQuest(id) then CountQuest(raid, completed) end
+        yieldWork()
+    end
+    results["all:0"], results["raid:0"] = all, raid
+
+    local zoneMap = Journey.zoneMap or {}
+    for groupId, zones in pairs(Journey.zones) do
+        local summary, seen = {completed = 0, total = 0}, {}
+        local function CountZone(zoneId)
+            local zone = {completed = 0, total = 0}
+            for id in pairs(zoneMap[zoneId] or {}) do
+                local completed = eligible[id]
+                CountQuest(zone, completed)
+                if completed ~= nil and not seen[id] then
+                    CountQuest(summary, completed)
+                    seen[id] = true
+                end
+                yieldWork()
+            end
+            results["zone:" .. zoneId] = zone
+        end
+        if groupId == Journey.questCategoryKeys.CLASS then
+            local classZone = DB:GetZoneOrSortForClass(select(2, UnitClass("player")))
+            if classZone then CountZone(classZone) end
+        else
+            for zoneId in pairs(zones) do CountZone(zoneId) end
+        end
+        results["group:" .. groupId] = summary
+    end
+    return results
+end
+
+function JourneyBrowser.ApplyCompletion(rows, completion)
+    for _, row in ipairs(rows) do
+        local summary = row.source and completion and completion[row.key]
+        row.completion = summary and summary.total > 0 and summary or nil
+    end
+end
+
 local function Progress(id)
     local quest = Player.currentQuestlog[id]
     if not quest then return end

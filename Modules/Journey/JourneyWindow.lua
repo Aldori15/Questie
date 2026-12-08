@@ -140,6 +140,8 @@ function JourneyWindow.Create(initialSource)
     local job, refreshTimer, searchTimer, rendering, shownRow, refreshAfterJob
     local rows, searchResults = {}, {}
     local questGroups
+    local completion, completionJob, recountCompletion
+    local completionWorker = CreateFrame("Frame", nil, frame)
     local Refresh, Navigate, SelectTab, OpenSource
 
     local search = CreateFrame("EditBox", nil, toolbar, "InputBoxTemplate")
@@ -209,8 +211,55 @@ function JourneyWindow.Create(initialSource)
     end
 
     local list
+    local function UpdateListStatus()
+        local summary = active.source.kind == "all" and completion and completion["all:0"]
+        if #rows == 0 then
+            status:SetText(NO_RESULTS_FOUND or l10n("No Quests found"))
+        elseif summary and summary.total > 0 then
+            status:SetText(l10n("%d/%d eligible one-time quests completed", summary.completed, summary.total))
+        else
+            status:SetText("")
+        end
+    end
+
+    local function RequestCompletion()
+        if completionJob then
+            recountCompletion = true
+            return
+        end
+        local steps, deadline
+        completionJob = coroutine.create(function()
+            return Browser.BuildCompletion(function()
+                steps = steps + 1
+                if steps >= 160 or (deadline and getTime() >= deadline) then coroutine.yield() end
+            end)
+        end)
+        completionWorker:SetScript("OnUpdate", function(self)
+            if job or InCombatLockdown() then return end
+            steps, deadline = 0, getTime and getTime() + 0.002
+            local ok, result = coroutine.resume(completionJob)
+            if ok and coroutine.status(completionJob) ~= "dead" then return end
+            completionJob = nil
+            self:SetScript("OnUpdate", nil)
+            if not ok then
+                recountCompletion = nil
+                geterrorhandler()(result)
+                return
+            end
+            completion = result
+            Browser.ApplyCompletion(rows, completion)
+            list:SetRows(rows, active.selected)
+            if active.source.kind == "all" then UpdateListStatus() end
+            if recountCompletion then
+                recountCompletion = nil
+                RequestCompletion()
+            end
+        end)
+    end
+
     local function ShowRows(newRows, offset, refreshDetails)
         rows = newRows
+        Browser.ApplyCompletion(rows, completion)
         local selected, matchingEntity
         for _, row in ipairs(rows) do
             if row.key == active.selected then selected = row; break end
@@ -403,7 +452,7 @@ function JourneyWindow.Create(initialSource)
             end
             questGroups = groups
             ShowRows(result, reset and oldOffset or nil, true)
-            status:SetText(#rows == 0 and (NO_RESULTS_FOUND or l10n("No Quests found")) or "")
+            UpdateListStatus()
             if refreshAfterJob then
                 refreshAfterJob = nil
                 frame:RequestRefresh()
@@ -478,8 +527,10 @@ function JourneyWindow.Create(initialSource)
             OpenSource({kind = "entity", title = name, entity = {key = key, id = id, kind = kind, text = name}}, false, key)
         end
     end
-    function frame:RequestRefresh()
-        if not self:IsShown() or refreshTimer then return end
+    function frame:RequestRefresh(completionChanged)
+        if not self:IsShown() then return end
+        if completionChanged then RequestCompletion() end
+        if refreshTimer then return end
         refreshTimer = timer.NewTimer(0.15, function()
             refreshTimer = nil
             if job then
@@ -550,11 +601,14 @@ function JourneyWindow.Create(initialSource)
         frame:SetScale(math.min(1, (UIParent:GetWidth() - 24) / frame:GetWidth(), (UIParent:GetHeight() - 24) / frame:GetHeight()))
         SyncSearch()
         Refresh(true)
+        RequestCompletion()
     end)
     frame:SetScript("OnHide", function()
         SaveOffset()
         search:ClearFocus()
         frame:SetScript("OnUpdate", nil)
+        completionWorker:SetScript("OnUpdate", nil)
+        completionJob, recountCompletion = nil, nil
         split:SetScript("OnUpdate", nil)
         job, refreshAfterJob = nil, nil
         if searchTimer then searchTimer:Cancel(); searchTimer = nil end

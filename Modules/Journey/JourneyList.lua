@@ -1,6 +1,7 @@
 local JourneyList = QuestieLoader:CreateModule("JourneyList")
 local EntityData = QuestieLoader:ImportModule("JourneyEntityData")
 local SearchResults = QuestieLoader:ImportModule("QuestieSearchResults")
+local l10n = QuestieLoader:ImportModule("l10n")
 
 local ROW_HEIGHT = 25
 local unpack = unpack or table.unpack
@@ -21,7 +22,12 @@ function JourneyList.Create(parent, onClick)
     local function ShowTooltip(row)
         local data = row.data
         if not data then return end
-        if data.kind == "history" and data.entry.Event == "Quest" then
+        if data.completion then
+            local summary = data.completion
+            GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+            GameTooltip:SetText(l10n("%d/%d eligible one-time quests completed", summary.completed, summary.total))
+            GameTooltip:Show()
+        elseif data.kind == "history" and data.entry.Event == "Quest" then
             SearchResults.ShowTooltip(row, "quest", data.entry.Quest, nil, data.note)
         elseif data.id then
             SearchResults.ShowTooltip(row, data.kind, data.id, data.text, data.note)
@@ -30,6 +36,38 @@ function JourneyList.Create(parent, onClick)
 
     local function HideTooltip(row)
         if GameTooltip:GetOwner() == row then GameTooltip:Hide() end
+    end
+
+    local function UpdateCompletion(row, summary, width)
+        local bar = row.completionBar
+        if summary then
+            if not bar then
+                bar = CreateFrame("StatusBar", nil, row)
+                bar:SetPoint("RIGHT", -6, 0)
+                bar:SetHeight(14)
+                bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+                bar:SetStatusBarColor(0.32, 0.58, 0.37)
+                local track = bar:CreateTexture(nil, "BACKGROUND")
+                track:SetAllPoints(bar)
+                track:SetTexture(0.16, 0.17, 0.18, 1)
+                bar.text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                bar.text:SetPoint("CENTER")
+                row.completionBar = bar
+            end
+            bar:SetWidth(math.max(64, math.min(132, width * 0.28)))
+            bar:SetMinMaxValues(0, summary.total)
+            bar:SetValue(summary.completed)
+            bar.text:SetText(summary.completed .. "/" .. summary.total)
+            bar:Show()
+        elseif bar then
+            bar:Hide()
+        end
+        row.note:ClearAllPoints()
+        if summary then
+            row.note:SetPoint("RIGHT", bar, "LEFT", -8, 0)
+        else
+            row.note:SetPoint("RIGHT", -6, 0)
+        end
     end
 
     local function Refresh()
@@ -53,7 +91,6 @@ function JourneyList.Create(parent, onClick)
                 row.text:SetJustifyH("LEFT")
                 if row.text.SetWordWrap then row.text:SetWordWrap(false) end
                 row.note = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-                row.note:SetPoint("RIGHT", -6, 0)
                 row:SetScript("OnClick", function(self, button) onClick(self.data, button) end)
                 row:SetScript("OnEnter", ShowTooltip)
                 row:SetScript("OnLeave", HideTooltip)
@@ -70,8 +107,10 @@ function JourneyList.Create(parent, onClick)
                     row.icon:SetTexture(data.icon)
                 end
                 row.icon:SetTexCoord(unpack(data.iconCoords or defaultIconCoords))
+                local width = list:GetWidth()
+                UpdateCompletion(row, data.completion, width)
                 local note = data.note or (data.searchResult and EntityData.ShowId(data.kind) and tostring(data.id))
-                row.note:SetText(list:GetWidth() >= 245 and note or "")
+                row.note:SetText(width >= 245 and note or "")
                 row.text:ClearAllPoints()
                 row.text:SetPoint("LEFT", (data.icon and 28 or 6) + (data.indent or 0), 0)
                 row.text:SetPoint("RIGHT", row.note, "LEFT", -6, 0)

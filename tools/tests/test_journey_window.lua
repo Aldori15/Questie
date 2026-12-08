@@ -279,6 +279,71 @@ timers[#timers].callback()
 drain(window)
 equal(categorized, 2, "a quest update still recategorizes the current page")
 
+do
+    db.QuestPointers[117], db.QuestPointers[118] = true, true
+    db.IsRepeatable = function(id) return id == 117 end
+    db.IsDailyQuest = function(id) return id == 118 end
+    db.IsWeeklyQuest, db.IsMonthlyQuest = noop, noop
+    journey.zoneMap[40][60] = true
+    env.Questie.db.char.complete = {[60] = true, [117] = true, [118] = true}
+    journey.private.questsByZone.CategorizeQuests = function(_, ids, forSummary)
+        local groups = {
+            {value = "a", text = "Available", children = {}},
+            {value = "c", text = "Completed", children = {}},
+            {value = "p", text = "Missing Requirement", children = {}},
+            {value = "u", text = "Unobtainable", children = {}},
+        }
+        for id in pairs(ids) do
+            if forSummary then assert(id ~= 117 and id ~= 118, "repeatable and daily quests never enter the completion tally") end
+            local group = env.Questie.db.char.complete[id] and 2 or (id == 6281 and 3 or (id == 160 and 4 or 1))
+            local children = groups[group].children
+            children[#children + 1] = {value = id, text = db.QueryQuestSingle(id)}
+        end
+        return groups
+    end
+
+    window:OpenSource({kind = "overview", title = "Overview"})
+    drain(window)
+    local worker
+    for _, candidate in ipairs(native) do
+        if candidate:GetParent() == window and candidate:GetScript("OnUpdate") then worker = candidate end
+    end
+    assert(worker, "completion has its own background worker")
+    local function FinishCount()
+        for _ = 1, 50 do
+            if not worker:GetScript("OnUpdate") then return end
+            worker:Fire("OnUpdate")
+        end
+        error("Journey completion job did not finish")
+    end
+    equal(FindRow("group:1").data.completion, nil, "Overview opens before the completion tally finishes")
+    FinishCount()
+    equal(FindRow("group:1").completionBar.text.text, "1/3", "group counts shared quests once and excludes unobtainable quests")
+    equal(FindRow("all:0").completionBar.text.text, "1/3", "global total counts a shared quest once")
+    equal(FindRow("raid:0").completionBar.text.text, "0/1", "raid tally counts only eligible raid quests")
+    equal(FindRow("recommended:0").data.completion, nil, "available quests does not have a completion bar")
+
+    env.Questie.db.char.complete[9] = true
+    journey:RefreshCompletionView()
+    timers[#timers].callback()
+    drain(window)
+    FinishCount()
+    equal(FindRow("group:1").completionBar.text.text, "2/3", "completed quest refreshes the Overview without reopening")
+    assert(FindRow("group:1")):Fire("OnClick")
+    drain(window)
+    equal(FindRow("zone:40").completionBar.text.text, "2/3", "zone uses its own quest membership")
+    equal(FindRow("zone:12").completionBar.text.text, "1/1", "completed zone shows a full bar")
+    window:OpenSource({kind = "all", id = 0, title = "All Quests"})
+    drain(window)
+    local completionFooter
+    for _, candidate in ipairs(native) do
+        if candidate:GetParent() == window and candidate.text == "2/3 eligible one-time quests completed" then
+            completionFooter = candidate
+        end
+    end
+    assert(completionFooter, "All Quests labels the completion tally separately from the category counts")
+end
+
 journey:HideJourneyWindow()
 equal(window:IsShown(), false, "Journey closes through its normal entry point")
 equal(window:GetScript("OnUpdate"), nil, "closing removes the background job")

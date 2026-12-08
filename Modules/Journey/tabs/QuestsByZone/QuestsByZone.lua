@@ -171,8 +171,9 @@ end
 
 ---Categorize quests into available/completed/repeatable/unavailable categories
 ---@param quests table @A table of quest IDs (keys are quest IDs, values are truthy)
+---@param summaryOnly boolean? Omit display data when counting completion.
 ---@return table @The zoneTree table which represents the list of all the different quests
-function _QuestieJourney.questsByZone:CategorizeQuests(quests)
+function _QuestieJourney.questsByZone:CategorizeQuests(quests, summaryOnly)
     if (not quests) then
         return nil
     end
@@ -209,7 +210,7 @@ function _QuestieJourney.questsByZone:CategorizeQuests(quests)
             children = {},
         },
     }
-    local sortedQuestByLevel = QuestieLib:SortQuestIDsByLevel(quests)
+    local entries = summaryOnly and quests or QuestieLib:SortQuestIDsByLevel(quests)
 
     local availableCounter = 0
     local prequestMissingCounter = 0
@@ -222,30 +223,28 @@ function _QuestieJourney.questsByZone:CategorizeQuests(quests)
 
     local HIDE_ON_MAP = QuestieQuestBlacklist.HIDE_ON_MAP
     local hiddenQuests = QuestieCorrections.hiddenQuests
-    local playerlevel = UnitLevel("player")
     local DoableStates = QuestieDB.DoableStates
 
-    for _, levelAndQuest in pairs(sortedQuestByLevel) do
-        ---@type number
-        local questId = levelAndQuest[2]
+    for key, entry in pairs(entries) do
+        local questId = summaryOnly and key or entry[2]
         -- Only show quests which are not hidden
         if hiddenQuests and (((not hiddenQuests[questId]) or hiddenQuests[questId] == HIDE_ON_MAP) or QuestieEvent:IsEventQuest(questId)) and QuestieDB.QuestPointers[questId] then
-            local temp = {
-                value = questId,
-                text = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, false),
-            }
-            temp.iconSize = 14
-            temp.useIconGutter = true
-            temp.iconGutterOffset = -3
-            if QuestiePlayer.currentQuestlog[questId] then
-                if QuestieDB.IsComplete(questId) == 1 then
-                    temp.icon = Questie.icons["complete"]
-                else
-                    temp.icon = Questie.icons["incomplete"]
+            local temp = {value = questId}
+            if not summaryOnly then
+                temp.text = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, false)
+                temp.iconSize = 14
+                temp.useIconGutter = true
+                temp.iconGutterOffset = -3
+                if QuestiePlayer.currentQuestlog[questId] then
+                    if QuestieDB.IsComplete(questId) == 1 then
+                        temp.icon = Questie.icons["complete"]
+                    else
+                        temp.icon = Questie.icons["incomplete"]
+                    end
                 end
             end
 
-            local breadcrumbForQuestId = QuestieDB.QueryQuest(questId, {"breadcrumbForQuestId"})[1] or {}
+            local breadcrumbForQuestId = not summaryOnly and (QuestieDB.QueryQuest(questId, {"breadcrumbForQuestId"})[1] or {})
             local _, _, returnReason = QuestieDB.IsDoableVerbose(questId, false, true, false)
 
             -- Breadcrumb quests
@@ -446,7 +445,7 @@ function _QuestieJourney.questsByZone:CategorizeQuests(quests)
             end
 
             -- show manually hidden quests 
-            if Questie.db.char.hidden[questId] then
+            if not summaryOnly and Questie.db.char.hidden[questId] then
                 if not zoneTree[7] then
                     zoneTree[7] = {
                         value = "h",
@@ -460,6 +459,8 @@ function _QuestieJourney.questsByZone:CategorizeQuests(quests)
             temp = {}
         end
     end
+
+    if summaryOnly then return zoneTree end
 
     local totalCounter = availableCounter + completedCounter + prequestMissingCounter
 
