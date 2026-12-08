@@ -60,6 +60,7 @@ local AvailableQuests = QuestieLoader:ImportModule("AvailableQuests")
 local Phasing = QuestieLoader:ImportModule("Phasing")
 ---@type CommsVisibility
 local CommsVisibility = QuestieLoader:ImportModule("CommsVisibility")
+local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
 
 --- COMPATIBILITY ---
 local C_Timer = QuestieCompat.C_Timer
@@ -510,6 +511,7 @@ function QuestieQuest:HideQuest(id)
         AvailableQuests.RemoveAvailableQuest(id)
     end
     CommsVisibility:ScheduleSnapshot("HIDE_QUEST")
+    if QuestieJourney.RefreshCompletionView then QuestieJourney:RefreshCompletionView() end
 end
 
 function QuestieQuest:UnhideQuest(id)
@@ -522,6 +524,7 @@ function QuestieQuest:UnhideQuest(id)
     end
     CommsVisibility:ScheduleSnapshot("UNHIDE_QUEST")
     AvailableQuests.CalculateAndDrawAll()
+    if QuestieJourney.RefreshCompletionView then QuestieJourney:RefreshCompletionView() end
 end
 
 ---@param questId number

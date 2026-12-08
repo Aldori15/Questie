@@ -28,6 +28,7 @@ local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
 local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
+local OptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
 
 local GetItemInfo = GetItemInfo
 local GetItemIcon = GetItemIcon
@@ -70,11 +71,7 @@ end
 
 local function _GetJourneyTooltipOwner()
     local journeyFrame = _G["QuestieJourneyFrame"]
-    if journeyFrame and journeyFrame.frame then
-        return journeyFrame.frame:GetParent()
-    end
-
-    return UIParent
+    return journeyFrame or UIParent
 end
 
 local function _ShowLinkedResultTooltip(button)
@@ -145,7 +142,7 @@ local function AddLinkedParagraph(frame, linkType, lookup, header, query, addTom
             link:SetUserData("tooltipText", text)
             link:SetCallback("OnClick", function()
                 _HideLinkedResultTooltip()
-                QuestieSearchResults:SetSearch(linkType, id)
+                QuestieJourney:OpenEntity(linkType, id)
             end)
             if linkType == "quest" then
                 link:SetCallback("OnEnter", _QuestieJourney.ShowJourneyTooltip)
@@ -167,6 +164,7 @@ local function AddLinkedParagraph(frame, linkType, lookup, header, query, addTom
                         local name = query(id, "name")
                         QuestieJourneyUtils:Spacer(group)
                         local button = AceGUI:Create("Button")
+                        OptionsEngine:StyleActionButton(button)
                         button:SetText(l10n("Set |cFF54e33bTomTom|r Target"))
                         button:SetCallback("OnClick", function()
                             TrackerUtils:SetTomTomTarget(name, zone, x, y)
@@ -211,6 +209,7 @@ end
 local function CreateShowHideButton(id, idsToShow, groupName)
     -- Initialise button
     local button = AceGUI:Create("Button")
+    OptionsEngine:StyleActionButton(button)
     button.id = id
     button.idsToShow = idsToShow
     button.groupName = groupName
@@ -424,6 +423,7 @@ function QuestieSearchResults:SpawnDetailsFrame(f, spawn, spawnType)
             local ty = spawns[startindex][1][2]
             if tx ~= -1 or ty ~= -1 then
                 local tomTomButton = AceGUI:Create("Button")
+                OptionsEngine:StyleActionButton(tomTomButton)
                 tomTomButton:SetText(l10n("Set |cFF54e33bTomTom|r Target"))
                 tomTomButton:SetCallback("OnClick", function()
                     TrackerUtils:SetTomTomTarget(spawnObject.name, startindex, tx, ty)

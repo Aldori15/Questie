@@ -1,0 +1,280 @@
+-- Run from the addon root with Lua 5.2+. Exercises the Wrath window, pooled list and controller.
+local env = setmetatable({}, {__index = _G})
+env._G, env.UISpecialFrames = env, {}
+env.unpack, env.date = table.unpack, os.date
+local modules, native, timers, displayed = {}, {}, {}, {}
+local function module(_, name)
+    modules[name] = modules[name] or {private = {}}
+    return modules[name]
+end
+local function noop() end
+local function equal(actual, expected, label)
+    assert(actual == expected, label .. ": expected " .. tostring(expected) .. ", got " .. tostring(actual))
+end
+env.QuestieLoader = {CreateModule = module, ImportModule = module}
+env.Questie = {started = true, db = {char = {journey = {}, journeyWindow = {}}, global = {}}, Print = noop}
+local completions = 0
+env.QuestieCompat = {RequestCompletedQuestRefresh = function() completions = completions + 1 end,
+    C_Timer = {NewTimer = function(_, callback)
+        local ticker = {callback = callback, Cancel = function(self) self.cancelled = true end}
+        timers[#timers + 1] = ticker
+        return ticker
+    end}}
+env.InCombatLockdown = function() return env.combat end
+env.UnitAffectingCombat = function() return false end
+env.UnitName = function() return "Tester" end
+env.UnitClass = function() return "Mage", "MAGE" end
+env.CLASS_ICON_TCOORDS = {MAGE = {0.25, 0.49609375, 0, 0.25}}
+env.PlaySound = noop
+env.geterrorhandler = function() return error end
+
+local methods = {}
+function methods:SetScript(key, callback) self.scripts[key] = callback end
+function methods:GetScript(key) return self.scripts[key] end
+function methods:Fire(key, ...) if self.scripts[key] then self.scripts[key](self, ...) end end
+function methods:GetParent() return self.parent end
+function methods:SetParent(parent) self.parent = parent end
+function methods:GetName() return self.name end
+function methods:SetSize(width, height) self.width, self.height = width, height end
+function methods:GetSize() return self:GetWidth(), self:GetHeight() end
+function methods:GetWidth() return self.width or 300 end
+function methods:GetHeight() return self.height or 325 end
+function methods:SetWidth(width) self.width = width end
+function methods:SetHeight(height) self.height = height end
+function methods:IsShown() return self.shown end
+function methods:Show() if not self.shown then self.shown = true; self:Fire("OnShow") end end
+function methods:Hide() if self.shown then self.shown = false; self:Fire("OnHide") end end
+function methods:RegisterEvent(event) self.event = event end
+function methods:SetText(value) self.text = value; self:Fire("OnTextChanged", false) end
+function methods:GetText() return self.text or "" end
+function methods:SetFontString(label) self.label = label end
+function methods:GetFontString() return self.label end
+function methods:GetValue() return self.value or 0 end
+function methods:SetValue(value)
+    value = math.max(self.minimum or 0, math.min(self.maximum or 1000, value))
+    if value ~= self:GetValue() then self.value = value; self:Fire("OnValueChanged") end
+end
+function methods:SetMinMaxValues(minimum, maximum)
+    self.minimum, self.maximum = minimum, maximum
+    self:SetValue(self:GetValue())
+end
+function methods:GetEffectiveScale() return 1 end
+function methods:GetLeft() return 0 end
+function methods:Enable() self.disabled = false end
+function methods:Disable() self.disabled = true end
+local function create(kind, name, parent)
+    local frame = setmetatable({kind = kind, name = name, parent = parent, scripts = {}, shown = true},
+        {__index = function(_, key)
+            if methods[key] then return methods[key] end
+            if key:match("^Set") or key:match("^Register") or key:match("^Enable") or key:match("^Clear")
+                or key:match("Highlight$") or key == "StopMovingOrSizing" then return noop end
+        end})
+    native[#native + 1] = frame
+    if name then env[name] = frame end
+    return frame
+end
+function methods:CreateFontString() return create("FontString", nil, self) end
+function methods:CreateTexture() return create("Texture", nil, self) end
+env.CreateFrame = create
+env.UIParent = create("Frame")
+env.UIParent:SetSize(1200, 900)
+env.LibStub = function()
+    return {Create = function(_, kind)
+        return {frame = create(kind), scrollbar = create("Slider"), SetScroll = noop, SetLayout = noop,
+            DoLayout = noop, ReleaseChildren = noop, SetText = noop, SetFullWidth = noop, AddChild = noop}
+    end}
+end
+
+setmetatable(module(nil, "l10n"), {__call = function(_, key, ...) return key:format(...) end})
+modules.l10n.zoneLookup = {[0] = {[12] = "Elwynn Forest", [40] = "Westfall"}}
+module(nil, "QuestieOptions").HideFrame = noop
+module(nil, "QuestieOptionsEngine").StyleActionButton = function(_, action) action.frame.styled = true end
+modules.QuestieOptionsEngine.SetActionButtonSelected = function(_, action, selected) action.frame.selected = selected end
+module(nil, "QuestieLib").AddonPath = "Interface\\AddOns\\Questie-335\\"
+modules.QuestieLib.GetEffectiveQuestLevel = function() return 7 end
+local db = module(nil, "QuestieDB")
+db.QuestPointers, db.NPCPointers, db.ObjectPointers, db.ItemPointers = {[60] = true, [9] = true, [160] = true}, {}, {}, {}
+env.QuestieCompat.QuestTag = {[9] = 81, [6281] = 62}
+db.QuestPointers[6281] = true
+db.IsRaidQuest = function(id)
+    assert(env.QuestieCompat.QuestTag[id], "raid browser only checks tagged quests")
+    return env.QuestieCompat.QuestTag[id] == 62
+end
+db.QueryQuestSingle = function(id) return ({[60] = "Kobold Candles", [9] = "The Killing Fields", [160] = "Other quest",
+    [117] = "Thunderbrew Lager", [6281] = "Continue to Stormwind"})[id] end
+db.GetQuest = function(id) return {Id = id} end
+db.IsComplete = function() return 0 end
+for id = 1, 7000 do db.NPCPointers[id] = true end
+db.QueryNPCSingle = function(id) return "Test NPC " .. id end
+module(nil, "QuestiePlayer").GetCurrentZoneId = function() return 12 end
+modules.QuestiePlayer.GetPlayerLevel = function() return 7 end
+modules.QuestiePlayer.currentQuestlog = {[60] = {Objectives = {{Completed = true}, {Completed = false}}}}
+module(nil, "QuestDetailsFrame").Draw = function(_, _, quest) displayed[#displayed + 1] = quest.Id end
+module(nil, "QuestieSearchResults").SpawnDetailsFrame = function(_, _, id) displayed[#displayed + 1] = -id end
+
+assert(loadfile("Modules/Map/InstanceLocations.lua", "t", env))()
+for _, file in ipairs({"QuestieJourney", "QuestieJourneyUtils", "JourneyBrowser", "JourneyList", "JourneyWindow"}) do
+    assert(loadfile("Modules/Journey/" .. file .. ".lua", "t", env))()
+end
+local journey = modules.QuestieJourney
+journey.zoneMap = {[12] = {[60] = true}, [40] = {[9] = true, [117] = true, [6281] = true}}
+journey.zones = {[1] = {[12] = "Elwynn Forest", [40] = "Westfall"},
+    [5] = {[206] = "Utgarde Keep", [4812] = "Icecrown Citadel"}}
+journey.continents = {[1] = "Eastern Kingdoms", [6] = "Battlegrounds", [7] = "Mage", [8] = "Professions", [9] = "Events"}
+journey.private.questsByZone.CategorizeQuests = function(_, ids)
+    local group = {value = "a", text = "Available Quests", children = {}}
+    local repeatable = {value = "r", text = "Repeatable Quests", children = {}}
+    local missing = {value = "p", text = "Missing Requirement", children = {}}
+    for id in pairs(ids) do
+        local category = id == 117 and repeatable or id == 6281 and missing or group
+        category.children[#category.children + 1] = {value = id, text = db.QueryQuestSingle(id)}
+    end
+    return {group, repeatable, missing}
+end
+journey.private.GetEntryText = function(_, entry) return entry.Title end
+
+do
+    local entries = {}
+    for _, row in ipairs(modules.JourneyBrowser.Build({kind = "overview"}, {}, noop)) do entries[row.key] = row end
+    local icons = modules.QuestieLib.AddonPath .. "Icons\\"
+    equal(entries["recommended:0"].icon, icons .. "available.blp", "available quests use the quest marker")
+    equal(entries["all:0"].icon, icons .. "QuestBook.blp", "all quests use the quest book")
+    equal(entries["group:6"].icon, icons .. "pvpquest.blp", "Battlegrounds use the PvP marker")
+    equal(entries["group:7"].iconCoords, env.CLASS_ICON_TCOORDS.MAGE, "class row uses the player's own class icon")
+    equal(entries["group:8"].icon, "Interface\\Icons\\Trade_Engineering", "professions use a profession icon")
+    equal(entries["group:9"].icon, icons .. "eventquest.blp", "events use the event marker")
+    equal(entries["group:1"].art, icons .. "Journey\\eastern_kingdoms.blp", "continent art is retained")
+    equal(entries["raid:0"].text, "Raid Quests", "raid quest list is distinct from the instance browser")
+end
+
+do
+    local entries = {}
+    local zoneNames = module(nil, "l10n")
+    assert(loadfile("Localization/lookups/lookupZones.lua", "t", env))()
+    journey.zones[5][2717] = assert(zoneNames.zoneCategoryLookup[5][2717], "Molten Core is in the instance directory")
+    for _, row in ipairs(modules.JourneyBrowser.Build({kind = "group", id = 5}, {}, noop)) do entries[row.key] = row end
+    equal(entries["zone:206"].art, modules.JourneyBrowser.Art("dungeon"), "Utgarde Keep uses dungeon art")
+    equal(entries["zone:4812"].art, modules.JourneyBrowser.Art("raid"), "Icecrown Citadel uses raid art")
+    equal(entries["zone:2717"].art, modules.JourneyBrowser.Art("raid"), "Molten Core uses raid art")
+end
+
+local function drain(window)
+    for _ = 1, 50 do
+        if not window:GetScript("OnUpdate") then return end
+        window:Fire("OnUpdate")
+    end
+    error("Journey job did not finish")
+end
+
+env.combat = true
+equal(journey:Show(), nil, "combat blocks opening Journey")
+env.combat = false
+journey:OpenZone(40)
+local window = assert(env.QuestieJourneyFrame)
+drain(window)
+equal(completions, 1, "opening Journey refreshes known completions")
+local function FindRow(key)
+    for _, frame in ipairs(native) do
+        if frame.data and frame.data.key == key and frame:IsShown() then return frame end
+    end
+end
+assert(FindRow("category:a:9"), "cold map shortcut starts Journey on Westfall")
+assert(not FindRow("category:r:117") and not FindRow("category:p:6281"), "secondary categories start collapsed")
+assert(FindRow("category:r")):Fire("OnClick")
+drain(window)
+assert(FindRow("category:r:117"), "a collapsed category can be expanded")
+journey:HideJourneyWindow()
+journey:OpenZone(40)
+drain(window)
+assert(FindRow("category:r:117"), "reopening a zone remembers explicit expansion")
+local westfallTabs = 0
+for _, control in ipairs(native) do
+    assert(control:GetText() ~= "Unknown Zone", "named map shortcut never creates an unknown tab")
+    if control.kind == "Button" and control:GetText() == "Westfall" then
+        westfallTabs = westfallTabs + 1
+        equal(control.styled, true, "zone tab uses the Settings button style")
+        equal(control.selected, true, "opened zone tab is selected")
+    end
+end
+equal(westfallTabs, 1, "reopening Westfall reuses its existing tab")
+journey.zoneMap[123456] = {}
+equal(modules.JourneyBrowser.Zone(123456), nil, "an unnamed area cannot create a tab")
+journey:OpenZone(12)
+drain(window)
+local westfallClose, elwynnClose
+for _, control in ipairs(native) do
+    if control.kind == "Button" and control:GetText() == "X" and control:IsShown() then
+        if control:GetParent():GetText() == "Westfall" then westfallClose = control end
+        if control:GetParent():GetText() == "Elwynn Forest" then elwynnClose = control end
+    end
+end
+assert(westfallClose and elwynnClose, "multiple zone tabs have visible close buttons")
+westfallClose:Fire("OnClick")
+assert(not westfallClose:IsShown() and not elwynnClose:GetParent():IsShown(), "the final tab cannot be closed")
+local row = assert(FindRow("category:log:60"), "the current zone opens with active quests first")
+equal(row.data.note, "1/2", "active quest shows progress")
+row:Fire("OnClick")
+equal(displayed[#displayed], 60, "native quest row opens the existing authoritative details")
+
+local search
+for _, frame in ipairs(native) do if frame.kind == "EditBox" then search = frame; break end end
+assert(search)
+search:SetText("60")
+search:Fire("OnEnterPressed")
+equal(window:GetScript("OnUpdate"), nil, "numeric ID search completes before the next frame")
+assert(FindRow("quest:60"), "exact quest ID is shown immediately")
+assert(not FindRow("quest:160"), "numeric search does not include partial ID matches")
+assert(not FindRow("npc:60"), "quest results exclude other entity types")
+for _, control in ipairs(native) do
+    if control.kind == "Button" and control:GetText() == "NPCs (1)" then control:Fire("OnClick"); break end
+end
+assert(FindRow("npc:60"), "NPC tab displays its own results")
+assert(not FindRow("quest:60"), "switching result tabs replaces the visible list")
+
+search:SetText("The Killing Fields")
+search:Fire("OnEnterPressed")
+assert(FindRow("quest:9"), "quest names publish before a large NPC scan finishes")
+assert(window:GetScript("OnUpdate"), "remaining name searches continue in the background")
+
+search:SetText("Test NPC")
+search:Fire("OnEnterPressed")
+window:Fire("OnUpdate")
+assert(window:GetScript("OnUpdate"), "search yields with many candidates")
+journey:OpenZone(40)
+drain(window)
+assert(FindRow("category:a:9"), "switching zones cancels the stale search")
+assert(not FindRow("npc:1"), "cancelled search does not publish results")
+
+journey:OpenEntity("npc", 12)
+drain(window)
+equal(displayed[#displayed], -12, "entity links open NPC details")
+env.Questie.db.char.journey = {{Title = "A note", Timestamp = 100, Event = "Note", Note = "Text"}}
+journey:OpenTab("journey")
+drain(window)
+assert(FindRow("entry:1"), "saved history appears in the history tab")
+
+local categorized = 0
+local categorize = journey.private.questsByZone.CategorizeQuests
+journey.private.questsByZone.CategorizeQuests = function(self, ids)
+    categorized = categorized + 1
+    return categorize(self, ids)
+end
+window:OpenSource({kind = "raid", id = 0, title = "Raid Quests"}, true)
+drain(window)
+equal(categorized, 1, "opening Raid Quests categorizes its candidates")
+assert(not FindRow("category:a") and not FindRow("category:p:6281"), "only raid quests appear and Missing Requirement starts collapsed")
+assert(FindRow("category:p")):Fire("OnClick")
+assert(FindRow("category:p:6281"), "expanding Missing Requirement shows its quests immediately")
+assert(FindRow("category:p")):Fire("OnClick")
+assert(not FindRow("category:p:6281"), "collapsing Missing Requirement hides its quests immediately")
+equal(window:GetScript("OnUpdate"), nil, "toggling a category does not start a new job")
+equal(categorized, 1, "toggling a category reuses the current groups")
+window:RequestRefresh()
+timers[#timers].callback()
+drain(window)
+equal(categorized, 2, "a quest update still recategorizes the current page")
+
+journey:HideJourneyWindow()
+equal(window:IsShown(), false, "Journey closes through its normal entry point")
+equal(window:GetScript("OnUpdate"), nil, "closing removes the background job")
+print("Journey window regressions passed (navigation, combat, pooled rows, search cancellation and saved history)")

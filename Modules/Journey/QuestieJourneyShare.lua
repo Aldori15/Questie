@@ -5,6 +5,7 @@ local _QuestieJourney = QuestieJourney.private
 local l10n = QuestieLoader:ImportModule("l10n")
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
 local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
+local OptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
 
 local AceGUI = LibStub("AceGUI-3.0")
 
@@ -157,12 +158,17 @@ function QuestieJourney:ShowCharacterBrowserFrame()
         StaticPopup_Show("QUESTIE_JOURNEY_IMPORT_CONFIRM")
     end)
     _TrySkinImportButton(importBtnNative)
+    OptionsEngine:StyleActionButton({frame = importBtnNative})
 
     frame:AddChild(dropdown)
     frame:Show()
 
     QuestieImportJourneyFrame = frame
     table.insert(UISpecialFrames, "QuestieImportJourneyFrame")
+end
+
+function QuestieJourney:HideCharacterBrowserFrame()
+    if _journeyCharacterBrowserFrame then _journeyCharacterBrowserFrame:Hide() end
 end
 
 ---Popup dialog for confirming journey import
@@ -174,12 +180,11 @@ StaticPopupDialogs["QUESTIE_JOURNEY_IMPORT_CONFIRM"] = {
     OnAccept = function()
         Questie.db.char.journey = _pendingJourneyImport
         _pendingJourneyImport = nil
+        QuestieJourney:RefreshCompletionView()
         if Questie.db.profile.trackerQuestSort == "latest" then
             QuestieCombatQueue:Queue(function() QuestieTracker:Update(true) end)
         end
-        if _journeyCharacterBrowserFrame then
-            _journeyCharacterBrowserFrame:Hide()
-        end
+        QuestieJourney:HideCharacterBrowserFrame()
         Questie:Print(l10n("Journey imported. Open the My Journey tab to see the changes."))
     end,
     OnCancel = function()

@@ -34,6 +34,7 @@ local QuestieServer = QuestieLoader:ImportModule("QuestieServer")
 local Phasing = QuestieLoader:ImportModule("Phasing")
 ---@type QuestieIconVisibility
 local QuestieIconVisibility = QuestieLoader:ImportModule("QuestieIconVisibility")
+local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
 
 local GetQuestGreenRange = GetQuestGreenRange
 local GetQuestID = QuestieCompat.GetQuestID
@@ -689,6 +690,9 @@ _StartQueuedRefresh = function()
         _ApplyRefreshSpeed(false)
         _RunCallbacks(callbacks, success, errorMessage)
         _StartQueuedRefresh()
+        if success and not timer and QuestieJourney.RefreshCompletionView then
+            QuestieJourney:RefreshCompletionView()
+        end
     end, "AvailableQuests.CalculateAndDrawAll")
 end
 

@@ -15,25 +15,16 @@ local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 local l10n = QuestieLoader:ImportModule("l10n")
 ---@type QuestieCombatQueue
 local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
-
--- Useful doc about the AceGUI TreeGroup: https://github.com/hurricup/WoW-Ace3/blob/master/AceGUI-3.0/widgets/AceGUIContainer-TreeGroup.lua
+local JourneyWindow = QuestieLoader:ImportModule("JourneyWindow")
+local JourneyBrowser = QuestieLoader:ImportModule("JourneyBrowser")
 
 local tinsert = table.insert
 
 QuestieJourney.continents = {}
 QuestieJourney.zones = {}
-QuestieJourney.tabGroup = nil
-
-local AceGUI = LibStub("AceGUI-3.0")
-
-local isWindowShown = false
-_QuestieJourney.lastOpenWindow = "journey"
 _QuestieJourney.lastZoneSelection = {}
 _QuestieJourney.lastFactionSelection = {}
 _QuestieJourney.questsByZone = {}
-
-local notesPopupWin
-local notesPopupWinIsOpen = false
 
 QuestieJourney.questCategoryKeys = {
     EASTERN_KINGDOMS = 1,
@@ -71,113 +62,71 @@ function QuestieJourney:RefreshQuestZoneData(yield)
     self.zones = ZoneDB:GetRelevantZones()
 end
 
-function QuestieJourney:BuildMainFrame()
-    if (not QuestieJourneyFrame) then
-        local journeyFrame = AceGUI:Create("Frame")
-        journeyFrame:SetCallback("OnClose", function()
-            isWindowShown = false
-            if notesPopupWinIsOpen then
-                notesPopupWin:Hide()
-                notesPopupWin = nil
-                notesPopupWinIsOpen = false
-            end
-        end)
-        journeyFrame:SetTitle(l10n("%s's Journey", UnitName("player")))
-        journeyFrame:SetLayout("Fill")
-        journeyFrame:EnableResize(false)
-        journeyFrame.frame:SetMinResize(550, 400)
-
-        local tabGroup = AceGUI:Create("TabGroup")
-        tabGroup:SetLayout("Flow")
-        tabGroup:SetTabs({
-            {
-                text = l10n('My Journey'),
-                value = "journey"
-            },
-            {
-                text = l10n('Quests by Zone'),
-                value = "zone"
-            },
-                        {
-            text = l10n("Quests by Faction"),
-                value = "faction"
-            },
-            {
-                text = l10n('Advanced Search'),
-                value = "search"
-            }
-        })
-        tabGroup:SetCallback("OnGroupSelected", function(widget, _, group) _QuestieJourney:HandleTabChange(widget, group) end)
-        tabGroup:SelectTab("journey")
-
-        QuestieJourney.tabGroup = tabGroup
-        journeyFrame:AddChild(QuestieJourney.tabGroup)
-
-        local settingsButton = AceGUI:Create("Button")
-        settingsButton:SetWidth(160)
-        settingsButton:SetPoint("TOPRIGHT", journeyFrame.frame, "TOPRIGHT", -50, -13)
-        settingsButton:SetText(l10n('Questie Options'))
-        settingsButton:SetCallback("OnClick", function()
-            QuestieCombatQueue:Queue(function()
-                QuestieJourney:ToggleJourneyWindow()
-                QuestieOptions:OpenConfigWindow()
-            end)
-        end)
-        journeyFrame:AddChild(settingsButton)
-
-        journeyFrame:Hide()
-        QuestieJourneyFrame = journeyFrame
-        table.insert(UISpecialFrames, "QuestieJourneyFrame")
+function QuestieJourney:BuildMainFrame(initialSource)
+    if not QuestieJourneyFrame then
+        QuestieJourneyFrame = JourneyWindow.Create(initialSource)
     end
 end
 
 function QuestieJourney:IsShown()
-    return isWindowShown
+    return QuestieJourneyFrame and QuestieJourneyFrame:IsShown()
 end
 
 function QuestieJourney:HideJourneyWindow()
-    if QuestieJourneyFrame and isWindowShown then
-        QuestieJourneyFrame:Hide()
-    end
-end
-
-local function DrawCurrentTab()
-    local treeGroup = _QuestieJourney:HandleTabChange(_QuestieJourney.containerCache, _QuestieJourney.lastOpenWindow)
-    if treeGroup then
-        _QuestieJourney.treeCache = treeGroup
-    end
+    if self:IsShown() then QuestieJourneyFrame:Hide() end
 end
 
 function QuestieJourney:RefreshCompletionView()
-    if isWindowShown and _QuestieJourney.lastOpenWindow ~= "search" then
-        DrawCurrentTab()
-    end
+    if self:IsShown() then QuestieJourneyFrame:RequestRefresh() end
 end
 
--- There are ways to toggle this function before the frame has been created
-function QuestieJourney:ToggleJourneyWindow()
-    if (not Questie.started) then
+function QuestieJourney:Show(initialSource)
+    if not Questie.started then
         Questie:Print(l10n("Please wait a moment for Questie to finish loading"))
         return
     end
-
-    if (not QuestieJourneyFrame) then
-        self:BuildMainFrame()
+    if InCombatLockdown() or UnitAffectingCombat("player") then
+        Questie:Print(ERR_NOT_IN_COMBAT or ERR_AFFECTING_COMBAT or "You can't do that while in combat.")
+        return
     end
 
-    if (not isWindowShown) then
+    self:BuildMainFrame(initialSource)
+    if not self:IsShown() then
         QuestieOptions:HideFrame()
         PlaySound("igPlayerInviteDecline")
-
         QuestieCompat.RequestCompletedQuestRefresh()
-        DrawCurrentTab()
-
         QuestieJourneyFrame:Show()
-        isWindowShown = true
-    else
-        QuestieJourneyFrame:Hide()
-        isWindowShown = false
     end
+    return QuestieJourneyFrame
+end
+
+function QuestieJourney:ToggleJourneyWindow()
+    if self:IsShown() then self:HideJourneyWindow() else self:Show() end
+end
+
+function QuestieJourney:OpenTab(tab)
+    local window = self:Show()
+    if not window then return end
+    if tab == "journey" then
+        window:OpenHistory()
+    elseif tab == "search" then
+        window:FocusSearch()
+    elseif tab == "faction" then
+        window:OpenSource({kind = "reputation", id = 0, title = REPUTATION or l10n("Quests by Faction")}, true)
+    elseif tab == "zone" then
+        window:OpenSource({kind = "overview", title = OVERVIEW or "Overview"}, true)
+    end
+end
+
+function QuestieJourney:OpenZone(areaId)
+    local source = JourneyBrowser.Zone(areaId)
+    local window = self:Show(source)
+    if window and source then window:OpenSource(source, true) end
+end
+
+function QuestieJourney:OpenEntity(kind, id)
+    local window = self:Show()
+    if window then window:OpenEntity(kind, id) end
 end
 
 function QuestieJourney:SetupKeybinding()
@@ -185,6 +134,11 @@ function QuestieJourney:SetupKeybinding()
 
     -- Only ever attempt to set the default keybind once, so we never fight a user who later changes or removes their bindings
     if Questie.db.global.journeyKeybindDefaultApplied then
+        return
+    end
+
+    if InCombatLockdown() then
+        QuestieCombatQueue:Queue(function() self:SetupKeybinding() end)
         return
     end
 
@@ -213,6 +167,7 @@ function QuestieJourney:PlayerLevelUp(level)
     }
 
     tinsert(Questie.db.char.journey, entry)
+    self:RefreshCompletionView()
 end
 
 function QuestieJourney:AcceptQuest(questId)
@@ -227,6 +182,7 @@ function QuestieJourney:AcceptQuest(questId)
     }
 
     tinsert(Questie.db.char.journey, entry)
+    self:RefreshCompletionView()
 end
 
 function QuestieJourney:AbandonQuest(questId)
@@ -256,6 +212,7 @@ function QuestieJourney:AbandonQuest(questId)
         }
 
         tinsert(Questie.db.char.journey, entry)
+        self:RefreshCompletionView()
     end
 end
 
@@ -271,4 +228,5 @@ function QuestieJourney:CompleteQuest(questId)
     }
 
     tinsert(Questie.db.char.journey, entry)
+    self:RefreshCompletionView()
 end

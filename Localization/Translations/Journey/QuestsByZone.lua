@@ -2,6 +2,18 @@
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local questsByZoneLocales = {
+    ["Raid Quests"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Raid-Quests",
+        ["esES"] = "Misiones de banda",
+        ["esMX"] = "Misiones de banda",
+        ["frFR"] = "Quêtes de raid",
+        ["koKR"] = "공격대 퀘스트",
+        ["ptBR"] = "Missões de raide",
+        ["ruRU"] = "Рейдовые задания",
+        ["zhCN"] = "团队任务",
+        ["zhTW"] = "團隊任務",
+    },
     ["Quests by Zone"] = {
         ["enUS"] = true,
         ["deDE"] = "Quests pro Zone",

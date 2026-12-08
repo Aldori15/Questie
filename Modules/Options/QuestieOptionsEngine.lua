@@ -210,7 +210,7 @@ local function UpdateButtonStyle(widget)
     local style = widget.questieSettingsButtonStyle
     if not style then return end
     local button = widget.frame
-    if widget.disabled then
+    if widget.disabled or (button.IsEnabled and not button:IsEnabled()) then
         button:SetBackdropColor(0.065, 0.065, 0.075, 1)
         button:SetBackdropBorderColor(0.18, 0.18, 0.18, 1)
     elseif style.pressed then
@@ -219,6 +219,9 @@ local function UpdateButtonStyle(widget)
     elseif style.hovered then
         button:SetBackdropColor(0.10, 0.17, 0.22, 1)
         button:SetBackdropBorderColor(0.25, 0.45, 0.60, 1)
+    elseif style.selected then
+        button:SetBackdropColor(0.09, 0.13, 0.17, 1)
+        button:SetBackdropBorderColor(0.32, 0.52, 0.66, 1)
     else
         button:SetBackdropColor(0.10, 0.10, 0.12, 1)
         button:SetBackdropBorderColor(0.28, 0.28, 0.28, 1)
@@ -273,6 +276,18 @@ local function StyleButton(widget)
         end
     end
     UpdateButtonStyle(widget)
+end
+
+function QuestieOptionsEngine:StyleActionButton(widget)
+    StyleButton(widget)
+end
+
+function QuestieOptionsEngine:SetActionButtonSelected(widget, selected)
+    local style = widget.questieSettingsButtonStyle
+    if style then
+        style.selected = selected
+        UpdateButtonStyle(widget)
+    end
 end
 
 local function StyleWidget(widget)
@@ -476,9 +491,7 @@ local function CreateSettingsFrame()
             return
         end
         frame:Hide()
-        QuestieJourney:BuildMainFrame()
-        QuestieJourney.tabGroup:SelectTab("journey")
-        if not QuestieJourney:IsShown() then QuestieJourney:ToggleJourneyWindow() end
+        QuestieJourney:OpenTab("journey")
     end)
     frame.journeyButton = journey
 

@@ -232,30 +232,30 @@ function _QuestieJourney.questsByFaction:InitializeFactionData()
     _EnsureFactionDataInitialized()
 end
 
-function _QuestieJourney.questsByFaction:InitializeFactionQuestData()
-    _EnsureFactionQuestData()
+function _QuestieJourney.questsByFaction:InitializeFactionQuestData(yieldWork)
+    _EnsureFactionQuestData(yieldWork)
 end
 
-local function _AddQuestToFaction(factionId, questId)
+local function _AddQuestToFaction(questsByFaction, factionId, questId)
     if not factionId or not questId then
         return
     end
 
     _EnsureFactionRegistered(factionId)
 
-    if not factionQuestMap[factionId] then
-        factionQuestMap[factionId] = {}
+    if not questsByFaction[factionId] then
+        questsByFaction[factionId] = {}
     end
 
-    factionQuestMap[factionId][questId] = true
+    questsByFaction[factionId][questId] = true
 end
 
-function _EnsureFactionQuestData()
+function _EnsureFactionQuestData(yieldWork)
     if factionQuestMap then
         return
     end
 
-    factionQuestMap = {}
+    local questsByFaction = {}
     local refs = referencedFactionIds or {}
     local shouldCollectReferences = not referencedFactionIds
 
@@ -273,7 +273,9 @@ function _EnsureFactionQuestData()
     local yieldCounter = 0
     for questId in pairs(QuestieDB.QuestPointers) do
         yieldCounter = yieldCounter + 1
-        if yieldCounter >= 1000 then
+        if yieldWork then
+            yieldWork()
+        elseif yieldCounter >= 1000 then
             yieldCounter = 0
             coYield()
         end
@@ -304,23 +306,24 @@ function _EnsureFactionQuestData()
             -- Filter out hidden quests
             if hiddenQuests and (((not hiddenQuests[questId]) or hiddenQuests[questId] == HIDE_ON_MAP) or QuestieEvent:IsEventQuest(questId)) then
                 if requiredMinRep then
-                    _AddQuestToFaction(requiredMinRep[1], questId)
+                    _AddQuestToFaction(questsByFaction, requiredMinRep[1], questId)
                 end
 
                 if requiredMaxRep then
-                    _AddQuestToFaction(requiredMaxRep[1], questId)
+                    _AddQuestToFaction(questsByFaction, requiredMaxRep[1], questId)
                 end
 
                 if reputationReward then
                     for _, factionPair in pairs(reputationReward) do
-                        _AddQuestToFaction(factionPair[1], questId)
+                        _AddQuestToFaction(questsByFaction, factionPair[1], questId)
                     end
                 end
             end
         end
     end
 
-    QuestieJourney.factionMap = factionQuestMap
+    factionQuestMap = questsByFaction
+    QuestieJourney.factionMap = questsByFaction
     if shouldCollectReferences then
         referencedFactionIds = refs
     end
@@ -388,8 +391,8 @@ end
 ---Build the quest tree for a faction grouping
 ---@param factionId number
 ---@return table<number, any> | nil
-function _QuestieJourney.questsByFaction:CollectFactionQuests(factionId)
-    local quests = QuestieJourney.factionMap and QuestieJourney.factionMap[factionId]
+function _QuestieJourney.questsByFaction:CollectFactionQuests(factionId, quests)
+    quests = quests or (QuestieJourney.factionMap and QuestieJourney.factionMap[factionId])
     if (not quests) then
         return nil
     end

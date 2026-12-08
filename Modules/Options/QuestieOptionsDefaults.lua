@@ -273,6 +273,7 @@ function QuestieOptionsDefaults:Load()
         char = {
             complete = {},
             hidden = {},
+            journeyWindow = {},
             journey = {},
             isTrackerExpanded = true,
             TrackerHiddenQuests = {},

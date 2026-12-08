@@ -288,9 +288,9 @@ loader:ImportModule("QuestieEventHandler").CancelWindowRestores = noop
 local journey = loader:CreateModule("QuestieJourney")
 journey.IsShown = function() return s.journey end
 journey.ToggleJourneyWindow = function() s.journey = not s.journey end
-journey.BuildMainFrame = function()
-    s.journeyBuilt = (s.journeyBuilt or 0) + 1
-    journey.tabGroup = {SelectTab = function(_, tab) s.journeyTab = tab end}
+journey.OpenTab = function(_, tab)
+    s.journeyBuilt = 1
+    s.journeyTab, s.journey = tab, true
 end
 local db = env.LibStub("AceDB-3.0"):New({}, {profile = {enabled = true}}, "Default")
 db:SetProfile("Spare"); db:SetProfile("Default")
@@ -875,19 +875,20 @@ file = assert(io.open("Modules/Journey/QuestieJourney.lua", "r"))
 local journeySource = file:read("*a"):gsub("\r\n", "\n")
 file:close()
 local toggle = assert(journeySource:match("(function QuestieJourney:ToggleJourneyWindow%(%).-\nend)"))
-local drawCurrentTab = assert(journeySource:match("(local function DrawCurrentTab%(%).-\nend)"))
+local show = assert(journeySource:match("(function QuestieJourney:Show%([^)]*%).-\nend)"))
+local hideJourney = assert(journeySource:match("(function QuestieJourney:HideJourneyWindow%(%).-\nend)"))
 env.Questie.started, env.PlaySound = true, noop
+env.UnitAffectingCombat = function() return false end
 env.QuestieCompat.RequestCompletedQuestRefresh = noop
 env.QuestieJourneyFrame = env.CreateFrame("Frame")
 env.QuestieJourneyFrame:Hide()
 journey.IsShown = function() return env.QuestieJourneyFrame:IsShown() end
+journey.BuildMainFrame = noop
 compile([[
     local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
     local QuestieOptions = QuestieLoader:ImportModule("QuestieOptions")
     local l10n = QuestieLoader:ImportModule("l10n")
-    local isWindowShown = false
-    local _QuestieJourney = {HandleTabChange = function() return {} end}
-]] .. drawCurrentTab .. "\n" .. toggle, "production Journey toggle")()
+]] .. show .. "\n" .. hideJourney .. "\n" .. toggle, "production Journey toggle")()
 engine:ShowFrame()
 journey:ToggleJourneyWindow()
 assert(journey:IsShown() and not engine:IsShown(),

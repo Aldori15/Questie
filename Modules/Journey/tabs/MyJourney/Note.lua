@@ -15,6 +15,7 @@ local CALENDAR_WEEKDAY_NAMES = QuestieCompat.CALENDAR_WEEKDAY_NAMES
 local CALENDAR_FULLDATE_MONTH_NAMES = QuestieCompat.CALENDAR_FULLDATE_MONTH_NAMES
 
 local AceGUI = LibStub("AceGUI-3.0")
+local OptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
 local titleBox, messageBox
 
 local _CreateNoteWindow, _CreateContainer, _CreateDescription, _CreateTitleBox, _CreateMessageBox
@@ -38,8 +39,8 @@ _CreateNoteWindow = function ()
     notePopup:SetWidth(400)
     notePopup:SetHeight(400)
     notePopup:EnableResize(false)
-    notePopup.frame:SetFrameStrata(_QuestieJourney.containerCache.frame:GetFrameStrata())
-    notePopup.frame:SetFrameLevel(_QuestieJourney.containerCache.frame:GetFrameLevel())
+    notePopup.frame:SetFrameStrata("DIALOG")
+    notePopup.frame:SetFrameLevel(QuestieJourneyFrame:GetFrameLevel() + 10)
     notePopup.frame:Raise()
     notePopup:SetCallback("OnClose", function()
         notePopup:Hide()
@@ -105,6 +106,7 @@ end
 
 _CreateNoteAddButton = function ()
     local addEntryBtn = AceGUI:Create("Button")
+    OptionsEngine:StyleActionButton(addEntryBtn)
     addEntryBtn:SetText(l10n('Add Entry'))
     addEntryBtn:SetCallback("OnClick", _HandleNoteEntry)
     return addEntryBtn
@@ -126,6 +128,6 @@ _HandleNoteEntry = function ()
 
     tinsert(Questie.db.char.journey, data)
 
-    _QuestieJourney.myJourney:ManageTree(_QuestieJourney.treeCache)
+    QuestieJourney:RefreshCompletionView()
     _QuestieJourney.notePopup:Hide()
 end

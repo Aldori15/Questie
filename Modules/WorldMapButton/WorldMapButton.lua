@@ -16,6 +16,7 @@ local QuestieOptions = QuestieLoader:ImportModule("QuestieOptions")
 local QuestieJourney = QuestieLoader:ImportModule("QuestieJourney")
 ---@type QuestieMenu
 local QuestieMenu = QuestieLoader:ImportModule("QuestieMenu")
+local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 
 local KButtons = QuestieCompat.KButtons or LibStub("Krowi_WorldMapButtons-1.4")
 
@@ -279,9 +280,10 @@ QuestieWorldMapButtonMixin = {
                 return
             end
 
-            QuestieOptions:HideFrame()
+            local uiMapId = QuestieCompat.GetCurrentUiMapID()
+            local ok, areaId = pcall(ZoneDB.GetAreaIdByUiMapId, ZoneDB, uiMapId)
             CloseFullscreenWorldMap()
-            QuestieJourney:ToggleJourneyWindow()
+            QuestieJourney:OpenZone(ok and areaId or nil)
         elseif button == "RightButton" then
             if IsControlKeyDown() then
                 MapIconVisibility.ToggleMapIcons(false)

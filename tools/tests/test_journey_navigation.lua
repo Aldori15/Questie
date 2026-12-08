@@ -24,7 +24,13 @@ env.ChatEdit_InsertLink = function(link) chat[#chat + 1] = link end
 env.GameTooltip = {IsShown = function() return tooltipShown end, Hide = function() tooltipShown = false end}
 local popupId
 env.ItemRefTooltip = {SetHyperlink = function(_, link) popupId = tonumber(link:match("questie:(%d+):")) end}
+local constructors = {}
 local function create(_, kind)
+    if constructors[kind] then
+        local widget = constructors[kind]()
+        widget:OnAcquire()
+        return widget
+    end
     local widget = {kind = kind, children = {}, callbacks = {}, userdata = {}, treeframe = {SetWidth = noop},
         text = {SetFontObject = noop}, content = {SetHeight = noop}}
     widget.frame = {obj = widget}
@@ -56,7 +62,15 @@ local function create(_, kind)
     if kind == "InteractiveLabel" then links[#links + 1] = widget end
     return widget
 end
-env.LibStub = function() return {Create = create} end
+env.LibStub = function()
+    return {Create = create, RegisterWidgetType = function(_, name, constructor) constructors[name] = constructor end,
+        RegisterAsWidget = function(_, widget)
+            widget.SetFullWidth = noop
+            widget.SetWidth = function(self, width) self.frame.width = width; self:OnWidthSet(width) end
+            widget.SetHeight = function(self, height) self.frame.height = height end
+            return widget
+        end}
+end
 local function loadModule(path)
     local file = assert(io.open(path, "r"))
     local source = file:read("*a")
@@ -67,6 +81,7 @@ end
 local l10n = module("l10n")
 setmetatable(l10n, {__call = function(_, text, ...) return string.format(text, ...) end})
 module("QuestieJourneyUtils").Spacer = noop
+module("QuestieOptionsEngine").StyleActionButton = noop
 module("QuestieServerProgress").AddQuestDetails = noop
 module("QuestieCorrections").hiddenQuests = {}
 module("QuestieCorrections").questItemBlacklist = {}
@@ -115,6 +130,91 @@ loadModule("Modules/Journey/QuestDetailsFrame.lua")
 loadModule("Modules/Journey/QuestieSearchResults.lua")
 local results, details = modules.QuestieSearchResults, modules.QuestDetailsFrame
 local drawQuest, drawItem = details.Draw, results.ItemDetailsFrame
+do
+    local xp = module("QuestXP")
+    local cases = {{7, 15, 25, {0, 0, 25}}, {47, 65, 175, {0, 1, 75}}, {212, 6550, 15000, {1, 50, 0}},
+        {60, 45, 0, {0, 0, 0}}, {61, 0, 25, {0, 0, 25}}, {62, 0, 0}}
+    local byId = {}
+    for _, case in ipairs(cases) do
+        byId[case[1]] = case
+    end
+    xp.GetQuestLogRewardXP = function(_, id) return byId[id][2] end
+    xp.GetQuestRewardMoney = function(id) return byId[id][3] end
+    local function addRegion(list)
+        local region = {shown = true}
+        function region:Show() self.shown = true end
+        function region:Hide() self.shown = false end
+        function region:IsShown() return self.shown end
+        function region:SetPoint(...) self.point = {...} end
+        function region:SetText(text) self.text = text end
+        function region:SetTexture(texture) self.texture = texture end
+        function region:SetWidth(width) self.width = width end
+        function region:GetFont() return "font", 12 end
+        function region:GetStringHeight() return 12 end
+        region.SetJustifyH, region.SetSize = noop, noop
+        list[#list + 1] = region
+        return region
+    end
+    local createFrame = env.CreateFrame
+    env.CreateFrame = function()
+        local frame = {texts = {}, textures = {}}
+        function frame:CreateFontString() return addRegion(self.texts) end
+        function frame:CreateTexture() return addRegion(self.textures) end
+        function frame:GetWidth() return self.width or 0 end
+        function frame:GetHeight() return self.height or 0 end
+        return frame
+    end
+    env.QuestieCompat.FormatLargeNumber = tostring
+    env.QuestieCompat.GetUnboundedStringWidth = function(region)
+        local text = (region.text or ""):gsub("%[/?yellow%]", "")
+        return #text * 6
+    end
+    local colorize = env.Questie.Colorize
+    env.Questie.Colorize = function(_, text, color)
+        if color == "yellow" then return "[yellow]" .. text .. "[/yellow]" end
+        return text
+    end
+    for _, case in ipairs(cases) do
+        local container = create(nil, "SimpleGroup")
+        drawQuest(details, container, {Id = case[1], name = "Test quest"})
+        local reward
+        for _, child in ipairs(container.children) do
+            if child.type == "QuestieJourneyRewards" then reward = child end
+        end
+        if case[4] then
+            local summary = reward.frame.texts[1]
+            local experience = case[2] > 0 and (case[2] .. " XP") or ""
+            equal(summary.text, "[yellow]Rewards: [/yellow]" .. experience, "reward text for quest " .. case[1])
+            local right = env.QuestieCompat.GetUnboundedStringWidth(summary)
+            for index, name in ipairs({"Gold", "Silver", "Copper"}) do
+                local amount, coin = reward.frame.texts[index + 1], reward.frame.textures[index]
+                equal(coin:IsShown(), case[4][index] > 0, "only nonzero denominations are shown")
+                if coin:IsShown() then
+                    equal(amount.text, tostring(case[4][index]), "amount matches the denomination")
+                    equal(amount.point[5], -7, "all denominations share the first line at normal width")
+                    assert(amount.point[4] > right, "successive amounts are spaced apart")
+                    equal(coin.point[2], amount, "coin is anchored to its own amount")
+                    assert(coin.point[4] > 0, "amount and icon have a positive gap")
+                    equal(coin.texture, "Interface\\MoneyFrame\\UI-" .. name .. "Icon", "coin matches the denomination")
+                    right = amount.point[4] + amount.width + coin.point[4] + 12
+                end
+            end
+            if case[1] == 212 then
+                reward:SetWidth(125)
+                local gold, silver = reward.frame.texts[2], reward.frame.texts[3]
+                assert(gold.point[5] < -7, "narrow width moves a whole coin pair to the next line")
+                equal(gold.point[5], silver.point[5], "both coin pairs fit together on the next line")
+                reward:SetReward(summary.text, 25)
+                assert(not reward.frame.textures[1]:IsShown() and not reward.frame.textures[2]:IsShown(), "new rewards hide prior coins")
+            end
+        else
+            equal(reward, nil, "no row for a quest without XP or money")
+        end
+    end
+    env.CreateFrame = createFrame
+    env.Questie.Colorize = colorize
+    xp.GetQuestLogRewardXP = nil
+end
 db.GetQuestGroupPrerequisiteAlternatives = function(id) return id == 2851 and {2847} or nil end
 details.Draw = function(_, _, quest) rendered[#rendered + 1] = {type = "quest", id = quest.Id} end
 results.SpawnDetailsFrame = function(_, _, id, kind) rendered[#rendered + 1] = {type = kind, id = id} end
@@ -126,6 +226,10 @@ journey.tabGroup = {SelectTab = function(_, tab)
     results:DrawSearchTab(create(nil, "SimpleGroup"))
     searchOpened = true
 end}
+function journey:OpenEntity(kind, id)
+    self.tabGroup:SelectTab("search")
+    results:SetSearch(kind, id)
+end
 
 -- Prerequisites use existing labels, navigate from a view with no search controls, and normalize signed IDs.
 drawQuest(details, create(nil, "SimpleGroup"), {Id = 5, name = "Parent", preQuestSingle = {-6}, preQuestGroup = {7, 8}})
@@ -391,24 +495,24 @@ end
 do
     loadModule("Modules/Journey/QuestieJourney.lua")
     env.Questie.started = true
-    env.QuestieJourneyFrame = {Show = noop, Hide = noop}
+    local visible = false
+    env.QuestieJourneyFrame = {Show = function() visible = true end, Hide = function() visible = false end,
+        IsShown = function() return visible end}
     env.PlaySound = noop
+    env.InCombatLockdown, env.UnitAffectingCombat = noop, noop
     module("QuestieOptions").HideFrame = noop
     local requests, draws = 0, 0
     env.QuestieCompat.RequestCompletedQuestRefresh = function() requests = requests + 1 end
-    journey.private.HandleTabChange = function() draws = draws + 1 end
+    env.QuestieJourneyFrame.RequestRefresh = function() draws = draws + 1 end
     journey:ToggleJourneyWindow()
     equal(requests, 1, "opening Journey requests server completions")
-    equal(draws, 1, "Journey draws immediately from the local cache")
+    equal(visible, true, "Journey opens immediately while requesting completions")
     journey:RefreshCompletionView()
-    equal(draws, 2, "the open Journey tab refreshes when new completions arrive")
-    journey.private.lastOpenWindow = "search"
-    journey:RefreshCompletionView()
-    equal(draws, 2, "a response leaves the in-progress search alone")
+    equal(draws, 1, "the open Journey tab refreshes when new completions arrive")
     journey:ToggleJourneyWindow()
     equal(requests, 1, "closing Journey does not request a refresh")
     journey:RefreshCompletionView()
-    equal(draws, 2, "a closed Journey does not redraw")
+    equal(draws, 1, "a closed Journey does not redraw")
 end
 do
     local quests = {[101] = true, [102] = true, [103] = true, [104] = true, [4963] = true}

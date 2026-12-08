@@ -8,8 +8,6 @@ local _QuestieJourney = QuestieJourney.private
 -------------------------
 ---@type QuestieJourneyUtils
 local QuestieJourneyUtils = QuestieLoader:ImportModule("QuestieJourneyUtils")
----@type QuestieSearchResults
-local QuestieSearchResults = QuestieLoader:ImportModule("QuestieSearchResults")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
@@ -28,6 +26,8 @@ local QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
 local ServerProgress = QuestieLoader:ImportModule("QuestieServerProgress")
+local QuestXP = QuestieLoader:ImportModule("QuestXP")
+local OptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
 
 local AceGUI = LibStub("AceGUI-3.0")
 local stringrep = string.rep
@@ -106,9 +106,7 @@ local function _AddLinkedQuestParagraph(frame, lookup, header)
                 label:SetFullWidth(true)
                 label:SetCallback("OnClick", function()
                     _QuestieJourney:HideJourneyTooltip()
-                    -- Search controls are created when the tab opens, including from zone/faction views.
-                    QuestieJourney.tabGroup:SelectTab("search")
-                    QuestieSearchResults:SetSearch("quest", questId)
+                    QuestieJourney:OpenEntity("quest", questId)
                 end)
                 group:AddChild(label)
             end
@@ -275,6 +273,7 @@ local function CreateTomTomButton(name, zone, x, y)
     end
 
     local tomTomButton = AceGUI:Create("Button")
+    OptionsEngine:StyleActionButton(tomTomButton)
     tomTomButton:SetText(l10n("Set |cFF54e33bTomTom|r Target"))
     tomTomButton:SetCallback("OnClick", function()
         TrackerUtils:SetTomTomTarget(name, zone, x, y)
@@ -295,6 +294,95 @@ local function _GetReputationRewardString(questId)
     end
 
     return QuestieReputation.GetReputationRewardString(reputationRewards)
+end
+
+local REWARD_WIDGET = "QuestieJourneyRewards"
+local COIN_SIZE, COIN_GAP, REWARD_GAP = 12, 4, 10
+local rewardWidgetRegistered
+
+local function _CreateRewardRow()
+    local frame = CreateFrame("Frame", nil, UIParent)
+    local summary = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    summary:SetPoint("TOPLEFT", 0, -1)
+    summary:SetJustifyH("LEFT")
+    local coins = {}
+    for index, name in ipairs({"Gold", "Silver", "Copper"}) do
+        local amount = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        local icon = frame:CreateTexture(nil, "ARTWORK")
+        amount:Hide()
+        icon:SetTexture("Interface\\MoneyFrame\\UI-" .. name .. "Icon")
+        icon:SetSize(COIN_SIZE, COIN_SIZE)
+        icon:SetPoint("LEFT", amount, "RIGHT", COIN_GAP, 0)
+        icon:Hide()
+        coins[index] = {amount = amount, icon = icon}
+    end
+
+    local row = {type = REWARD_WIDGET, frame = frame}
+    function row:OnAcquire()
+        self:SetWidth(300)
+    end
+
+    function row:OnWidthSet(width)
+        if width <= 0 then return end
+        summary:SetWidth(width)
+        local _, fontSize = summary:GetFont()
+        local lineHeight = math.max(COIN_SIZE, fontSize) + 2
+        local x, y = math.ceil(QuestieCompat.GetUnboundedStringWidth(summary)) + REWARD_GAP, 0
+        local textHeight = math.ceil(summary:GetStringHeight())
+        if textHeight > lineHeight then x, y = 0, textHeight end
+        for _, coin in ipairs(coins) do
+            if coin.amount:IsShown() then
+                local textWidth = math.ceil(QuestieCompat.GetUnboundedStringWidth(coin.amount))
+                local pairWidth = textWidth + COIN_GAP + COIN_SIZE
+                if x > 0 and x + pairWidth > width then x, y = 0, y + lineHeight end
+                coin.amount:SetWidth(textWidth)
+                coin.amount:SetPoint("LEFT", frame, "TOPLEFT", x, -y - lineHeight / 2)
+                x = x + pairWidth + REWARD_GAP
+            end
+        end
+        if frame:GetHeight() ~= y + lineHeight then self:SetHeight(y + lineHeight) end
+    end
+
+    function row:SetReward(summaryText, money)
+        summary:SetText(summaryText)
+        local amounts = {math.floor(money / 10000), math.floor(money / 100) % 100, money % 100}
+        for index, coin in ipairs(coins) do
+            local amount = amounts[index]
+            if amount > 0 then
+                coin.amount:SetText(QuestieCompat.FormatLargeNumber(amount))
+                coin.amount:Show()
+                coin.icon:Show()
+            else
+                coin.amount:Hide()
+                coin.icon:Hide()
+            end
+        end
+        self:OnWidthSet(frame:GetWidth())
+    end
+
+    return AceGUI:RegisterAsWidget(row)
+end
+
+local function _AddRewards(container, questId)
+    if not QuestXP.GetQuestLogRewardXP then return end
+
+    local xp = QuestXP:GetQuestLogRewardXP(questId, Questie.db.profile.showQuestXpAtMaxLevel)
+    local money = math.max(0, QuestXP.GetQuestRewardMoney(questId))
+    if xp <= 0 and money == 0 then return end
+
+    if not rewardWidgetRegistered then
+        AceGUI:RegisterWidgetType(REWARD_WIDGET, _CreateRewardRow, 1)
+        rewardWidgetRegistered = true
+    end
+    local text = Questie:Colorize((REWARDS or "Rewards") .. l10n(": "), "yellow")
+    if xp > 0 then
+        local unit = l10n("xp")
+        text = text .. QuestieCompat.FormatLargeNumber(xp) .. " " .. (unit == "xp" and "XP" or unit)
+    end
+    local row = AceGUI:Create(REWARD_WIDGET)
+    row:SetFullWidth(true)
+    row:SetReward(text, money)
+    container:AddChild(row)
 end
 
 ---@param quest Quest
@@ -327,6 +415,11 @@ function QuestDetailsFrame:Draw(container, quest)
     container:AddChild(questNameHeader)
 
     QuestieJourneyUtils:Spacer(container)
+
+    local eligibilityText, shouldShowDoableLabel = QuestieDB.IsDoableVerbose(quest.Id, false, true, true)
+    if shouldShowDoableLabel then
+        container:AddChild(_CreateLabel(Questie:Colorize(l10n("Doable") .. l10n(": "), "yellow") .. eligibilityText, true))
+    end
 
     local obj = AceGUI:Create("Label")
     obj:SetText(_QuestieJourney:CreateObjectiveText(quest.Description))
@@ -438,6 +531,8 @@ function QuestDetailsFrame:Draw(container, quest)
         container:AddChild(reputationRewardLabel)
     end
 
+    _AddRewards(container, quest.Id)
+
     local breadcrumbForQuestId = QuestieDB.QueryQuestSingle(quest.Id, "breadcrumbForQuestId")
     if breadcrumbForQuestId and breadcrumbForQuestId ~= 0 then
         local completedStatus = Questie.db.char.complete[quest.Id] and Questie:Colorize(YES, "green") or Questie:Colorize(NO, "red")
@@ -455,12 +550,6 @@ function QuestDetailsFrame:Draw(container, quest)
         end
         local repeatableLabel = _CreateLabel(labelText, true)
         container:AddChild(repeatableLabel)
-    end
-
-    local eligibilityText, shouldShowDoableLabel = QuestieDB.IsDoableVerbose(quest.Id, false, true, true)
-    if shouldShowDoableLabel then
-        local eligibilityTextLabel = _CreateLabel(Questie:Colorize(l10n("Doable") .. l10n(": "), "yellow") .. eligibilityText, true)
-        container:AddChild(eligibilityTextLabel)
     end
 
     ServerProgress:AddQuestDetails(container, quest.Id)

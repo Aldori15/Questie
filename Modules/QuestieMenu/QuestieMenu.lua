@@ -970,28 +970,13 @@ function QuestieMenu:Show(hideDelay)
     tinsert(menuTable, div)
 
     tinsert(menuTable, { text= l10n('Advanced Search'), func=function()
-        QuestieOptions:HideFrame()
-        QuestieJourney:BuildMainFrame()
-        QuestieJourney.tabGroup:SelectTab("search")
-        if not QuestieJourney:IsShown() then
-            QuestieJourney:ToggleJourneyWindow()
-        end
+        QuestieJourney:OpenTab("search")
     end})
     tinsert(menuTable, { text= l10n('Quests by Zone'), func=function()
-        QuestieOptions:HideFrame()
-        QuestieJourney:BuildMainFrame()
-        QuestieJourney.tabGroup:SelectTab("zone")
-        if not QuestieJourney:IsShown() then
-            QuestieJourney:ToggleJourneyWindow()
-        end
+        QuestieJourney:OpenTab("zone")
     end})
     tinsert(menuTable, { text= l10n('Quests by Faction'), func=function()
-        QuestieOptions:HideFrame()
-        QuestieJourney:BuildMainFrame()
-        QuestieJourney.tabGroup:SelectTab("faction")
-        if not QuestieJourney:IsShown() then
-            QuestieJourney:ToggleJourneyWindow()
-        end
+        QuestieJourney:OpenTab("faction")
     end})
     tinsert(menuTable, { text= l10n("Questie Options"), func=function()
         QuestieOptions:OpenConfigWindow()
@@ -999,12 +984,7 @@ function QuestieMenu:Show(hideDelay)
 
     tinsert(menuTable, { text= l10n('My Journey'), func=function()
         QuestieCombatQueue:Queue(function()
-            QuestieOptions:HideFrame()
-            QuestieJourney:BuildMainFrame()
-            QuestieJourney.tabGroup:SelectTab("journey")
-            if not QuestieJourney:IsShown() then
-                QuestieJourney:ToggleJourneyWindow()
-            end
+            QuestieJourney:OpenTab("journey")
         end)
     end})
 

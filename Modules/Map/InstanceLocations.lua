@@ -115,6 +115,10 @@ local RAID_AREA_IDS = {
     [4987] = true, -- The Ruby Sanctum
 }
 
+function InstanceLocations.IsRaidArea(areaId)
+    return RAID_AREA_IDS[areaId] == true
+end
+
 _InstanceLocations.entries = _InstanceLocations.entries or {
     dungeon = {},
     raid = {},
@@ -385,7 +389,7 @@ local function _BuildEntries()
         local dungeonEntry = dungeons[areaId]
         local locations = ZoneDB:GetDungeonLocation(areaId)
         if locations then
-            local kind = RAID_AREA_IDS[areaId] and "raid" or "dungeon"
+            local kind = InstanceLocations.IsRaidArea(areaId) and "raid" or "dungeon"
             local sourceName, localizedName = _GetInstanceNames(areaId, dungeonEntry)
             local lookupNames = _GetLookupNames(sourceName, localizedName)
             local levelRange = MeetingStones:GetLevelRangeByDungeonName(sourceName)
