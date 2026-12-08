@@ -642,9 +642,7 @@ function QuestDetailsFrame:Draw(container, quest)
         if startindex == 0 then
             return
         end
-        local continent = QuestieJourneyUtils:GetZoneName(startindex)
-
-        startNPCZoneLabel:SetText(l10n(continent))
+        startNPCZoneLabel:SetText(QuestieJourneyUtils:GetZoneName(startindex))
         startNPCZoneLabel:SetFullWidth(true)
         startNPCGroup:AddChild(startNPCZoneLabel)
 
@@ -716,9 +714,7 @@ function QuestDetailsFrame:Draw(container, quest)
                 startindex = i
             end
 
-            local continent = QuestieJourneyUtils:GetZoneName(startindex)
-
-            startObjectZoneLabel:SetText(l10n(continent))
+            startObjectZoneLabel:SetText(QuestieJourneyUtils:GetZoneName(startindex))
             startObjectZoneLabel:SetFullWidth(true)
             startObjectGroup:AddChild(startObjectZoneLabel)
 
@@ -827,8 +823,7 @@ function QuestDetailsFrame:Draw(container, quest)
                         endindex = zone
                     end
 
-                    local continent = QuestieJourneyUtils:GetZoneName(endindex)
-                    endNPCZoneLabel:SetText(l10n(continent))
+                    endNPCZoneLabel:SetText(QuestieJourneyUtils:GetZoneName(endindex))
                     endNPCZoneLabel:SetFullWidth(true)
                     endNPCGroup:AddChild(endNPCZoneLabel)
 
@@ -913,9 +908,7 @@ function QuestDetailsFrame:Draw(container, quest)
                         endindex = zone
                     end
 
-                    local continent = QuestieJourneyUtils:GetZoneName(endindex)
-
-                    endObjectZoneLabel:SetText(l10n(continent))
+                    endObjectZoneLabel:SetText(QuestieJourneyUtils:GetZoneName(endindex))
                     endObjectZoneLabel:SetFullWidth(true)
                     endObjectGroup:AddChild(endObjectZoneLabel)
 

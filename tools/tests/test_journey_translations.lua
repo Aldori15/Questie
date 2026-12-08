@@ -95,6 +95,35 @@ for _, locale in ipairs({"esES", "esMX", "frFR"}) do
         assert(help:find(command, 1, true), "Missing tracker command " .. command .. " for " .. locale)
     end
 end
+
+env.LibStub = function() return {} end
+env.QuestieCompat = {UiMapData = {[5] = {name = "Westfall"}}}
+env.C_Map = {
+    GetAreaInfo = function(id) if id == 3 then return "Nom de carte déjà traduit" end end,
+    GetMapInfo = function(id) if id == 4 then return {name = "Westfall"} end end,
+}
+l10n.zoneLookup = {{[1] = "Westfall"}}
+local zoneDB = module("ZoneDB")
+zoneDB.private = {dungeons = {[2] = {"The Deadmines"}}}
+zoneDB.GetAreaIdByUiMapId = function(_, id) if id == 101 then return 1 end end
+module("QuestieJourney").zoneMap = {[1] = {}, [3] = {}, [6] = {}}
+for _, file in ipairs({"QuestieJourneyUtils.lua", "JourneyBrowser.lua"}) do
+    local path = "Modules/Journey/" .. file
+    compile(read(path), "@" .. path)()
+end
+local zones, browser = module("QuestieJourneyUtils"), module("JourneyBrowser")
+l10n:SetUILocale("frFR")
+local westfall = l10n("Westfall")
+assert(westfall ~= "Westfall", "Expected a translated zone name")
+assert(zones:GetZoneName(1) == westfall and zones:GetZoneName(101) == westfall, "Area and UI map names localize")
+assert(zones:GetZoneName(2) == l10n("The Deadmines"), "Dungeon names localize")
+assert(zones:GetZoneName(4) == westfall and zones:GetZoneName(5) == westfall, "Known map fallback names localize")
+assert(zones:GetZoneName(6) == l10n("Unknown Zone"), "Unknown zones use the localized fallback")
+assert(browser.Zone(6) == nil, "Unknown zones do not get a tab")
+assert(browser.Zone(3).title == "Nom de carte déjà traduit", "Already localized map names display directly")
+assert(browser.Zone(1).title == westfall, "Zone tabs display the translated name")
+l10n:SetUILocale("enUS")
+assert(browser.Zone(1).title == "Westfall", "Zone labels follow the selected Questie locale")
 assert(#warnings == 0, table.concat(warnings, "\n"))
 local count = 0
 for _ in pairs(keys) do count = count + 1 end

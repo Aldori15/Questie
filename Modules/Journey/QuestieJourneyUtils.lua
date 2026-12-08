@@ -42,45 +42,41 @@ function QuestieJourneyUtils:AddLine(frame, text)
     frame:AddChild(label)
 end
 
-function QuestieJourneyUtils:GetZoneName(id)
-    local function FindLookupName(lookup, zoneId)
-        for _, data in pairs(lookup or {}) do
-            if data[zoneId] then
-                return data[zoneId]
-            end
+local function FindLookupName(lookup, zoneId)
+    for _, data in pairs(lookup or {}) do
+        if data[zoneId] then
+            return data[zoneId]
         end
-        return nil
     end
+end
 
-    local zoneId = id
-    local name = FindLookupName(l10n.zoneLookup, zoneId) or FindLookupName(l10n.zoneCategoryLookup, zoneId)
-    if name then
-        return name
-    end
-
+local function FindZoneName(zoneId)
     local dungeons = ZoneDB.private and ZoneDB.private.dungeons
-    if dungeons and dungeons[zoneId] then
-        return dungeons[zoneId][1]
-    end
+    local dungeon = dungeons and dungeons[zoneId]
+    return FindLookupName(l10n.zoneLookup, zoneId) or FindLookupName(l10n.zoneCategoryLookup, zoneId) or (dungeon and dungeon[1])
+end
 
-    if ZoneDB.GetAreaIdByUiMapId then
+---Returns the zone name ready to display in the current Questie locale.
+function QuestieJourneyUtils:GetZoneName(id)
+    local zoneId = id
+    local name = FindZoneName(zoneId)
+    if not name and ZoneDB.GetAreaIdByUiMapId then
         local success, areaId = pcall(ZoneDB.GetAreaIdByUiMapId, ZoneDB, zoneId)
         if success and areaId then
             zoneId = areaId
-            name = FindLookupName(l10n.zoneLookup, zoneId) or FindLookupName(l10n.zoneCategoryLookup, zoneId)
-            if name then
-                return name
-            end
-
-            if dungeons and dungeons[zoneId] then
-                return dungeons[zoneId][1]
-            end
+            name = FindZoneName(zoneId)
         end
     end
 
-    local areaName = C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(zoneId)
-    local uiMapID = ZoneDB.GetUiMapIdByAreaId and ZoneDB:GetUiMapIdByAreaId(zoneId) or zoneId
-    local mapInfo = uiMapID and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(uiMapID)
-    local compatMapInfo = uiMapID and QuestieCompat.UiMapData and QuestieCompat.UiMapData[uiMapID]
-    return areaName or (mapInfo and mapInfo.name) or (compatMapInfo and compatMapInfo.name) or l10n("Unknown Zone")
+    if not name then
+        local areaName = C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(zoneId)
+        local uiMapID = ZoneDB.GetUiMapIdByAreaId and ZoneDB:GetUiMapIdByAreaId(zoneId) or zoneId
+        local mapInfo = uiMapID and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(uiMapID)
+        local compatMapInfo = uiMapID and QuestieCompat.UiMapData and QuestieCompat.UiMapData[uiMapID]
+        name = areaName or (mapInfo and mapInfo.name) or (compatMapInfo and compatMapInfo.name)
+    end
+
+    if not name then return l10n("Unknown Zone") end
+    if l10n.translations[name] then return l10n(name) end
+    return name
 end

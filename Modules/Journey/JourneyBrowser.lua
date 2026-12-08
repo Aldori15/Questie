@@ -32,7 +32,7 @@ function JourneyBrowser.Zone(id)
     if Journey.zoneMap[id] then
         local name = JourneyUtils:GetZoneName(id)
         if name and name ~= l10n("Unknown Zone") then
-            return {kind = "zone", id = id, title = l10n(name)}
+            return {kind = "zone", id = id, title = name}
         end
     end
 end

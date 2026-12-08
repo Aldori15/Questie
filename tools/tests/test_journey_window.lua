@@ -88,6 +88,7 @@ env.LibStub = function()
 end
 
 setmetatable(module(nil, "l10n"), {__call = function(_, key, ...) return key:format(...) end})
+modules.l10n.translations = {["Elwynn Forest"] = {enUS = true}, Westfall = {enUS = true}}
 modules.l10n.zoneLookup = {[0] = {[12] = "Elwynn Forest", [40] = "Westfall"}}
 module(nil, "QuestieOptions").HideFrame = noop
 module(nil, "QuestieOptionsEngine").StyleActionButton = function(_, action) action.frame.styled = true end

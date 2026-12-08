@@ -246,7 +246,7 @@ local function AddId(parent, kind, id)
 end
 
 local function ZoneName(id)
-    return l10n(QuestieJourneyUtils:GetZoneName(id))
+    return QuestieJourneyUtils:GetZoneName(id)
 end
 
 local function BestCoordinates(zones)
