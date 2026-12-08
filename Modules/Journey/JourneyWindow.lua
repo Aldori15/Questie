@@ -5,6 +5,7 @@ local JourneyList = QuestieLoader:ImportModule("JourneyList")
 local DB = QuestieLoader:ImportModule("QuestieDB")
 local Details = QuestieLoader:ImportModule("QuestDetailsFrame")
 local SearchResults = QuestieLoader:ImportModule("QuestieSearchResults")
+local EntityData = QuestieLoader:ImportModule("JourneyEntityData")
 local Options = QuestieLoader:ImportModule("QuestieOptions")
 local OptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
 local Lib = QuestieLoader:ImportModule("QuestieLib")
@@ -53,7 +54,7 @@ local function Label(container, text)
     container:AddChild(label)
 end
 
-local function RenderDetails(container, row)
+local function RenderDetails(container, row, refresh)
     if not row then return end
     local kind, id = row.kind, row.id
     if kind == "history" then
@@ -69,7 +70,7 @@ local function RenderDetails(container, row)
         local quest = DB.GetQuest(id)
         if quest then Details:Draw(container, quest) end
     elseif kind == "item" then
-        SearchResults:ItemDetailsFrame(container, id)
+        SearchResults:ItemDetailsFrame(container, id, refresh)
     elseif kind == "npc" or kind == "object" then
         SearchResults:SpawnDetailsFrame(container, id, kind)
     end
@@ -191,11 +192,20 @@ function JourneyWindow.Create(initialSource)
     local function DrawDetails(row, preserveScroll)
         shownRow = row
         local scroll = preserveScroll and detail.scrollbar:GetValue() or 0
+        detail:PauseLayout()
         detail:ReleaseChildren()
-        RenderDetails(detail, row)
+        RenderDetails(detail, row, function()
+            if shownRow == row and frame:IsShown() then DrawDetails(row, true) end
+        end)
+        detail:ResumeLayout()
         detail:DoLayout()
         detail.scrollbar:SetValue(scroll)
         detail:SetScroll(scroll)
+        if row and (row.kind == "npc" or row.kind == "object" or row.kind == "item") then
+            EntityData.Start(function()
+                if shownRow and frame:IsShown() then DrawDetails(shownRow, true) end
+            end)
+        end
     end
 
     local list
@@ -477,7 +487,7 @@ function JourneyWindow.Create(initialSource)
             elseif active.source.kind == "search" then
                 Browser.UpdateSearchNotes(rows)
                 list:SetRows(rows, active.selected)
-                if shownRow and shownRow.kind == "quest" then DrawDetails(shownRow, true) end
+                if shownRow then DrawDetails(shownRow, true) end
             else
                 Refresh()
             end
@@ -554,6 +564,15 @@ function JourneyWindow.Create(initialSource)
     end)
     frame:RegisterEvent("QUEST_LOG_UPDATE")
     frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
-    frame:SetScript("OnEvent", function() frame:RequestRefresh() end)
+    frame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+    frame:SetScript("OnEvent", function(_, event, id, success)
+        if event == "GET_ITEM_INFO_RECEIVED" then
+            if success ~= false and shownRow and shownRow.kind == "item" and shownRow.id == tonumber(id) and frame:IsShown() then
+                DrawDetails(shownRow, true)
+            end
+        else
+            frame:RequestRefresh()
+        end
+    end)
     return frame
 end

@@ -32,15 +32,12 @@ local OptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
 
 local GetItemInfo = GetItemInfo
 local GetItemIcon = GetItemIcon
-local stringrep = string.rep
 local stringsub = string.sub
 local C_Timer = QuestieCompat.C_Timer
-local coYield = coroutine.yield
-local TICKS_PER_YIELD = 30
 
 local AceGUI = LibStub("AceGUI-3.0");
 
-local _HandleTreeItemSelected, _FindFirstSpawn
+local _HandleTreeItemSelected
 local lastOpenSearch = "quest"
 local _selected = 0
 
@@ -69,589 +66,446 @@ local function _GetDisplayName(resultType, id, name)
     return _GetFallbackName(resultType, id)
 end
 
-local function _GetJourneyTooltipOwner()
-    local journeyFrame = _G["QuestieJourneyFrame"]
-    return journeyFrame or UIParent
+local EntityData = QuestieLoader:ImportModule("JourneyEntityData")
+local Player = QuestieLoader:ImportModule("QuestiePlayer")
+local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+local ServerProgress = QuestieLoader:ImportModule("QuestieServerProgress")
+
+local queryByKind = {
+    quest = "QueryQuestSingle",
+    npc = "QueryNPCSingle",
+    object = "QueryObjectSingle",
+    item = "QueryItemSingle",
+}
+
+local function AddWidget(parent, kind, text)
+    local widget = AceGUI:Create(kind)
+    widget:SetFullWidth(true)
+    if text then widget:SetText(text) end
+    parent:AddChild(widget)
+    return widget
 end
 
-local function _ShowLinkedResultTooltip(button)
-    if GameTooltip:IsShown() then
-        return
-    end
-
-    if not button or not button.GetUserData then
-        return
-    end
-
-    if button:GetUserData("type") == "quest" then
-        _QuestieJourney.ShowJourneyTooltip(button)
-        return
-    end
-
-    local tooltipText = button:GetUserData("tooltipText")
-    if tooltipText then
-        GameTooltip:SetOwner(_GetJourneyTooltipOwner(), "ANCHOR_CURSOR")
-        GameTooltip:AddLine(tooltipText)
-        GameTooltip:SetFrameStrata("TOOLTIP")
-        GameTooltip:Show()
-    end
+local function Range(first, last)
+    if not first or first <= 0 then return nil end
+    if last and last > first then return first .. "–" .. last end
+    return tostring(first)
 end
 
-local function _HideLinkedResultTooltip()
-    if GameTooltip:IsShown() then
+local function AddRawData(parent, record, fields)
+    if not Questie.db.profile.debugEnabled or not record then return end
+    local lines = {"Raw data"}
+    local function AddField(key, value, indent)
+        if type(value) == "table" then
+            lines[#lines + 1] = indent .. key .. ":"
+            for childKey, child in pairs(value) do AddField(tostring(childKey), child, indent .. "    ") end
+        else
+            lines[#lines + 1] = indent .. key .. ": " .. tostring(value)
+        end
+    end
+    for key in pairs(fields) do AddField(key, record[key], "") end
+    AddWidget(parent, "Label", table.concat(lines, "\n"))
+end
+
+local function ColoredName(kind, id, name)
+    local red, green, blue = EntityData.Color(kind, id)
+    return ("|cff%02x%02x%02x%s|r"):format(math.floor(red * 255), math.floor(green * 255), math.floor(blue * 255), name)
+end
+
+local function QuestStatus(id)
+    if Player.currentQuestlog[id] then
+        local state = QuestieDB.IsComplete(id)
+        if state == 1 then return l10n("Complete") end
+        if state == -1 then return l10n("Failed") end
+        return l10n("Active")
+    end
+    if Questie.db.char.complete[id] then return l10n("Completed") end
+    local reason, unavailable = QuestieDB.IsDoableVerbose(id, false, true, true)
+    return unavailable and reason or l10n("Available")
+end
+
+function QuestieSearchResults.ShowTooltip(owner, kind, id, name, note)
+    if not queryByKind[kind] then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:ClearLines()
+    local itemLink = kind == "item" and select(2, GetItemInfo(id))
+    if itemLink then
+        GameTooltip:SetHyperlink(itemLink)
+    else
+        name = name or _GetDisplayName(kind, id, QuestieDB[queryByKind[kind]](id, "name"))
+        if kind == "quest" then
+            local quest = QuestieDB.GetQuest(id)
+            if quest and quest.name then
+                name = quest.name
+                if Questie.db.profile.enableTooltipsQuestLevel and quest.level then
+                    name = "[" .. quest.level .. "] " .. name
+                end
+            end
+            GameTooltip:AddLine(name, 1, 0.82, 0)
+            if quest then
+                GameTooltip:AddLine(QuestStatus(id), 1, 1, 1)
+                GameTooltip:AddLine(_QuestieJourney:CreateObjectiveText(quest.Description), 1, 1, 1, true)
+                ServerProgress:AddQuestTooltip(GameTooltip, id)
+            end
+        else
+            GameTooltip:AddLine(name, EntityData.Color(kind, id))
+            if kind == "npc" then
+                local npc = QuestieDB:GetNPC(id)
+                if npc then
+                    if npc.subName and npc.subName ~= "" then GameTooltip:AddLine(npc.subName, 1, 1, 1) end
+                    local level = Range(npc.minLevel, npc.maxLevel)
+                    if level then GameTooltip:AddLine(l10n("Level") .. " " .. level, 1, 1, 1) end
+                end
+            end
+        end
+    end
+    -- The native item tooltip hook can add the ID itself.
+    if EntityData.ShowId(kind) and not itemLink then
+        GameTooltip:AddLine(EntityData.IdLabel(kind) .. ": " .. id, 1, 1, 1)
+    end
+    if note and note ~= tostring(id) then GameTooltip:AddLine(note, 1, 1, 1, true) end
+    GameTooltip:Show()
+end
+
+local function Link(parent, kind, id, name, note, width)
+    local link = AceGUI:Create("InteractiveLabel")
+    if width then link:SetRelativeWidth(width) else link:SetFullWidth(true) end
+    local title = kind == "quest" and QuestieLib:GetColoredQuestName(id, true, false) or ColoredName(kind, id, name)
+    link:SetText(note and (title .. "  |cffaaaaaa" .. note .. "|r") or title)
+    link:SetUserData("id", id)
+    link:SetUserData("type", kind)
+    link:SetCallback("OnEnter", function(self) QuestieSearchResults.ShowTooltip(self.frame, kind, id, name, note) end)
+    link:SetCallback("OnLeave", function() GameTooltip:Hide() end)
+    link:SetCallback("OnClick", function()
         GameTooltip:Hide()
+        QuestieJourney:OpenEntity(kind, id)
+    end)
+    parent:AddChild(link)
+end
+
+local function QuestSection(parent, title, ids)
+    if #ids == 0 then return end
+    AddWidget(parent, "Heading", title)
+    for _, id in ipairs(ids) do
+        Link(parent, "quest", id, QuestieDB.QueryQuestSingle(id, "name"), QuestStatus(id))
     end
 end
 
----Takes a frame and adds a paragraph with a header text and a list of links to other search results
----@param frame AceGUIWidget The frame to work on
----@param linkType string The type of result to link to (npc|object|quest|item)
----@param lookup table Table of IDs (npc|object|quest|item)
----@param header string The text header to show above the links
----@param query function The function used to get link name from
----@param addTomTomButton boolean Whether to add a button for setting a TomTom target for the first spawn of each linked result, if available
-local function AddLinkedParagraph(frame, linkType, lookup, header, query, addTomTomButton)
-    if lookup and #lookup > 0 then
-        local group = AceGUI:Create("InlineGroup");
-        group:SetFullWidth(true);
-        group:SetLayout("flow");
-        group:SetTitle(header);
-        frame:AddChild(group);
+local function IsPinned(id)
+    local frames = QuestieMap.manualFrames and QuestieMap.manualFrames["any"]
+    return frames and frames[id] ~= nil
+end
 
-        for _,id in pairs(lookup) do
-            id = abs(id)
-            local link = AceGUI:Create("InteractiveLabel")
-            local name = query(id, "name") or tostring(id)
-            local text
-            if linkType == 'quest' then
-                text = QuestieLib:GetColoredQuestName(id,  true, true)
-            elseif linkType == 'npc' then
-                local lvl = query(id, 'maxLevel')
-                if lvl then
-                    text = '['..lvl..'] '..name..' ('..id..')'
-                else
-                    text = name.." ("..id..")"
-                end
-            else
-                text = name.." ("..id..")"
-            end
-            link:SetText(text);
-            link:SetUserData("id", id)
-            link:SetUserData("type", linkType)
-            link:SetUserData("name", name)
-            link:SetUserData("tooltipText", text)
-            link:SetCallback("OnClick", function()
-                _HideLinkedResultTooltip()
-                QuestieJourney:OpenEntity(linkType, id)
-            end)
-            if linkType == "quest" then
-                link:SetCallback("OnEnter", _QuestieJourney.ShowJourneyTooltip)
-                link:SetCallback("OnLeave", _QuestieJourney.HideJourneyTooltip)
-            else
-                link:SetCallback("OnEnter", _ShowLinkedResultTooltip)
-                link:SetCallback("OnLeave", _HideLinkedResultTooltip)
-            end
-            group:AddChild(link);
-        end
-
-        if addTomTomButton and TomTom and TomTom.AddWaypoint then
-            for _, id in pairs(lookup) do
-                id = abs(id)
-                local spawns = query(id, "spawns")
-                if spawns then
-                    local zone, x, y = _FindFirstSpawn(spawns)
-                    if zone then
-                        local name = query(id, "name")
-                        QuestieJourneyUtils:Spacer(group)
-                        local button = AceGUI:Create("Button")
-                        OptionsEngine:StyleActionButton(button)
-                        button:SetText(l10n("Set |cFF54e33bTomTom|r Target"))
-                        button:SetCallback("OnClick", function()
-                            TrackerUtils:SetTomTomTarget(name, zone, x, y)
-                        end)
-                        group:AddChild(button)
-                        break
-                    end
-                end
-            end
-        end
+local function SetPinned(id, shown)
+    if not shown then
+        QuestieMap:UnloadManualFrames(id)
+    elseif not IsPinned(id) then
+        if id > 0 then QuestieMap:ShowNPC(id) else QuestieMap:ShowObject(-id) end
     end
 end
 
--- Track which items the user explicitly chose to show on the map
----@type table<string, true>
-local _shownItemIds = {}
-
-function QuestieSearchResults.ClearShownItemIds()
-    _shownItemIds = {}
-end
-
--- Check whether the relevant manual frames are already shown on the map
----@param id NpcId|ObjectId|ItemId @NPC (>0) or object (<0) id, or item id when idsToShow is provided
----@param idsToShow NpcId[]|ObjectId[]? @NPC/object ids shown together (e.g. all mobs dropping an item)
----@param groupName string? @Source group name for items (e.g. "NPC", "Object", "Vendor")
-local function _HasShownFrames(id, idsToShow, groupName)
-    if idsToShow and groupName then
-        return _shownItemIds[id .. ":" .. groupName] ~= nil
-    end
-
-    if (not QuestieMap.manualFrames["any"]) then
-        return false
-    end
-
-    return QuestieMap.manualFrames["any"][id] ~= nil
-end
-
--- Create a button for showing/hiding manual notes of NPCs/objects
----@param id NpcId|ObjectId|ItemId @NPC (>0) or object (<0) id, or item id when idsToShow is provided
----@param idsToShow NpcId[]|ObjectId[]? @NPC/object ids shown together
----@param groupName string? @Source group name for items
-local function CreateShowHideButton(id, idsToShow, groupName)
-    -- Initialise button
+local mapJob
+local function MapButton(parent, ids, refresh, width)
+    if #ids == 0 then return end
     local button = AceGUI:Create("Button")
+    if width then button:SetRelativeWidth(width) else button:SetFullWidth(true) end
     OptionsEngine:StyleActionButton(button)
-    button.id = id
-    button.idsToShow = idsToShow
-    button.groupName = groupName
-    if (not _HasShownFrames(id, idsToShow, groupName)) then
-        button:SetText(l10n("Show on Map"))
-        button:SetCallback("OnClick", function(self) self:ShowOnMap(self) end)
-    else
-        button:SetText(l10n("Remove from Map"))
-        button:SetCallback("OnClick", function(self) self:RemoveFromMap(self) end)
+    local function AllPinned()
+        for _, id in ipairs(ids) do if not IsPinned(id) then return false end end
+        return true
     end
-    -- Functions for showing/hiding and switching behaviour afterwards
-    button.RemoveFromMap = function(self)
-        if self.idsToShow and self.groupName then
-            _shownItemIds[self.id .. ":" .. self.groupName] = nil
-            local idsToRemove = {}
-            for _, spawnId in pairs(self.idsToShow) do
-                idsToRemove[#idsToRemove + 1] = spawnId
-            end
-            ThreadLib.ThreadInstant(function()
-                local yieldCount = 0
-                for _, spawnId in ipairs(idsToRemove) do
-                    QuestieMap:UnloadManualFrames(spawnId)
-                    yieldCount = yieldCount + 1
-                    if yieldCount >= TICKS_PER_YIELD then
-                        yieldCount = 0
-                        coYield()
-                    end
+    local function UpdateText()
+        button:SetText(l10n(AllPinned() and "Remove from Map" or "Show on Map"))
+    end
+    UpdateText()
+    button:SetCallback("OnEnter", UpdateText)
+    button:SetCallback("OnClick", function()
+        if mapJob then return end
+        local shown = not AllPinned()
+        if #ids == 1 then
+            SetPinned(ids[1], shown)
+            UpdateText()
+        else
+            mapJob = true
+            ThreadLib.Thread(function()
+                for index, id in ipairs(ids) do
+                    SetPinned(id, shown)
+                    if index % 30 == 0 then coroutine.yield() end
                 end
-            end)
-        else
-            QuestieMap:UnloadManualFrames(self.id)
+            end, 0, nil, function()
+                mapJob = nil
+                if refresh then refresh() end
+            end, "JourneyShowSources")
         end
-        self:SetText(l10n("Show on Map"))
-        self:SetCallback("OnClick", function() self:ShowOnMap(self) end)
-    end
-    button.ShowOnMap = function(self)
-        if self.idsToShow and self.groupName then
-            _shownItemIds[self.id .. ":" .. self.groupName] = true
-            local idsToShow = {}
-            for _, spawnId in pairs(self.idsToShow) do
-                idsToShow[#idsToShow + 1] = spawnId
-            end
-            ThreadLib.ThreadInstant(function()
-                local yieldCount = 0
-                for _, spawnId in ipairs(idsToShow) do
-                    if spawnId > 0 then
-                        QuestieMap:ShowNPC(spawnId)
-                    else
-                        QuestieMap:ShowObject(-spawnId)
-                    end
-                    yieldCount = yieldCount + 1
-                    if yieldCount >= TICKS_PER_YIELD then
-                        yieldCount = 0
-                        coYield()
-                    end
-                end
-            end)
-        else
-            if self.id > 0 then
-                QuestieMap:ShowNPC(self.id)
-            elseif self.id < 0 then
-                QuestieMap:ShowObject(-self.id)
-            end
-        end
-        self:SetText(l10n("Remove from Map"))
-        self:SetCallback("OnClick", function() self:RemoveFromMap(self) end)
-    end
-    return button
-end
-
---- Finds the first valid spawn location from a spawns table
----@param spawns table<AreaId, CoordPair[]>
----@return AreaId|nil zone
----@return number|nil x
----@return number|nil y
-_FindFirstSpawn = function(spawns)
-    for zoneId, coords in pairs(spawns) do
-        if coords and coords[1] then
-            local x = coords[1][1]
-            local y = coords[1][2]
-            if x and y and (x ~= -1 or y ~= -1) then
-                return zoneId, x, y
-            end
-        end
-    end
-    return nil, nil, nil
-end
-
-local function rec(theTable, ret, indent)
-    ret = ret..stringrep('    ', indent)..'{\n'
-    indent = indent + 1
-    for k, v in pairs(theTable) do
-        local t = type(v)
-        if t == 'nil' then
-            ret = ret..stringrep('    ', indent)..'['..k..']=nil'
-        elseif t == 'table' then
-            ret = rec(v, ret..stringrep('    ', indent)..'['..k..']=\n', indent)
-        else
-            ret = ret..stringrep('    ', indent)..'['..k..']='..v
-        end
-        ret = ret..'\n'
-    end
-    return ret..stringrep('    ', indent-1)..'},'
-end
-
-local function recurseTable(theTable, theKeys)
-    local ret = Questie:Colorize('Raw data (shown because debug is enabled):\n\n', 'red')
-    for key, _ in pairs(theKeys) do
-        ret = ret..Questie:Colorize(key, 'yellow')..': '
-        local t = type(theTable[key])
-        if t == 'nil' then
-            ret = ret..'nil'
-        elseif t == 'table' then
-            ret = rec(theTable[key], ret, 0)
-        else
-            ret = ret..theTable[key]
-        end
-        ret = ret..'\n'
-    end
-    return ret
-end
-
-function QuestieSearchResults:SpawnDetailsFrame(f, spawn, spawnType)
-    local header = AceGUI:Create("Heading");
-    header:SetFullWidth(true);
-
-    local id = 0
-    local typeLabel = ""
-    local query
-    local spawnObject
-    if spawnType == "npc" then
-        typeLabel = l10n("NPC ID")
-        spawnObject = QuestieDB:GetNPC(spawn)
-    elseif spawnType == "object" then
-        typeLabel = l10n("Object ID")
-        spawnObject = QuestieDB:GetObject(spawn)
-    end
-
-    header:SetText(_GetDisplayName(spawnType, spawn, spawnObject.name));
-    f:AddChild(header);
-
-    QuestieJourneyUtils:Spacer(f);
-
-    QuestieJourneyUtils:AddLine(f, Questie:Colorize(typeLabel)..l10n(": ")..spawn)
-    if spawnType == "npc" then
-        if spawnObject.subName then
-            QuestieJourneyUtils:AddLine(f, Questie:Colorize(l10n("Title"))..l10n(": ")..spawnObject.subName)
-        end
-        local minLevel = spawnObject.minLevel
-        local maxLevel = spawnObject.maxLevel
-        if minLevel or maxLevel then
-            local level
-            if minLevel and maxLevel and minLevel ~= maxLevel then
-                level = minLevel.." - "..maxLevel
-            else
-                level = minLevel or maxLevel
-            end
-            QuestieJourneyUtils:AddLine(f, Questie:Colorize(l10n("Level"))..l10n(": ")..level)
-        end
-        local minLevelHealth = spawnObject.minLevelHealth
-        local maxLevelHealth = spawnObject.maxLevelHealth
-        if minLevelHealth or maxLevelHealth then
-            local health
-            if minLevelHealth and maxLevelHealth and minLevelHealth ~= maxLevelHealth then
-                health = minLevelHealth.." - "..maxLevelHealth
-            else
-                health = minLevelHealth or maxLevelHealth
-            end
-            QuestieJourneyUtils:AddLine(f, Questie:Colorize(l10n("Health"))..l10n(": ")..health)
-        end
-        local friendlyTo = l10n("no faction")
-        if spawnObject.friendlyToFaction == "AH" then
-            friendlyTo = l10n("both factions")
-        elseif spawnObject.friendlyToFaction == "A" then
-            friendlyTo = l10n("Alliance")
-        elseif spawnObject.friendlyToFaction == "H" then
-            friendlyTo = l10n("Horde")
-        end
-        QuestieJourneyUtils:AddLine(f, Questie:Colorize(l10n("Friendly to"))..l10n(": ")..friendlyTo)
-    end
-
-    QuestieJourneyUtils:Spacer(f);
-
-    -- Also Starts
-    if spawnObject.questStarts then
-        AddLinkedParagraph(f, "quest", spawnObject.questStarts, l10n("Starts the following quests"), QuestieDB.QueryQuestSingle, false)
-    end
-
-    -- Also ends
-    if spawnObject.questEnds then
-        AddLinkedParagraph(f, "quest", spawnObject.questEnds, l10n("Ends the following quests"), QuestieDB.QueryQuestSingle, false)
-    end
-
-    local spawnZone = AceGUI:Create("Label")
-    spawnZone:SetFontObject(GameFontNormal)
-    spawnZone:SetFullWidth(true)
-    local spawns = spawnObject.spawns
-
-    if spawns then
-        f:AddChild(CreateShowHideButton(spawnType == "npc" and spawn or -spawn))
-        local startindex = 0;
-        for i in pairs(spawns) do
-            if spawns[i][1] then
-                startindex = i;
-                break;
-            end
-        end
-
-        if TomTom and TomTom.AddWaypoint and spawns[startindex] and spawns[startindex][1] then
-            local tx = spawns[startindex][1][1]
-            local ty = spawns[startindex][1][2]
-            if tx ~= -1 or ty ~= -1 then
-                local tomTomButton = AceGUI:Create("Button")
-                OptionsEngine:StyleActionButton(tomTomButton)
-                tomTomButton:SetText(l10n("Set |cFF54e33bTomTom|r Target"))
-                tomTomButton:SetCallback("OnClick", function()
-                    TrackerUtils:SetTomTomTarget(spawnObject.name, startindex, tx, ty)
-                end)
-                f:AddChild(tomTomButton)
-            end
-        end
-
-        local zoneName = QuestieJourneyUtils:GetZoneName(startindex)
-
-        spawnZone:SetText(l10n(zoneName));
-        f:AddChild(spawnZone);
-
-        if spawns[startindex] and spawns[startindex][1] then
-            local startx = spawns[startindex][1][1];
-            local starty = spawns[startindex][1][2];
-
-            if (startx ~= -1 or starty ~= -1) then
-                local spawnLoc = AceGUI:Create("Label");
-                spawnLoc:SetText("X" .. l10n(": ") .. string.format("%.2f",startx) .." || Y" .. l10n(": ") .. string.format("%.2f",starty));
-                spawnLoc:SetFontObject(GameFontNormal)
-                spawnLoc:SetFullWidth(true);
-                f:AddChild(spawnLoc);
-            end
-        end
-    else
-        spawnZone:SetText(l10n("No spawn data available."))
-        f:AddChild(spawnZone);
-    end
-
-    QuestieJourneyUtils:Spacer(f);
-
-    if Questie.db.profile.debugEnabled then
-        if spawnType == "npc" then
-            QuestieJourneyUtils:AddLine(f, recurseTable(spawnObject, QuestieDB.npcKeys))
-        elseif spawnType == "object" then
-            QuestieJourneyUtils:AddLine(f, recurseTable(spawnObject, QuestieDB.objectKeys))
-        end
-    end
-
-    -- Fix for sometimes the scroll content will max out and not show everything until window is resized
-    f.content:SetHeight(10000);
-end
-
-local function _CreateItemIcon(itemId)
-    local itemLink = select(2, GetItemInfo(itemId))
-    local itemIcon = AceGUI:Create("Icon")
-    itemIcon:SetWidth(25)
-    itemIcon:SetHeight(25)
-    itemIcon:SetImage(GetItemIcon(itemId) or "Interface\\Icons\\INV_Misc_QuestionMark")
-    itemIcon:SetImageSize(25, 25)
-    itemIcon:SetCallback("OnEnter", function()
-        if not itemLink then
-            itemLink = select(2, GetItemInfo(itemId))
-        end
-
-        GameTooltip:SetOwner(itemIcon.frame, "ANCHOR_RIGHT")
-        GameTooltip:ClearLines()
-
-        if itemLink then
-            GameTooltip:SetHyperlink(itemLink)
-        else
-            GameTooltip:AddLine("Item Unavailable", 1, 0, 0)
-            GameTooltip:AddLine("This item is unsafe.  To view this item without the risk of disconnection, you need to have first seen it in the game world. This is a restriction enforced by Blizzard since Patch 1.10.", nil, nil, nil, 1)
-            GameTooltip:AddLine(" ")
-            GameTooltip:AddLine("You can |cffFFFFFFLEFT-CLICK|r to attempt to query the server. You may be disconnected.", .75, .75, .75, 1)
-
-            itemIcon:SetCallback("OnClick", function()
-                GameTooltip:SetOwner(itemIcon.frame, "ANCHOR_RIGHT")
-                GameTooltip:SetHyperlink("item:"..itemId..":0:0:0:0:0:0:0")
-                GameTooltip:Show()
-            end)
-        end
-        GameTooltip:Show()
     end)
-    itemIcon:SetCallback("OnLeave", function()
-        GameTooltip:Hide()
-    end)
-
-    return itemIcon
+    parent:AddChild(button)
 end
 
---- This function draws an item info frame to a given parent frame.
----@param f Frame The frame to attach the created item details frame to
----@param itemId ItemID The ID for the item to show details about
----@return nil
-function QuestieSearchResults:ItemDetailsFrame(f, itemId)
-    QuestieSearchResults:ItemsFrameAfterTicker(f, itemId)
+local function AddId(parent, kind, id)
+    if EntityData.ShowId(kind) then AddWidget(parent, "Label", EntityData.IdLabel(kind) .. ": " .. id) end
 end
 
---- This function draws an item info frame to a given parent frame.
----@param f Frame The frame to attach the created item details frame to
----@param itemId ItemID The ID for the item to show details about
----@return nil
-function QuestieSearchResults:ItemsFrameAfterTicker(f, itemId)
-    local header = AceGUI:Create("Heading")
-    header:SetFullWidth(true)
+local function ZoneName(id)
+    return l10n(QuestieJourneyUtils:GetZoneName(id))
+end
 
-    local query = QuestieDB.QueryItemSingle
+local function BestCoordinates(zones)
+    for _, zone in ipairs(zones) do
+        if zone.x then return zone end
+    end
+end
 
-    header:SetText(query(itemId, "name"))
-    f:AddChild(header)
-
-    local grp = AceGUI:Create("SimpleGroup")
-    grp:SetFullWidth(true)
-    grp:SetLayout("Flow")
-
-    local itemIcon = _CreateItemIcon(itemId)
-    grp:AddChild(itemIcon)
-
-    local spawnIdLabel = AceGUI:Create("Label")
-    spawnIdLabel:SetText(l10n("Item ID")..l10n(": ") .. itemId)
-    grp:AddChild(spawnIdLabel)
-
-    f:AddChild(grp)
-
-    if QuestieCorrections.questItemBlacklist[itemId] then
-        QuestieJourneyUtils:Spacer(f)
-        local itemBlacklistedLabel = AceGUI:Create("Label")
-        itemBlacklistedLabel:SetText(l10n("This item is blacklisted because it has too many sources"))
-        itemBlacklistedLabel:SetFullWidth(true)
-        f:AddChild(itemBlacklistedLabel)
+local function AddSpawnLocations(parent, zones, id)
+    if #zones == 0 then
+        AddWidget(parent, "Label", l10n("No spawn data available."))
         return
     end
 
-    local sources = QuestieDB.QueryItem(itemId, {"npcDrops", "objectDrops", "vendors"})
-    local npcDrops = sources[1]
-    local objectDrops = sources[2]
-    local vendors = sources[3]
-
-    local npcSpawnsHeading = AceGUI:Create("Heading")
-    npcSpawnsHeading:SetText(l10n("NPCs"))
-    npcSpawnsHeading:SetFullWidth(true)
-    f:AddChild(npcSpawnsHeading)
-
-    if (not npcDrops or not next(npcDrops)) then
-        local noNPCSourcesLabel = AceGUI:Create("Label")
-        noNPCSourcesLabel:SetText(l10n("No NPC drops this item"))
-        noNPCSourcesLabel:SetFullWidth(true)
-        f:AddChild(noNPCSourcesLabel)
-    else
-        local npcLabel = AceGUI:Create("Label")
-
-        local npcIdsWithSpawns = {}
-        for _, npcId in pairs(npcDrops) do
-            local spawns = QuestieDB.QueryNPCSingle(npcId, "spawns")
-            if spawns then
-                npcIdsWithSpawns[#npcIdsWithSpawns + 1] = npcId
-            end
+    AddWidget(parent, "Heading", l10n("Locations"))
+    for _, zone in ipairs(zones) do
+        local text = ZoneName(zone.id)
+        if #zones == 1 and zone.count == 1 and zone.x then
+            text = text .. ("  %.2f, %.2f"):format(zone.x, zone.y)
+        else
+            text = text .. "  (" .. zone.count .. ")"
         end
-
-        npcLabel:SetText(l10n("%d NPCs drop this item", #npcIdsWithSpawns))
-        f:AddChild(npcLabel)
-        if (#npcIdsWithSpawns > 0) then
-            local showHideButton = CreateShowHideButton(itemId, npcIdsWithSpawns, "NPC")
-            f:AddChild(showHideButton)
+        local uiMapId = ZoneDB:GetUiMapIdByAreaId(zone.id)
+        if uiMapId then
+            local link = AddWidget(parent, "InteractiveLabel", text)
+            link:SetCallback("OnClick", function()
+                SetPinned(id, true)
+                local worldMap = QuestieCompat.WorldMapFrame
+                worldMap:Show()
+                worldMap:SetMapID(uiMapId)
+            end)
+        else
+            AddWidget(parent, "Label", text)
         end
-        AddLinkedParagraph(f, "npc", npcIdsWithSpawns, "", QuestieDB.QueryNPCSingle, false)
     end
-
-    local objectSpawnsHeading = AceGUI:Create("Heading")
-    objectSpawnsHeading:SetText(l10n("Objects"))
-    objectSpawnsHeading:SetFullWidth(true)
-    f:AddChild(objectSpawnsHeading)
-
-    if (not objectDrops or not next(objectDrops)) then
-        local noObjectSourcesLabel = AceGUI:Create("Label")
-        noObjectSourcesLabel:SetText(l10n("No Object drops this item"))
-        noObjectSourcesLabel:SetFullWidth(true)
-        f:AddChild(noObjectSourcesLabel)
-    else
-        local objectLabel = AceGUI:Create("Label")
-
-        local objectIdsWithSpawns = {}
-        for _, objectId in pairs(objectDrops) do
-            local spawns = QuestieDB.QueryObjectSingle(objectId, "spawns")
-            if spawns then
-                objectIdsWithSpawns[#objectIdsWithSpawns + 1] = -objectId
-            end
-        end
-
-        objectLabel:SetText(l10n("%d Objects drop this item", #objectIdsWithSpawns))
-        f:AddChild(objectLabel)
-        if (#objectIdsWithSpawns > 0) then
-            local showHideButton = CreateShowHideButton(itemId, objectIdsWithSpawns, "Object")
-            f:AddChild(showHideButton)
-        end
-        AddLinkedParagraph(f, "object", objectIdsWithSpawns, "", QuestieDB.QueryObjectSingle, false)
-    end
-
-    local vendorSpawnsHeading = AceGUI:Create("Heading")
-    vendorSpawnsHeading:SetText(l10n("Vendors"))
-    vendorSpawnsHeading:SetFullWidth(true)
-    f:AddChild(vendorSpawnsHeading)
-
-    if (not vendors or not next(vendors)) then
-        local noVendorSourcesLabel = AceGUI:Create("Label")
-        noVendorSourcesLabel:SetText(l10n("No Vendor sells this item"))
-        noVendorSourcesLabel:SetFullWidth(true)
-        f:AddChild(noVendorSourcesLabel)
-    else
-        local vendorLabel = AceGUI:Create("Label")
-
-        local vendorIdsWithSpawns = {}
-        for _, npcId in pairs(vendors) do
-            local spawns = QuestieDB.QueryNPCSingle(npcId, "spawns")
-            local friendlyToFaction = QuestieDB.QueryNPCSingle(npcId, "friendlyToFaction")
-
-            if spawns and QuestieDB.IsFriendlyToPlayer(friendlyToFaction) then
-                vendorIdsWithSpawns[#vendorIdsWithSpawns + 1] = npcId
-            end
-        end
-
-        vendorLabel:SetText(l10n("%d Vendors sell this item", #vendorIdsWithSpawns))
-        f:AddChild(vendorLabel)
-        if (#vendorIdsWithSpawns > 0) then
-            local showHideButton = CreateShowHideButton(itemId, vendorIdsWithSpawns, "Vendor")
-            f:AddChild(showHideButton)
-        end
-        AddLinkedParagraph(f, "npc", vendorIdsWithSpawns, "", QuestieDB.QueryNPCSingle)
-    end
-
-    if Questie.db.profile.debugEnabled then
-        QuestieJourneyUtils:AddLine(f, recurseTable(QuestieDB:GetItem(itemId), QuestieDB.itemKeys))
-    end
-    -- Fix for sometimes the scroll content will max out and not show everything until window is resized
-    f.content:SetHeight(10000);
 end
+
+function QuestieSearchResults:SpawnDetailsFrame(parent, id, kind)
+    local entity
+    if kind == "npc" then entity = QuestieDB:GetNPC(id) else entity = QuestieDB:GetObject(id) end
+    if not entity then return end
+    local name = _GetDisplayName(kind, id, entity.name)
+    AddWidget(parent, "Heading", name)
+    if kind == "npc" then
+        if entity.subName and entity.subName ~= "" then AddWidget(parent, "Label", entity.subName) end
+        local level = Range(entity.minLevel, entity.maxLevel)
+        local classification = ({[1] = _G.ELITE, [2] = _G.RARE_ELITE, [3] = _G.BOSS, [4] = _G.RARE})[entity.rank]
+        if level then
+            AddWidget(parent, "Label", l10n("Level") .. " " .. level .. (classification and ("  " .. classification) or ""))
+        end
+        local health = Range(entity.minLevelHealth, entity.maxLevelHealth)
+        if health then AddWidget(parent, "Label", l10n("Health") .. ": " .. health) end
+    end
+    AddId(parent, kind, id)
+
+    local starts, ends = EntityData.QuestList(entity.questStarts), EntityData.QuestList(entity.questEnds)
+    local available, active, ready, excluded = 0, 0, 0, {}
+    for _, questId in ipairs(starts) do
+        excluded[questId] = true
+        if QuestieDB.IsDoable(questId) then available = available + 1 end
+    end
+    for _, questId in ipairs(ends) do
+        excluded[questId] = true
+        if Player.currentQuestlog[questId] and QuestieDB.IsComplete(questId) == 1 then ready = ready + 1 end
+    end
+    local needed = EntityData.NeededFor(kind, id, excluded)
+    for _, questId in ipairs(needed) do
+        if Player.currentQuestlog[questId] and QuestieDB.IsComplete(questId) == 0 then active = active + 1 end
+    end
+    local status = {}
+    if ready > 0 then status[#status + 1] = l10n("Complete") .. " " .. ready end
+    if available > 0 then status[#status + 1] = l10n("Available") .. " " .. available end
+    if active > 0 then status[#status + 1] = l10n("Active") .. " " .. active end
+    if #status > 0 then AddWidget(parent, "Label", table.concat(status, "  ·  ")) end
+
+    QuestSection(parent, l10n("Starts the following quests"), starts)
+    QuestSection(parent, l10n("Ends the following quests"), ends)
+    QuestSection(parent, l10n("Needed for"), needed)
+
+    local items = EntityData.QuestItems(kind, id)
+    if #items > 0 then
+        AddWidget(parent, "Heading", l10n(kind == "npc" and "Drops quest items" or "Contains quest items"))
+        for _, itemId in ipairs(items) do
+            Link(parent, "item", itemId, _GetDisplayName("item", itemId, QuestieDB.QueryItemSingle(itemId, "name")))
+        end
+    end
+
+    local mapId = kind == "npc" and id or -id
+    local zones = EntityData.Zones(entity.spawns)
+    AddSpawnLocations(parent, zones, mapId)
+    if #zones > 0 then
+        MapButton(parent, {mapId})
+        local first = BestCoordinates(zones)
+        if first and TomTom and TomTom.AddWaypoint then
+            local button = AddWidget(parent, "Button", l10n("Set |cFF54e33bTomTom|r Target"))
+            OptionsEngine:StyleActionButton(button)
+            button:SetCallback("OnClick", function()
+                TrackerUtils:SetTomTomTarget(name, first.id, first.x, first.y)
+            end)
+        end
+    end
+    AddRawData(parent, entity, kind == "npc" and QuestieDB.npcKeys or QuestieDB.objectKeys)
+end
+
+local sourceTypes = {
+    {kind = "npc", field = "npcDrops", label = "NPCs"},
+    {kind = "object", field = "objectDrops", label = "Objects"},
+    {kind = "npc", field = "vendors", label = "Vendors"},
+    {kind = "item", field = "itemDrops", label = "Contained in"},
+}
+
+local function SourceEntries(itemId, source)
+    local lookup = QuestieDB[queryByKind[source.kind]]
+    local entries = {}
+    for _, id in ipairs(QuestieDB.QueryItemSingle(itemId, source.field) or {}) do
+        local name = lookup(id, "name")
+        if name and (source.field ~= "vendors" or QuestieDB.IsFriendlyToPlayer(lookup(id, "friendlyToFaction"))) then
+            local zone, drop
+            if source.kind ~= "item" then zone = EntityData.Zones(lookup(id, "spawns"))[1] end
+            if source.field == "npcDrops" then drop = QuestieDB.GetItemDroprate(itemId, id) end
+            entries[#entries + 1] = {id = id, name = name, zone = zone, rate = drop and drop[1]}
+        end
+    end
+    table.sort(entries, function(a, b)
+        local aRate, bRate = a.rate or -1, b.rate or -1
+        if aRate ~= bRate then return aRate > bRate end
+        if a.name ~= b.name then return a.name < b.name end
+        return a.id < b.id
+    end)
+    return entries
+end
+
+local SOURCES_PER_PAGE = 25
+
+local function SourceSection(parent, source, entries)
+    AddWidget(parent, "Heading", l10n(source.label))
+    local section = AddWidget(parent, "SimpleGroup")
+    section:SetLayout("List")
+    local function ShowPage(offset)
+        section:PauseLayout()
+        section:ReleaseChildren()
+        local last = math.min(offset + SOURCES_PER_PAGE - 1, #entries)
+        for index = offset, last do
+            local entry = entries[index]
+            local row = AddWidget(section, "SimpleGroup")
+            row:SetLayout("Flow")
+            local note = entry.zone and ZoneName(entry.zone.id) or nil
+            if entry.rate then
+                local percent = (entry.rate < 0.01 and "%.3f%%" or "%.2f%%"):format(entry.rate)
+                note = note and (note .. "  ·  " .. percent) or percent
+            end
+            Link(row, source.kind, entry.id, entry.name, note, entry.zone and 0.59 or nil)
+            if entry.zone then
+                MapButton(row, {source.kind == "npc" and entry.id or -entry.id}, nil, 0.38)
+            end
+        end
+        if #entries > SOURCES_PER_PAGE then
+            local controls = AddWidget(section, "SimpleGroup")
+            controls:SetLayout("Flow")
+            local previous = AceGUI:Create("Button")
+            previous:SetWidth(40)
+            previous:SetText("<")
+            previous:SetDisabled(offset == 1)
+            OptionsEngine:StyleActionButton(previous)
+            previous:SetCallback("OnClick", function()
+                ShowPage(offset - SOURCES_PER_PAGE)
+                parent:DoLayout()
+            end)
+            controls:AddChild(previous)
+            local page = AceGUI:Create("Label")
+            page:SetWidth(100)
+            page:SetText(("%d–%d / %d"):format(offset, last, #entries))
+            controls:AddChild(page)
+            local nextPage = AceGUI:Create("Button")
+            nextPage:SetWidth(40)
+            nextPage:SetText(">")
+            nextPage:SetDisabled(last == #entries)
+            OptionsEngine:StyleActionButton(nextPage)
+            nextPage:SetCallback("OnClick", function()
+                ShowPage(offset + SOURCES_PER_PAGE)
+                parent:DoLayout()
+            end)
+            controls:AddChild(nextPage)
+        end
+        section:ResumeLayout()
+        section:DoLayout()
+    end
+    ShowPage(1)
+end
+
+function QuestieSearchResults:ItemDetailsFrame(parent, id, refresh)
+    local name = _GetDisplayName("item", id, QuestieDB.QueryItemSingle(id, "name"))
+    local group = AceGUI:Create("SimpleGroup")
+    group:SetFullWidth(true)
+    group:SetLayout("Flow")
+    parent:AddChild(group)
+    local icon = AceGUI:Create("Icon")
+    icon:SetWidth(36)
+    icon:SetHeight(34)
+    icon:SetImageSize(28, 28)
+    icon:SetImage(GetItemIcon(id) or "Interface\\Icons\\INV_Misc_QuestionMark")
+    icon:SetCallback("OnEnter", function(self) QuestieSearchResults.ShowTooltip(self.frame, "item", id, name) end)
+    icon:SetCallback("OnLeave", function() GameTooltip:Hide() end)
+    icon:SetCallback("OnClick", function()
+        local itemLink = select(2, GetItemInfo(id))
+        if not itemLink then return end
+        if IsShiftKeyDown() then ChatEdit_InsertLink(itemLink)
+        elseif IsControlKeyDown() and DressUpItemLink then DressUpItemLink(itemLink) end
+    end)
+    group:AddChild(icon)
+    local label = AceGUI:Create("InteractiveLabel")
+    label:SetRelativeWidth(0.82)
+    label:SetText(ColoredName("item", id, name))
+    label:SetCallback("OnEnter", function(self) QuestieSearchResults.ShowTooltip(self.frame, "item", id, name) end)
+    label:SetCallback("OnLeave", function() GameTooltip:Hide() end)
+    group:AddChild(label)
+    local _, _, _, _, _, itemType, itemSubType = GetItemInfo(id)
+    if itemType then
+        AddWidget(parent, "Label", itemSubType ~= itemType and itemSubType or itemType)
+    end
+    AddId(parent, "item", id)
+
+    local starts = QuestieDB.QueryItemSingle(id, "startQuest")
+    local excluded = {}
+    if starts and starts > 0 then
+        QuestSection(parent, l10n("Starts the following quests"), EntityData.QuestList({starts}))
+        excluded[starts] = true
+    end
+    QuestSection(parent, l10n("Needed for"), EntityData.NeededFor("item", id, excluded))
+
+    if QuestieCorrections.questItemBlacklist[id] then
+        AddWidget(parent, "Label", l10n("This item is blacklisted because it has too many sources"))
+    else
+        local ids, seen, hasSources = {}, {}, false
+        for _, source in ipairs(sourceTypes) do
+            local entries = SourceEntries(id, source)
+            if #entries > 0 then
+                hasSources = true
+                SourceSection(parent, source, entries)
+                for _, entry in ipairs(entries) do
+                    if entry.zone then
+                        local mapId = source.kind == "npc" and entry.id or -entry.id
+                        if not seen[mapId] then
+                            ids[#ids + 1], seen[mapId] = mapId, true
+                        end
+                    end
+                end
+            end
+        end
+        if not hasSources and not (starts and starts > 0) then
+            AddWidget(parent, "Label", l10n("No spawn data available."))
+        end
+        if #ids > 1 then MapButton(parent, ids, refresh) end
+    end
+    QuestSection(parent, l10n("Reward from"), EntityData.QuestList(QuestieDB.QueryItemSingle(id, "questRewards")))
+    if Questie.db.profile.debugEnabled then AddRawData(parent, QuestieDB:GetItem(id), QuestieDB.itemKeys) end
+end
+
+
 
 -- draws a list of results of a certain type, e.g. "quest"
 function QuestieSearchResults:DrawResultTab(container, resultType)
@@ -683,9 +537,8 @@ function QuestieSearchResults:DrawResultTab(container, resultType)
                 if Questie.db.char.complete[k] and resultType == "quest" then
                     complete = Questie:Colorize("(" .. l10n("Complete") .. ")" , "green")
                 end
-                -- TODO rename option to "enabledIDs" or create separate ones for npcs/objects/items
                 local id = ''
-                if Questie.db.profile.enableTooltipsQuestID then
+                if EntityData.ShowId(resultType) then
                     id = ' (' .. k .. ')'
                 end
                 table.insert(results, {

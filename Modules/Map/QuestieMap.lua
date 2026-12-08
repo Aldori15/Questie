@@ -671,16 +671,20 @@ function QuestieMap:ShowNPC(npcID, icon, scale, title, body, disableShiftToRemov
     local baseTitle = title or (npc.name .. " (" .. l10n("NPC") .. ")")
     data.ManualTooltipData.Title = WeaponMasterSkills.AppendSkillsToTitle(baseTitle, data.id)
     local level = tostring(npc.minLevel)
-    local health = tostring(npc.minLevelHealth)
     if npc.minLevel ~= npc.maxLevel then
         level = level .. '-' .. tostring(npc.maxLevel)
-        health = health .. '-' .. tostring(npc.maxLevelHealth)
     end
-    data.ManualTooltipData.Body = body or {
-        { 'ID:',     tostring(npc.id) },
-        { 'Level:',  level },
-        { 'Health:', health },
-    }
+    if not body then
+        body = {{'ID:', tostring(npc.id), option = "enableTooltipsNPCID"}, {'Level:', level}}
+        if npc.minLevelHealth and npc.minLevelHealth > 0 then
+            local health = tostring(npc.minLevelHealth)
+            if npc.maxLevelHealth and npc.maxLevelHealth > npc.minLevelHealth then
+                health = health .. '-' .. tostring(npc.maxLevelHealth)
+            end
+            body[#body + 1] = {'Health:', health}
+        end
+    end
+    data.ManualTooltipData.Body = body
     data.ManualTooltipData.disableShiftToRemove = disableShiftToRemove
 
     local manualIcons = {}
@@ -785,7 +789,7 @@ function QuestieMap:ShowObject(objectID, icon, scale, title, body, disableShiftT
     data.ManualTooltipData = {}
     data.ManualTooltipData.Title = title or (object.name .. " (object)")
     data.ManualTooltipData.Body = body or {
-        { 'ID:', tostring(object.id) },
+        { 'ID:', tostring(object.id), option = "enableTooltipsObjectID" },
     }
     data.ManualTooltipData.disableShiftToRemove = disableShiftToRemove
 

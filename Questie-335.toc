@@ -190,6 +190,7 @@ Modules\Journey\tabs\MyJourney\Note.lua
 Modules\Journey\tabs\QuestsByZone\QuestsByZone.lua
 Modules\Journey\tabs\QuestsByFaction\QuestsByFactions.lua
 Modules\Journey\QuestieSearch.lua
+Modules\Journey\JourneyEntityData.lua
 Modules\Journey\QuestieSearchResults.lua
 Modules\Journey\JourneyBrowser.lua
 Modules\Journey\JourneyList.lua

@@ -27,6 +27,7 @@ env.UnitClass = function() return "Mage", "MAGE" end
 env.CLASS_ICON_TCOORDS = {MAGE = {0.25, 0.49609375, 0, 0.25}}
 env.PlaySound = noop
 env.geterrorhandler = function() return error end
+env.GameTooltip = {GetOwner = noop}
 
 local methods = {}
 function methods:SetScript(key, callback) self.scripts[key] = callback end
@@ -81,7 +82,8 @@ env.UIParent:SetSize(1200, 900)
 env.LibStub = function()
     return {Create = function(_, kind)
         return {frame = create(kind), scrollbar = create("Slider"), SetScroll = noop, SetLayout = noop,
-            DoLayout = noop, ReleaseChildren = noop, SetText = noop, SetFullWidth = noop, AddChild = noop}
+            DoLayout = noop, PauseLayout = noop, ResumeLayout = noop, ReleaseChildren = noop, SetText = noop,
+            SetFullWidth = noop, AddChild = noop}
     end}
 end
 
@@ -111,6 +113,9 @@ modules.QuestiePlayer.GetPlayerLevel = function() return 7 end
 modules.QuestiePlayer.currentQuestlog = {[60] = {Objectives = {{Completed = true}, {Completed = false}}}}
 module(nil, "QuestDetailsFrame").Draw = function(_, _, quest) displayed[#displayed + 1] = quest.Id end
 module(nil, "QuestieSearchResults").SpawnDetailsFrame = function(_, _, id) displayed[#displayed + 1] = -id end
+module(nil, "JourneyEntityData").Start = noop
+modules.JourneyEntityData.Color = function() return 1, 1, 1 end
+modules.JourneyEntityData.ShowId = noop
 
 assert(loadfile("Modules/Map/InstanceLocations.lua", "t", env))()
 for _, file in ipairs({"QuestieJourney", "QuestieJourneyUtils", "JourneyBrowser", "JourneyList", "JourneyWindow"}) do

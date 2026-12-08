@@ -18,6 +18,7 @@ env.QuestieCompat = {C_Timer = {After = noop}}
 env.UnitLevel = function() return 80 end
 env.YES, env.NO = "Yes", "No"
 env.GetItemInfo = function() return "Item", "item:5" end
+env.GetItemQualityColor = function() return 1, 1, 1 end
 env.GetItemIcon = noop
 env.IsShiftKeyDown = function() return shift end
 env.ChatEdit_InsertLink = function(link) chat[#chat + 1] = link end
@@ -117,8 +118,13 @@ db.QueryNPCSingle = function(_, key)
     if key == "name" then return "NPC" end
     if key == "spawns" then return {[1] = {{25, 25}}} end
 end
-db.QueryObjectSingle, db.QueryItemSingle = function() return "Object" end, function() return "Item" end
-db.QueryItem = function() return {{6}, nil, nil} end
+db.QueryObjectSingle = function(_, key) if key == "name" then return "Object" end end
+db.QueryItemSingle = function(_, key)
+    if key == "name" then return "Item" end
+    if key == "npcDrops" then return {6} end
+end
+db.GetItemDroprate = function() return {12.5} end
+db.IsFriendlyToPlayer = function() return true end
 db.IsRepeatable = function() return false end
 db.IsDoableVerbose = function() return nil, false end
 local search = module("QuestieSearch")
@@ -127,6 +133,7 @@ search.ByID = function(_, id)
     search.LastResult = {query = id, quest = {[id] = true}, npc = {[id] = true}, object = {[id] = true}, item = {[id] = true}}
 end
 loadModule("Modules/Journey/QuestDetailsFrame.lua")
+loadModule("Modules/Journey/JourneyEntityData.lua")
 loadModule("Modules/Journey/QuestieSearchResults.lua")
 local results, details = modules.QuestieSearchResults, modules.QuestDetailsFrame
 local drawQuest, drawItem = details.Draw, results.ItemDetailsFrame
@@ -321,9 +328,23 @@ equal(chat[1], "335-link:5", "existing 3.3.5 chat-link function used")
 equal(#rendered, before + 1, "selected quest is not redundantly redrawn")
 
 -- Exercise the real item-source label from the reported navigation path.
-drawItem(results, create(nil, "SimpleGroup"), 5)
+module("QuestieJourneyUtils").GetZoneName = function() return "Test Zone" end
+local map = module("QuestieMap")
+map.manualFrames = {any = {}}
+map.ShowNPC = function(_, id) map.manualFrames.any[id] = true end
+map.UnloadManualFrames = function(_, id) map.manualFrames.any[id] = nil end
+local itemDetails = create(nil, "SimpleGroup")
+drawItem(results, itemDetails, 5)
 local sourceLink = links[#links]
 equal(sourceLink:GetUserData("type"), "npc", "item source is a linked NPC")
+assert(sourceLink:GetText():find("12.50%", 1, true), "source shows drop rate")
+local mapButton = assert(widgets.Button)
+equal(mapButton:GetText(), "Show on Map", "individual item source starts unpinned")
+mapButton:Fire("OnClick")
+equal(map.manualFrames.any[6], true, "source button shows that NPC on the map")
+equal(mapButton:GetText(), "Remove from Map", "source button reflects pin state")
+mapButton:Fire("OnClick")
+equal(map.manualFrames.any[6], nil, "source button removes that NPC from the map")
 tooltipShown = true
 sourceLink:Fire("OnClick")
 equal(tooltipShown, false, "source hover tooltip hidden")
@@ -556,4 +577,36 @@ do
         equal(unobtainable[4963], true, "Shard of an Infernal is unobtainable with Shard of a Felhound active")
     end
 end
-print("Journey navigation, prerequisites, quest categories and completion refresh passed")
+do
+    db.QuestPointers = {[101] = true, [102] = true, [103] = true}
+    local questData = {
+        [101] = {objectives = {[3] = {{5}}, [5] = {{{6, 7}, 8}}, [6] = {{10, nil, 15}}}},
+        [102] = {requiredRaces = 2, objectives = {[3] = {{5}}}},
+        [103] = {requiredSourceItems = {5}, objectives = {[2] = {{40}}}},
+    }
+    db.QueryQuestSingle = function(id, field) return questData[id] and questData[id][field] end
+    db.QueryItemSingle = function(id, field)
+        if id == 5 and field == "relatedQuests" then return {101} end
+        if id == 5 and field == "npcDrops" then return {6} end
+    end
+    local work
+    module("ThreadLib").Thread = function(build, _, _, finished)
+        work = function()
+            local job = coroutine.create(build)
+            repeat assert(coroutine.resume(job)) until coroutine.status(job) == "dead"
+            finished(true)
+        end
+    end
+    local data = modules.JourneyEntityData
+    local refreshed = false
+    data.Start(function() refreshed = true end)
+    equal(refreshed, false, "first render doesn't wait for the relationships to load")
+    work()
+    equal(refreshed, true, "completed index requests a detail refresh")
+    equal(table.concat(data.NeededFor("item", 5), ","), "101,103", "item combines references without duplicate or wrong-faction quests")
+    equal(table.concat(data.NeededFor("item", 15), ","), "101", "spell objective item is indexed")
+    equal(table.concat(data.NeededFor("npc", 8), ","), "101", "kill credit root NPC is indexed")
+    equal(table.concat(data.NeededFor("object", 40), ","), "103", "object objective is indexed")
+    equal(table.concat(data.QuestItems("npc", 6), ","), "5", "NPC links to quest items it drops")
+end
+print("Journey navigation, entity details, prerequisites, quest categories and completion refresh passed")

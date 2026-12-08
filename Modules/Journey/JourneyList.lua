@@ -1,4 +1,6 @@
 local JourneyList = QuestieLoader:CreateModule("JourneyList")
+local EntityData = QuestieLoader:ImportModule("JourneyEntityData")
+local SearchResults = QuestieLoader:ImportModule("QuestieSearchResults")
 
 local ROW_HEIGHT = 25
 local unpack = unpack or table.unpack
@@ -14,8 +16,24 @@ function JourneyList.Create(parent, onClick)
     slider:SetMinMaxValues(0, 0)
     list:EnableMouseWheel(true)
     local frames, rows, selected = {}, {}, nil
+    local pendingItems = {}
+
+    local function ShowTooltip(row)
+        local data = row.data
+        if not data then return end
+        if data.kind == "history" and data.entry.Event == "Quest" then
+            SearchResults.ShowTooltip(row, "quest", data.entry.Quest, nil, data.note)
+        elseif data.id then
+            SearchResults.ShowTooltip(row, data.kind, data.id, data.text, data.note)
+        end
+    end
+
+    local function HideTooltip(row)
+        if GameTooltip:GetOwner() == row then GameTooltip:Hide() end
+    end
 
     local function Refresh()
+        pendingItems = {}
         local count = math.max(0, math.floor(list:GetHeight() / ROW_HEIGHT))
         local limit = math.max(0, #rows - count)
         slider:SetMinMaxValues(0, limit)
@@ -37,10 +55,14 @@ function JourneyList.Create(parent, onClick)
                 row.note = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
                 row.note:SetPoint("RIGHT", -6, 0)
                 row:SetScript("OnClick", function(self, button) onClick(self.data, button) end)
+                row:SetScript("OnEnter", ShowTooltip)
+                row:SetScript("OnLeave", HideTooltip)
+                row:SetScript("OnHide", HideTooltip)
                 frames[index] = row
             end
 
             local data = rows[offset + index]
+            if row.data ~= data then HideTooltip(row) end
             row.data = data
             if data then
                 row:SetPoint("TOPRIGHT", list, "TOPRIGHT", limit > 0 and -25 or -4, -(index - 1) * ROW_HEIGHT)
@@ -48,13 +70,17 @@ function JourneyList.Create(parent, onClick)
                     row.icon:SetTexture(data.icon)
                 end
                 row.icon:SetTexCoord(unpack(data.iconCoords or defaultIconCoords))
-                row.note:SetText(list:GetWidth() >= 245 and data.note or "")
+                local note = data.note or (data.searchResult and EntityData.ShowId(data.kind) and tostring(data.id))
+                row.note:SetText(list:GetWidth() >= 245 and note or "")
                 row.text:ClearAllPoints()
                 row.text:SetPoint("LEFT", (data.icon and 28 or 6) + (data.indent or 0), 0)
                 row.text:SetPoint("RIGHT", row.note, "LEFT", -6, 0)
                 row.text:SetText(data.text)
                 if data.header then
                     row.text:SetTextColor(1, 0.79, 0.23)
+                elseif data.searchResult then
+                    row.text:SetTextColor(EntityData.Color(data.kind, data.id))
+                    if data.kind == "item" and not GetItemInfo(data.id) then pendingItems[data.id] = true end
                 else
                     row.text:SetTextColor(0.94, 0.94, 0.94)
                 end
@@ -81,5 +107,15 @@ function JourneyList.Create(parent, onClick)
     list:SetScript("OnSizeChanged", Refresh)
     list:SetScript("OnMouseWheel", function(_, delta) slider:SetValue(slider:GetValue() - delta * 3) end)
     slider:SetScript("OnValueChanged", Refresh)
+    list:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+    list:SetScript("OnEvent", function(self, _, id, success)
+        if success == false or not pendingItems[tonumber(id)] or not self:IsVisible() then return end
+        self:SetScript("OnUpdate", function()
+            self:SetScript("OnUpdate", nil)
+            Refresh()
+            local owner = GameTooltip:GetOwner()
+            if owner and owner:GetParent() == self then ShowTooltip(owner) end
+        end)
+    end)
     return list
 end

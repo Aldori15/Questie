@@ -609,7 +609,7 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
                     local dataType = type(stringOrTable)
                     if dataType == "string" then
                         tooltipRows:AddLine(stringOrTable)
-                    elseif dataType == "table" then
+                    elseif dataType == "table" and (not stringOrTable.option or Questie.db.profile[stringOrTable.option]) then
                         if stringOrTable[1] == "Coordinates:" and not Questie.db.profile.showManualTooltipCoordinates then
                             -- skip coordinates when disabled
                         else

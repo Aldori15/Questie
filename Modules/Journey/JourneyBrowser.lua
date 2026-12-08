@@ -166,7 +166,7 @@ end
 
 function JourneyBrowser.UpdateSearchNotes(rows)
     for _, row in ipairs(rows) do
-        if row.kind == "quest" then row.note = Progress(row.id) or tostring(row.id) end
+        if row.kind == "quest" then row.note = Progress(row.id) end
     end
 end
 
@@ -188,7 +188,7 @@ function JourneyBrowser.Search(query, yieldWork, publish)
         if id then
             local name = pointers[id] and lookup(id, "name")
             if name then
-                matches[1] = {key = kind .. ":" .. id, kind = kind, id = id, text = name, note = tostring(id)}
+                matches[1] = {key = kind .. ":" .. id, kind = kind, id = id, text = name, searchResult = true}
             end
         elseif query ~= "" then
             for key in pairs(pointers) do
@@ -197,7 +197,7 @@ function JourneyBrowser.Search(query, yieldWork, publish)
                     local lower = name:lower()
                     if lower == query or (not quoted and lower:find(query, 1, true)) then
                         matches[#matches + 1] = {key = kind .. ":" .. key, kind = kind, id = key,
-                            text = name, note = tostring(key), exact = lower == query}
+                            text = name, searchResult = true, exact = lower == query}
                     end
                 end
                 yieldWork()
