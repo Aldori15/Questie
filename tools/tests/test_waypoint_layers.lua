@@ -15,6 +15,13 @@ local function harness()
     local methods = {}
     function methods:SetScript(event, value) self.scripts[event] = value end
     function methods:GetScript(event) return self.scripts[event] end
+    function methods:HookScript(event, callback)
+        local original = self:GetScript(event)
+        self:SetScript(event, function(frame, ...)
+            if original then original(frame, ...) end
+            callback(frame, ...)
+        end)
+    end
     function methods:SetParent(parent) self.parent = parent end
     function methods:GetParent() return self.parent end
     function methods:EnableMouse(enabled) self.mouse = enabled end
@@ -85,6 +92,7 @@ local function harness()
     env.GetCursorPosition = function() return env.cursorX or 0, env.cursorY or 0 end
     env.GetPlayerFacing = function() return env.facing or 0 end
     env.IsShiftKeyDown = function() return env.shift or false end
+    env.IsControlKeyDown = function() return env.control or false end
     env.GetMinimapShape = function() return env.shape or "ROUND" end
     env.Questie = {db = {profile = {enabled = true, enableMapIcons = true, enableMiniMapIcons = true,
         showWaypointLines = true, waypointMinimapEnabled = true, waypointWidth = 3, waypointSmoothing = 0.75,
@@ -207,6 +215,51 @@ do
     env.Minimap:SetMaskTexture(maskPath:upper():gsub("\\", "/"))
     w.Update()
     assert(leftEdge() > 10, "mask hook recognizes path case and slash changes")
+end
+
+do
+    local env, mods, _, icon = harness()
+    local w, canvas = mods.QuestieWaypoints, env.WorldMapButton
+    local owner = icon(1)
+    local mapClicks, pinClicks = 0, 0
+    canvas:SetScript("OnClick", function() mapClicks = mapClicks + 1 end)
+    owner:SetScript("OnClick", function(frame, button)
+        equal(frame, owner, "patrol click goes to its owner")
+        equal(button, "LeftButton", "patrol click forwards left button")
+        equal(mapClicks, pinClicks + 2, "native map click runs first")
+        pinClicks = pinClicks + 1
+    end)
+    w.Add(owner, "m_10666", {{{40, 50}, {60, 50}}}, 12, false)
+    env.focus, env.cursorX, env.cursorY = canvas, 100, 100
+    w.Update()
+
+    local click = canvas:GetScript("OnClick")
+    click(canvas, "LeftButton")
+    equal(pinClicks, 0, "plain click stays with the map")
+    env.shift = true
+    click(canvas, "LeftButton")
+    equal(pinClicks, 1, "Shift-click reaches the patrol pin")
+    env.shift, env.control = false, true
+    click(canvas, "LeftButton")
+    equal(pinClicks, 2, "Ctrl-click reaches the patrol pin")
+
+    click(canvas, "RightButton")
+    env.cursorY = 120
+    click(canvas, "LeftButton")
+    env.cursorY = 100
+    env.mapId = 2
+    click(canvas, "LeftButton")
+    env.mapId = 1
+    owner.data = {Id = 2}
+    click(canvas, "LeftButton")
+    equal(pinClicks, 2, "right clicks, stale hover, map changes and reused pins do not forward")
+    owner.data = next(w.paths).data
+    env.focus, env.cursorX = env.Minimap, 370
+    w.Update()
+    equal(env.tooltipCall.owner, env.Minimap, "minimap path is hovered")
+    click(canvas, "LeftButton")
+    equal(pinClicks, 2, "minimap hover cannot forward a world map click")
+    equal(mapClicks, 8, "all clicks reach the native map handler")
 end
 
 do

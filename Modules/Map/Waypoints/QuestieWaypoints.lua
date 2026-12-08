@@ -153,6 +153,20 @@ local function hover(layer, root, kind, width)
     return target and target.path
 end
 
+local function clickWorldPath(canvas, button)
+    if button ~= "LeftButton" or not (IsShiftKeyDown() or IsControlKeyDown()) then return end
+    if not hovered or hoveredKind ~= "world" or hoveredRoot ~= canvas or not canvas:IsVisible() then return end
+
+    local path, world = hovered, layers.world
+    local opacity = alpha(path, false)
+    if not opacity or opacity <= 0 or path.uiMapId ~= QuestieCompat.WorldMapFrame:GetMapID() then return end
+    if hover(world, canvas, "world", world.width or 3) ~= path then return end
+
+    local owner = path.owner
+    local onClick = owner:GetScript("OnClick")
+    if onClick then onClick(owner, button) end
+end
+
 local function updateHover()
     local world, mini = layers.world, layers.mini
     local path, kind
@@ -315,6 +329,8 @@ function Waypoints.Add(owner, entity, patrols, area, hostile)
     owners[owner] = owned
     if not next(paths) then return end
     if not driver then
+        -- The native map handles the click before the patrol pin does.
+        QuestieCompat.WorldMapFrame:GetCanvas():HookScript("OnClick", clickWorldPath)
         driver = CreateFrame("Frame")
         driver:SetScript("OnUpdate", function(_, delta)
             elapsed = elapsed + delta
