@@ -266,7 +266,6 @@ function QuestieOptionsDefaults:Load()
             globalMigrationSteps = {},
 
             debugEnabled = false,
-            debugEnabledPrint = false,
             debugLevel = 0,
             skipValidation = false,
         },

@@ -31,6 +31,15 @@ function Migration.MigrateTrackerSorting()
     profile.trackerSortObjectives = nil
 end
 
+function Migration.MigrateDebugPrint(db)
+    if db.global.debugPrintMigrated then return end
+    for _, profile in pairs(db.profiles) do
+        if not profile.debugEnabledPrint then profile.debugLevel = 0 end
+        profile.debugEnabledPrint = nil
+    end
+    db.global.debugPrintMigrated = true
+end
+
 -- add functions to this table to migrate users who have not yet run said function.
 -- make sure to always add to the end of the table as it runs first to last
 local migrationFunctions = {

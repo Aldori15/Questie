@@ -87,12 +87,37 @@ loadFile("Modules/Migration.lua")
 loadFile("Questie.lua")
 env.Questie.SetIcons = noop
 env.QuestieConfig = {profiles = {
+    Default = {debugEnabled = true, debugEnabledPrint = false, debugLevel = 16},
     Second = {nameplateTargetFrameScale = 2, nameplateTargetFrameX = 4, nameplateTargetFrameY = 7,
-        DBMHUDZoom = 200, DBMHUDRefresh = 0.06, trackerSortObjectives = "byZonePlayerProximityReversed"},
-    Hidden = {nameplateTargetFrameEnabled = false},
+        DBMHUDZoom = 200, DBMHUDRefresh = 0.06, trackerSortObjectives = "byZonePlayerProximityReversed",
+        debugEnabledPrint = true, debugLevel = 3},
+    Hidden = {nameplateTargetFrameEnabled = false, debugLevel = 4},
 }}
 env.Questie:OnInitialize()
 local db = env.Questie.db
+do
+    local questie = env.Questie
+    equal(db.profile.debugEnabled, true, "migration keeps debug mode enabled")
+    equal(db.profile.debugLevel, 0, "a profile with printing disabled stays quiet")
+    equal(db.profile.debugEnabledPrint, nil, "migration removes the old toggle from the active profile")
+    equal(db.profiles.Second.debugLevel, 3, "a profile with printing enabled keeps its levels")
+    equal(db.profiles.Second.debugEnabledPrint, nil, "migration removes the old toggle from inactive profiles")
+    equal(db.profiles.Hidden.debugLevel, 0, "the omitted old toggle also means printing was disabled")
+
+    local originalPrint, messages = questie.Print, {}
+    questie.Print = function(_, _, message) messages[#messages + 1] = message end
+    questie.Debug(questie.DEBUG_CRITICAL, "quiet")
+    questie.Warning("warning")
+    db.profile.debugLevel = questie.DEBUG_CRITICAL
+    modules.Migration.MigrateDebugPrint(db)
+    questie.Debug(questie.DEBUG_CRITICAL, "selected")
+    questie.Debug(questie.DEBUG_INFO, "filtered")
+    db.profile.debugEnabled = false
+    questie.Debug(questie.DEBUG_CRITICAL, "disabled")
+    questie.Print = originalPrint
+    equal(table.concat(messages, ","), "warning,selected", "debug mode, selected levels and warnings retain their independent behavior")
+    db.profile.debugLevel = 0
+end
 modules.QuestieDBMIntegration:EnableHUD()
 local function targetIcon()
     for _, frame in ipairs(frames) do

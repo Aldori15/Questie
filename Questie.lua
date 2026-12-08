@@ -38,6 +38,7 @@ function Questie:OnInitialize()
 
     -- This has to happen OnInitialize to be available asap
     Questie.db = LibStub("AceDB-3.0"):New("QuestieConfig", QuestieOptionsDefaults:Load(), true)
+    Migration.MigrateDebugPrint(Questie.db)
 
     -- These events basically all mean the same: The active profile changed.
     Questie.db.RegisterCallback(Questie, "OnProfileChanged", "RefreshConfig")
@@ -203,7 +204,7 @@ function Questie.Error(...)
 end
 
 function Questie.Warning(...)
-    if Questie.db.profile.debugEnabled then -- prints regardless of "debugPrint" toggle
+    if Questie.db.profile.debugEnabled then
         Questie:Print("|cffffff00[WARNING]|r", ...)
     end
 end
@@ -219,7 +220,7 @@ Questie.DEBUG_SPAM = 2 ^ 4
 
 function Questie.ShouldPrintDebug(level)
     local profile = Questie.db and Questie.db.profile
-    return profile and profile.debugEnabled and profile.debugEnabledPrint and band(profile.debugLevel or 0, level) ~= 0
+    return profile and profile.debugEnabled and band(profile.debugLevel or 0, level) ~= 0
 end
 
 function Questie.Debug(msgDebugLevel, ...)
