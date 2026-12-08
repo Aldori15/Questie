@@ -962,8 +962,11 @@ def append_fishing_hints(packet, quest_templates, item_templates, fishing_rows, 
             if (not quest or item not in items or catch not in items
                     or any(number(quest, "RequiredNpcOrGo" + str(i)) for i in range(1, 5))):
                 continue
+            # Match the generated quest-log rows, which omit the starter item.
+            starter = number(quest, "StartItem")
             required = [number(quest, "RequiredItemId" + str(i)) for i in range(1, 7)
-                        if number(quest, "RequiredItemId" + str(i)) and number(quest, "RequiredItemCount" + str(i)) > 0]
+                        if number(quest, "RequiredItemId" + str(i)) not in (0, starter)
+                        and number(quest, "RequiredItemCount" + str(i)) > 0]
             source_items = {number(quest, "ItemDrop" + str(i)) for i in range(1, 5)
                             if number(quest, "ItemDropQuantity" + str(i)) > 0}
             if item not in required and item not in source_items:

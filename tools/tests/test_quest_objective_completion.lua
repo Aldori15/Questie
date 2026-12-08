@@ -143,6 +143,25 @@ do
     tests = tests + 1
 end
 
+do
+    local s = setup(false)
+    local guide = {RealObjectiveIndex = 1, Completed = true}
+    s.quest.SpecialObjectives = {guide}
+    s.setObjectives({})
+    s.quest.Objectives = {}
+    s.module:PopulateQuestLogInfo(s.quest)
+    equal(guide.Completed, false, "a linked guide clears completion if the client row is missing")
+
+    s.quest.Objectives[1] = {Completed = true}
+    guide:Update()
+    equal(guide.Completed, true, "a linked guide follows the objective when it returns")
+
+    s.quest.Objectives = {}
+    guide:Update()
+    equal(guide.Completed, false, "resetting the objective clears the guide's completion again")
+    tests = tests + 1
+end
+
 for _, history in ipairs({false, true}) do
     local s = setup(history)
     s.module:UpdateObjectiveNotes(s.quest); s.runJobs()
@@ -447,13 +466,8 @@ for _, entry in ipairs({{1141, 12238, 148, 35.71, 44.68}, {1579, 6717, 148, 35.7
     local guide = {{{[zone] = {{x, y}}}, 20, "Fish here", 1}}
     local fishingIndex = 1
     if questId == 9205 then
-        fishingIndex = 2
-        row[keys.objectives][3] = {{22623}, {itemId}}
-        guide[1][4] = fishingIndex
-        s.setObjectives({{type = "item", text = "Craftsman's Writ", raw_text = "Craftsman's Writ: 1/1",
-            numFulfilled = 1, numRequired = 1, finished = true},
-            {type = "item", text = "Plated Armorfish", raw_text = "Plated Armorfish: 0/30",
-             numFulfilled = 0, numRequired = 30, finished = false}})
+        s.setObjectives({{type = "item", text = "Plated Armorfish", raw_text = "Plated Armorfish: 0/30",
+            numFulfilled = 0, numRequired = 30, finished = false}})
     end
     if sourceOnly then
         row[keys.objectives], row[keys.requiredSourceItems] = nil, {itemId}

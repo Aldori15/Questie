@@ -27,7 +27,7 @@ class QuestGuideTests(unittest.TestCase):
         references = [{"Entry": 11012, "Item": 35313, "Chance": 100, "MinCount": 1, "MaxCount": 1}]
         containers = [{"Entry": 35313, "Item": 34866, "Chance": 100, "MinCount": 1, "MaxCount": 2},
                       {"Entry": 45328, "Item": 45323, "Chance": 100, "MinCount": 1, "MaxCount": 1}]
-        quests[9205].update(RequiredItemId1=22623, RequiredItemCount1=1,
+        quests[9205].update(StartItem=22623, RequiredItemId1=22623, RequiredItemCount1=1,
                            RequiredItemId2=13890, RequiredItemCount2=30)
         return [quests, items, fishing, references, containers]
 
@@ -49,6 +49,9 @@ class QuestGuideTests(unittest.TestCase):
                 if quest_id == 13830:
                     self.assertEqual(hint["n:4"], 0)
                     self.assertEqual(hint["n:5"], guides.typed([["item", item]]))
+                elif quest_id == 9205:
+                    self.assertEqual(hint["n:4"], 1)
+                    self.assertNotIn("n:5", hint)
                 else:
                     required = [args[0][quest_id].get("RequiredItemId" + str(slot)) for slot in range(1, 7)]
                     self.assertEqual(hint["n:4"], required.index(item) + 1)

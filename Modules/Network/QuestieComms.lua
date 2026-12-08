@@ -285,9 +285,9 @@ function QuestieComms:PopulateFullQuestLogEntry(questId, quest, offset)
 
         offset = offset + 2
         for objectiveIndex, objective in pairs(rawObjectives) do -- DO NOT MODIFY THE RETURNED TABLE
-            -- Keep the flat packet dense when an objective has no Id, such as killcredit
-            -- objectives that only carry IdList/RootId.
-            quest[offset] = questObject.Objectives[objectiveIndex].Id or 0
+            -- Keep the flat packet dense even when Questie hasn't populated this row or its ID.
+            local questieObjective = questObject.Objectives[objectiveIndex]
+            quest[offset] = questieObjective and questieObjective.Id or 0
             quest[offset + 1] = string.byte(string.sub(objective.type, 1, 1))
             quest[offset + 2] = objective.numFulfilled
             quest[offset + 3] = objective.numRequired

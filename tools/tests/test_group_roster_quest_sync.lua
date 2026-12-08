@@ -124,6 +124,23 @@ loadProduction("Modules/QuestieEventHandler.lua")
 local handler = getModule("QuestieEventHandler").private
 local groupRosterUpdate = assert(handler.GroupRosterUpdate)
 
+do
+    getModule("QuestieDB").GetQuest = function() return {Objectives = {{Id = 100}, {}}} end
+    getModule("QuestLogCache").GetQuestObjectives = function()
+        return {
+            {type = "monster", numFulfilled = 2, numRequired = 5},
+            {type = "monster", numFulfilled = 1, numRequired = 2},
+            {type = "event", numFulfilled = 0, numRequired = 1},
+        }
+    end
+    local packet = {}
+    local offset, count = comms:PopulateFullQuestLogEntry(42, packet, 1)
+    equal(offset, 15, "full quest packet stays dense")
+    equal(count, 3, "full quest packet includes all client objectives")
+    equal(table.concat(packet, ","), "42,3,100,109,2,5,0,109,1,2,0,101,0,1",
+        "objectives without IDs or populated rows use the existing zero placeholder")
+end
+
 local function update(size, expectedRequests, label, names)
     setRoster(size, names)
     groupRosterUpdate()

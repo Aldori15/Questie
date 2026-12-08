@@ -2143,15 +2143,12 @@ function QuestieQuest:PopulateQuestLogInfo(quest)
 
             specialObjective.questId = quest.Id
 
-            if specialObjective.RealObjectiveIndex and quest.Objectives[specialObjective.RealObjectiveIndex] then
-                -- This specialObjective is an extraObjective and has a RealObjectiveIndex set
-                specialObjective.Completed = quest.Objectives[specialObjective.RealObjectiveIndex].Completed
+            if specialObjective.RealObjectiveIndex and specialObjective.RealObjectiveIndex > 0 then
                 specialObjective.Update = function(self)
                     local realObjective = quest.Objectives[self.RealObjectiveIndex]
-                    if realObjective then
-                        self.Completed = realObjective.Completed
-                    end
+                    self.Completed = realObjective and realObjective.Completed or false
                 end
+                specialObjective:Update()
             else
                 specialObjective.Update = NOP_FUNCTION
             end
