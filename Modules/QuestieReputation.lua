@@ -7,6 +7,8 @@ local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
 ---@type QuestieDB
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 local QuestieServer = QuestieLoader:ImportModule("QuestieServer")
+---@type l10n
+local l10n = QuestieLoader:ImportModule("l10n")
 
 --- COMPATIBILITY ---
 local GetFactionInfo = QuestieCompat.GetFactionInfo
@@ -196,7 +198,7 @@ end
 ---@param factionId FactionId
 ---@return string|nil name @Name of the faction
 function QuestieReputation.GetFactionName(factionId)
-    if not factionId then
+    if type(factionId) ~= "number" then
         return nil
     end
 
@@ -230,7 +232,9 @@ function QuestieReputation.GetFactionName(factionId)
         end
     end
 
-    return nil
+    -- Keep fallback names out of the cache so live names and locale changes still take effect.
+    local names = l10n.factionLookup and l10n.factionLookup[factionId]
+    return names and (names[l10n:GetUILocale()] or names.enUS)
 end
 
 -- Match CalculateReputationGain's float operations before applying the global

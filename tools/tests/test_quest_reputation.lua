@@ -211,4 +211,20 @@ assert(s.prints[#s.prints]:find("Usage:", 1, true), "invalid diagnostic faction 
 s.reply({}, "00000020"); s.env.SlashCmdList.QUESTIESERVER("rep")
 assert(s.prints[#s.prints]:find("using generated faction rates", 1, true), "fallback diagnostic")
 tests = tests + 1
+
+s = setup()
+local locale = "frFR"
+local l10n = s.env.QuestieLoader:ImportModule("l10n")
+l10n.GetUILocale = function() return locale end
+assert(loadfile("Localization/lookups/Wotlk/lookupFactions.lua", "t", s.env))()
+equal(s.rep.GetReputationRewardString({{21, 250}}), "+250 Baie-du-Butin", "localized reward for an unknown faction")
+locale = "custom"
+equal(s.rep.GetFactionName(21), "Booty Bay", "English fallback after locale change")
+s.env.GetFactionInfoByID = function(id)
+    if id == 21 then return "Live Booty Bay" end
+end
+equal(s.rep.GetFactionName(21), "Live Booty Bay", "client name takes precedence after discovery")
+equal(s.rep.GetFactionName(999999), nil, "unrecognized faction ID")
+tests = tests + 1
+
 print("Quest reputation regression tests passed: " .. tests)
