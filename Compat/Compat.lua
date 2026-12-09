@@ -493,7 +493,13 @@ function QuestieCompat:ADDON_LOADED(event, addon)
 
     local MBF = LibStub("AceAddon-3.0"):GetAddon("Minimap Button Frame", true)
     if MBF and MBF.db.profile.MinimapIcons then
-        table.insert(MBF.db.profile.MinimapIcons, "QuestieFrame")
+        local icons = MBF.db.profile.MinimapIcons
+        for index = #icons, 1, -1 do
+            if icons[index] == "QuestieFrame" then
+                table.remove(icons, index)
+            end
+        end
+        table.insert(icons, "QuestieFrame")
         MBF:fillDropdowns()
     end
 end
