@@ -4,6 +4,7 @@ local SearchResults = QuestieLoader:ImportModule("QuestieSearchResults")
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local ROW_HEIGHT = 25
+local NOTE_GAP, MIN_NOTE_WIDTH = 6, 40
 local unpack = unpack or table.unpack
 local defaultIconCoords = {0, 1, 0, 1}
 
@@ -26,11 +27,17 @@ function JourneyList.Create(parent, onClick)
             local summary = data.completion
             GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
             GameTooltip:SetText(l10n("%d/%d eligible one-time quests completed", summary.completed, summary.total))
+            if row.hiddenNote then GameTooltip:AddLine(row.hiddenNote, 1, 1, 1, true) end
             GameTooltip:Show()
         elseif data.kind == "history" and data.entry.Event == "Quest" then
             SearchResults.ShowTooltip(row, "quest", data.entry.Quest, nil, data.note)
         elseif data.id then
             SearchResults.ShowTooltip(row, data.kind, data.id, data.text, data.note)
+        elseif row.hiddenNote or QuestieCompat.GetUnboundedStringWidth(row.text) > row.titleWidth then
+            GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+            GameTooltip:SetText(data.text, 1, 1, 1, 1, true)
+            if row.hiddenNote then GameTooltip:AddLine(row.hiddenNote, 1, 1, 1, true) end
+            GameTooltip:Show()
         end
     end
 
@@ -62,12 +69,35 @@ function JourneyList.Create(parent, onClick)
         elseif bar then
             bar:Hide()
         end
+        return summary and bar:GetWidth() + 14 or 6
+    end
+
+    local function LayoutText(row, data, width, rightInset)
+        local leftInset = (data.icon and 28 or 6) + (data.indent or 0)
+        local titleWidth = math.max(0, width - leftInset - rightInset)
+        local note = data.note or (data.searchResult and EntityData.ShowId(data.kind) and tostring(data.id))
+        row.text:SetText(data.text)
+        row.note:SetText(note or "")
         row.note:ClearAllPoints()
-        if summary then
-            row.note:SetPoint("RIGHT", bar, "LEFT", -8, 0)
-        else
-            row.note:SetPoint("RIGHT", -6, 0)
+        row.note:SetPoint("RIGHT", row, "RIGHT", -rightInset, 0)
+        row.hiddenNote = nil
+        if note then
+            local noteWidth = math.ceil(QuestieCompat.GetUnboundedStringWidth(row.note))
+            local freeWidth = titleWidth - math.ceil(QuestieCompat.GetUnboundedStringWidth(row.text)) - NOTE_GAP
+            local shownWidth = math.min(noteWidth, freeWidth)
+            if shownWidth > 0 and (shownWidth == noteWidth or shownWidth >= MIN_NOTE_WIDTH) then
+                row.note:SetWidth(shownWidth)
+                titleWidth = titleWidth - shownWidth - NOTE_GAP
+                rightInset = rightInset + shownWidth + NOTE_GAP
+            else
+                row.note:SetText("")
+            end
+            if shownWidth < noteWidth then row.hiddenNote = data.note end
         end
+        row.titleWidth = titleWidth
+        row.text:ClearAllPoints()
+        row.text:SetPoint("LEFT", row, "LEFT", leftInset, 0)
+        row.text:SetPoint("RIGHT", row, "RIGHT", -rightInset, 0)
     end
 
     local function Refresh()
@@ -91,6 +121,8 @@ function JourneyList.Create(parent, onClick)
                 row.text:SetJustifyH("LEFT")
                 if row.text.SetWordWrap then row.text:SetWordWrap(false) end
                 row.note = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+                row.note:SetJustifyH("RIGHT")
+                if row.note.SetWordWrap then row.note:SetWordWrap(false) end
                 row:SetScript("OnClick", function(self, button) onClick(self.data, button) end)
                 row:SetScript("OnEnter", ShowTooltip)
                 row:SetScript("OnLeave", HideTooltip)
@@ -107,14 +139,9 @@ function JourneyList.Create(parent, onClick)
                     row.icon:SetTexture(data.icon)
                 end
                 row.icon:SetTexCoord(unpack(data.iconCoords or defaultIconCoords))
-                local width = list:GetWidth()
-                UpdateCompletion(row, data.completion, width)
-                local note = data.note or (data.searchResult and EntityData.ShowId(data.kind) and tostring(data.id))
-                row.note:SetText(width >= 245 and note or "")
-                row.text:ClearAllPoints()
-                row.text:SetPoint("LEFT", (data.icon and 28 or 6) + (data.indent or 0), 0)
-                row.text:SetPoint("RIGHT", row.note, "LEFT", -6, 0)
-                row.text:SetText(data.text)
+                local width = list:GetWidth() - (limit > 0 and 29 or 8)
+                local rightInset = UpdateCompletion(row, data.completion, width)
+                LayoutText(row, data, width, rightInset)
                 if data.header then
                     row.text:SetTextColor(1, 0.79, 0.23)
                 elseif data.searchResult then

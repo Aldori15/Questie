@@ -629,7 +629,8 @@ end
 -- This function does the same for manualFrames as similar functions in
 -- QuestieQuest do for questIdFrames
 ---@param npcID number @The ID of the NPC
-function QuestieMap:ShowNPC(npcID, icon, scale, title, body, disableShiftToRemove, typ, excludeDungeon)
+---@param fromJourney boolean? @Use the Journey ID preference for the default tooltip body
+function QuestieMap:ShowNPC(npcID, icon, scale, title, body, disableShiftToRemove, typ, excludeDungeon, fromJourney)
     if type(npcID) ~= "number" then
         Questie.Debug(Questie.DEBUG_CRITICAL, "[QuestieMap:ShowNPC] Got <" .. type(npcID) .. "> instead of <number>")
         return
@@ -644,7 +645,7 @@ function QuestieMap:ShowNPC(npcID, icon, scale, title, body, disableShiftToRemov
         typ = typ or "any"
         dynamicManualNotes[typ] = dynamicManualNotes[typ] or {}
         dynamicManualNotes[typ][npcID] = {
-            npcID, icon, scale, title, body, disableShiftToRemove, typ, excludeDungeon,
+            npcID, icon, scale, title, body, disableShiftToRemove, typ, excludeDungeon, fromJourney,
             seasonalVendor = seasonalVendor,
         }
     end
@@ -675,7 +676,8 @@ function QuestieMap:ShowNPC(npcID, icon, scale, title, body, disableShiftToRemov
         level = level .. '-' .. tostring(npc.maxLevel)
     end
     if not body then
-        body = {{'ID:', tostring(npc.id), option = "enableTooltipsNPCID"}, {'Level:', level}}
+        local idOption = fromJourney and "showJourneyNPCID" or "enableTooltipsNPCID"
+        body = {{'ID:', tostring(npc.id), option = idOption}, {'Level:', level}}
         if npc.minLevelHealth and npc.minLevelHealth > 0 then
             local health = tostring(npc.minLevelHealth)
             if npc.maxLevelHealth and npc.maxLevelHealth > npc.minLevelHealth then
@@ -741,9 +743,9 @@ function QuestieMap:RefreshDynamicManualNotes(affected, seasonalVendorsOnly)
         if not affected or not data or affected(data.spawns) then
             self:UnloadManualFrames(request.frameId or request[1], request[7])
             if request.object then
-                self:ShowObject(tunpack(request, 1, 7))
+                self:ShowObject(tunpack(request, 1, 8))
             else
-                self:ShowNPC(tunpack(request, 1, 8))
+                self:ShowNPC(tunpack(request, 1, 9))
             end
         end
     end
@@ -755,7 +757,8 @@ QuestieMap.RefreshWintergraspManualNotes = QuestieMap.RefreshDynamicManualNotes
 -- This function does the same for manualFrames as similar functions in
 -- QuestieQuest do for questIdFrames
 ---@param objectID number
-function QuestieMap:ShowObject(objectID, icon, scale, title, body, disableShiftToRemove, typ)
+---@param fromJourney boolean? @Use the Journey ID preference for the default tooltip body
+function QuestieMap:ShowObject(objectID, icon, scale, title, body, disableShiftToRemove, typ, fromJourney)
     if type(objectID) ~= "number" then return end
     -- get the gameobject data
     local object = QuestieDB:GetObject(objectID)
@@ -765,7 +768,7 @@ function QuestieMap:ShowObject(objectID, icon, scale, title, body, disableShiftT
         local noteType = typ or "any"
         local frameId = typ and objectID or -objectID
         dynamicManualNotes[noteType] = dynamicManualNotes[noteType] or {}
-        local request = {objectID, icon, scale, title, body, disableShiftToRemove, typ}
+        local request = {objectID, icon, scale, title, body, disableShiftToRemove, typ, fromJourney}
         request.object, request.frameId = true, frameId
         dynamicManualNotes[noteType][frameId] = request
     end
@@ -789,7 +792,7 @@ function QuestieMap:ShowObject(objectID, icon, scale, title, body, disableShiftT
     data.ManualTooltipData = {}
     data.ManualTooltipData.Title = title or (object.name .. " (object)")
     data.ManualTooltipData.Body = body or {
-        { 'ID:', tostring(object.id), option = "enableTooltipsObjectID" },
+        { 'ID:', tostring(object.id), option = fromJourney and "showJourneyObjectID" or "enableTooltipsObjectID" },
     }
     data.ManualTooltipData.disableShiftToRemove = disableShiftToRemove
 

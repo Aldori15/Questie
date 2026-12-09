@@ -15,6 +15,7 @@ env.QuestieLoader = {CreateModule = module, ImportModule = module}
 env.Questie = {started = true, db = {char = {journey = {}, journeyWindow = {}}, global = {}}, Print = noop}
 local completions = 0
 env.QuestieCompat = {RequestCompletedQuestRefresh = function() completions = completions + 1 end,
+    GetUnboundedStringWidth = function(label) return #label:GetText() * 6 end,
     C_Timer = {NewTimer = function(_, callback)
         local ticker = {callback = callback, Cancel = function(self) self.cancelled = true end}
         timers[#timers + 1] = ticker
@@ -121,6 +122,34 @@ modules.JourneyEntityData.ShowId = noop
 assert(loadfile("Modules/Map/InstanceLocations.lua", "t", env))()
 for _, file in ipairs({"QuestieJourney", "QuestieJourneyUtils", "JourneyBrowser", "JourneyList", "JourneyWindow"}) do
     assert(loadfile("Modules/Journey/" .. file .. ".lua", "t", env))()
+end
+do
+    local list = modules.JourneyList.Create(env.UIParent, noop)
+    local rowData = {text = "A name", note = "A long note with status text"}
+    list:SetSize(110, 25)
+    list:SetRows({rowData})
+    local row
+    for _, candidate in ipairs(native) do
+        if candidate.data == rowData then row = candidate; break end
+    end
+    assert(row)
+    equal(row.note:GetWidth(), 48, "long note uses the remaining width beside the whole title")
+    equal(row.titleWidth, 36, "truncated note leaves room for the whole title")
+    local tooltip = env.GameTooltip
+    local hoverNote
+    tooltip.SetOwner, tooltip.SetText, tooltip.Show = noop, noop, noop
+    tooltip.AddLine = function(_, line) hoverNote = line end
+    row:Fire("OnEnter")
+    equal(hoverNote, rowData.note, "hover displays the full note")
+
+    list:SetWidth(95)
+    list:Fire("OnSizeChanged")
+    equal(row.note:GetText(), "", "note is omitted when too little room remains")
+    assert(row.titleWidth > 36, "unused note space is available to the title")
+    list:SetWidth(400)
+    list:Fire("OnSizeChanged")
+    equal(row.note:GetWidth(), #rowData.note * 6, "expanding the list restores the full note")
+    equal(row.hiddenNote, nil, "a fully visible note clears its overflow text")
 end
 local journey = modules.QuestieJourney
 journey.zoneMap = {[12] = {[60] = true}, [40] = {[9] = true, [117] = true, [6281] = true}}

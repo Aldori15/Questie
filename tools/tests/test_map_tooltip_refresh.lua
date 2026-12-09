@@ -96,6 +96,27 @@ local function contains(tooltip, text)
     assert(table.concat(tooltip.lines or {}, "\n"):find(text, 1, true), "tooltip missing " .. text)
 end
 
+do
+    local s = setup()
+    local first, duplicate, secondLocation, other = s.icon(1), s.icon(1), s.icon(1), s.icon(2)
+    local firstNote, otherNote = {Title = "Mailbox", Body = {}}, {Title = "Mailbox", Body = {}}
+    local function SetManual(icon, note, coordinates)
+        icon.data = {Type = "manual", ManualTooltipData = note}
+        icon.ManualTooltipData = {Title = note.Title, Body = {{"Coordinates:", coordinates}}, disableShiftToRemove = true}
+    end
+    SetManual(first, firstNote, "50.00, 50.00")
+    SetManual(duplicate, firstNote, "50.00, 50.00")
+    SetManual(secondLocation, firstNote, "50.10, 50.10")
+    SetManual(other, otherNote, "50.00, 50.00")
+    local tip = s.env.WorldMapTooltip
+    s.show(first)
+    equal(#tip.manualOrder, 2, "same-title entities have separate entries with coordinates off")
+    s.env.Questie.db.profile.showManualTooltipCoordinates = true
+    s.show(first)
+    equal(#tip.manualOrder, 3, "coordinates distinguish locations and coalesce duplicate copies")
+    contains(tip, "50.10, 50.10")
+end
+
 -- Both native tooltip surfaces must recollect party progress even within the show throttle.
 for _, mini in ipairs({false, true}) do
     local s = setup()

@@ -347,7 +347,10 @@ equal(#rendered, before + 1, "selected quest is not redundantly redrawn")
 module("QuestieJourneyUtils").GetZoneName = function() return "Test Zone" end
 local map = module("QuestieMap")
 map.manualFrames = {any = {}}
-map.ShowNPC = function(_, id) map.manualFrames.any[id] = true end
+map.ShowNPC = function(_, id, ...)
+    equal(select(8, ...), true, "Journey's item source creates a Journey pin")
+    map.manualFrames.any[id] = true
+end
 map.UnloadManualFrames = function(_, id) map.manualFrames.any[id] = nil end
 local itemDetails = create(nil, "SimpleGroup")
 drawItem(results, itemDetails, 5)

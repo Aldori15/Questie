@@ -246,18 +246,23 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
                     end
                 elseif icon.ManualTooltipData or iconData.ManualTooltipData then
                     local manualTooltipData = icon.ManualTooltipData or iconData.ManualTooltipData
-                    local title = manualTooltipData.Title
-                    local manualKey = title
-                    if manualTooltipData.Body then
-                        for _, line in ipairs(manualTooltipData.Body) do
-                            if Questie.db.profile.showManualTooltipCoordinates and type(line) == "table" and line[1] == "Coordinates:" then
-                                manualKey = title .. "|" .. line[2]
+                    local source = iconData.ManualTooltipData or manualTooltipData
+                    local seenLocations = manualOrderSeen[source]
+                    if not seenLocations then
+                        seenLocations = {}
+                        manualOrderSeen[source] = seenLocations
+                    end
+                    local location = false
+                    if Questie.db.profile.showManualTooltipCoordinates then
+                        for _, line in ipairs(manualTooltipData.Body or {}) do
+                            if type(line) == "table" and line[1] == "Coordinates:" then
+                                location = line[2] or false
                                 break
                             end
                         end
                     end
-                    if not manualOrderSeen[manualKey] then
-                        manualOrderSeen[manualKey] = true
+                    if not seenLocations[location] then
+                        seenLocations[location] = true
                         tinsert(manualOrder, manualTooltipData)
                     end
                 end

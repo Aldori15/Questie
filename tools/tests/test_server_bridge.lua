@@ -1243,6 +1243,32 @@ equal(#map:GetManualFrames(31109, "hidden"), 0, "reset removes hidden requests t
 tests = tests + 1
 
 do
+    local object = {id = 123, name = "Test object", spawns = npc.spawns}
+    local getObject = modules.QuestieDB.GetObject
+    modules.QuestieDB.GetObject = function() return object end
+    local function IdOption(id)
+        return assert(map:GetManualFrames(id, "any")[1]).data.ManualTooltipData.Body[1].option
+    end
+    map:ShowNPC(31109)
+    map:ShowObject(123)
+    equal(IdOption(31109), "enableTooltipsNPCID", "direct NPC lookup uses tooltip settings")
+    equal(IdOption(-123), "enableTooltipsObjectID", "direct object lookup uses tooltip settings")
+    map:UnloadManualFrames(31109)
+    map:UnloadManualFrames(-123)
+    map:ShowNPC(31109, nil, nil, nil, nil, nil, nil, nil, true)
+    map:ShowObject(123, nil, nil, nil, nil, nil, nil, true)
+    equal(IdOption(31109), "showJourneyNPCID", "Journey NPC pin uses Journey settings")
+    equal(IdOption(-123), "showJourneyObjectID", "Journey object pin uses Journey settings")
+    map:RefreshDynamicManualNotes()
+    equal(IdOption(31109), "showJourneyNPCID", "NPC pin refresh retains its Journey setting")
+    equal(IdOption(-123), "showJourneyObjectID", "object pin refresh retains its Journey setting")
+    map:UnloadManualFrames(31109)
+    map:UnloadManualFrames(-123)
+    modules.QuestieDB.GetObject = getObject
+    tests = tests + 1
+end
+
+do
     local db, event = modules.QuestieDB, modules.QuestieEvent
     local originalNpc = npc
     npc = {id = 13418, name = "Kaymard Copperpinch", spawns = {[1637] = {{53.33, 66.49}}}}

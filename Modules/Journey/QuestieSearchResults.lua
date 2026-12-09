@@ -201,7 +201,11 @@ local function SetPinned(id, shown)
     if not shown then
         QuestieMap:UnloadManualFrames(id)
     elseif not IsPinned(id) then
-        if id > 0 then QuestieMap:ShowNPC(id) else QuestieMap:ShowObject(-id) end
+        if id > 0 then
+            QuestieMap:ShowNPC(id, nil, nil, nil, nil, nil, nil, nil, true)
+        else
+            QuestieMap:ShowObject(-id, nil, nil, nil, nil, nil, nil, true)
+        end
     end
 end
 
