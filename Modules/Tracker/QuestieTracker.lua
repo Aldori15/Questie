@@ -742,7 +742,14 @@ local function _Update(self, force, onlyIfChanged)
 
     -- Begin populating the Tracker with Quests
     local _UpdateQuests = function()
+        local char = Questie.db.char
+        local appliedDefaults = Questie.db.profile.collapseQuestsByDefault and char.questsWithCollapseDefault
         for _, questId in ipairs(sortedQuestIds) do
+            if appliedDefaults and not appliedDefaults[questId] then
+                -- Manual expansion clears collapsedQuests while retaining the applied default.
+                appliedDefaults[questId] = true
+                char.collapsedQuests[questId] = true
+            end
 
             local quest = questDetails[questId].quest
             local cachedObjectives = QuestLogCache.questLog_DO_NOT_MODIFY[questId] and QuestLogCache.questLog_DO_NOT_MODIFY[questId].objectives
@@ -1858,6 +1865,9 @@ function QuestieTracker:RemoveQuest(questId)
     if Questie.db.char.collapsedQuests then
         Questie.db.char.collapsedQuests[questId] = nil
     end
+    if Questie.db.char.questsWithCollapseDefault then
+        Questie.db.char.questsWithCollapseDefault[questId] = nil
+    end
 
     -- Let's remove the Quest from the Tracker tables just in case...
     Questie.db.char.AutoUntrackedQuests[questId] = nil
@@ -1996,10 +2006,10 @@ function QuestieTracker:AQW_Insert(index, expire, keepCollapsed)
         local quest = TrackerData.GetQuest(questId)
 
         if quest then
-            -- Explicit tracking expands the quest; startup imports preserve saved collapse state.
+            -- Explicit tracking opens the zone and normally expands the quest.
             if not keepCollapsed then
                 local zoneId = TrackerQuestOrder.GetQuestGroupName(quest)
-                if Questie.db.char.collapsedQuests[questId] == true then
+                if not profile.collapseQuestsByDefault and char.collapsedQuests[questId] == true then
                     Questie.db.char.collapsedQuests[questId] = nil
                 end
                 if Questie.db.char.collapsedZones[zoneId] == true then

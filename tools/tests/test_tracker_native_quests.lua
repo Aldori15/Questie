@@ -246,6 +246,21 @@ for _, sortMode in ipairs({"alphabetical", "none"}) do
         tracker:UntrackQuestId(id)
     end
 end
+do
+    local id = 100
+    local displayGroup = order.GetQuestGroupName(data.GetQuest(id))
+    profile.collapseQuestsByDefault = true
+    char.questsWithCollapseDefault = {[id] = true}
+    char.collapsedQuests[id], char.collapsedZones[displayGroup] = true, true
+    clock = clock + 1
+    tracker:AQW_Insert(logIndex(id), 0)
+    equal(char.TrackedQuests[id], true, "explicit tracking restores the quest")
+    equal(char.collapsedQuests[id], true, "retracking preserves the existing quest collapse state")
+    equal(char.collapsedZones[displayGroup], nil, "retracking still opens the zone")
+    tracker:RemoveQuest(id)
+    equal(char.questsWithCollapseDefault[id], nil, "removing a quest clears its applied default for reacceptance")
+    profile.collapseQuestsByDefault = false
+end
 profile.trackerZoneSort = "none"
 local trackedBefore = char.TrackedQuests[100]
 tracker:AQW_Insert(nil, 0, true)

@@ -112,6 +112,7 @@ function QuestieOptionsDefaults:Load()
             trackerShowOnlyCurrentZoneQuests = false,
             trackerShowQuestLevel = true,
             collapseCompletedQuests = false,
+            collapseQuestsByDefault = false,
             trackerShowQuestFocusButtons = true,
             trackerShowPlayButtons = true,
             hideCompletedQuestObjectives = false,
@@ -288,6 +289,7 @@ function QuestieOptionsDefaults:Load()
             collapsedZones = {},
             minAllQuestsInZone = {},
             collapsedQuests = {},
+            questsWithCollapseDefault = {},
             autoRouteOrder = {},
         },
         global = {

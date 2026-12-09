@@ -2,6 +2,30 @@
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local trackerOptionsLocales = {
+    ["Collapse Quests by Default"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Quests standardmäßig einklappen",
+        ["esES"] = "Contraer misiones por defecto",
+        ["esMX"] = "Contraer misiones por defecto",
+        ["frFR"] = "Replier les quêtes par défaut",
+        ["koKR"] = "기본적으로 퀘스트 접기",
+        ["ptBR"] = "Recolher missões por padrão",
+        ["ruRU"] = "Сворачивать задания по умолчанию",
+        ["zhCN"] = "默认折叠任务",
+        ["zhTW"] = "預設摺疊任務",
+    },
+    ["Collapse each quest the first time it appears in the tracker. You can expand it at any time."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Klappt jede Quest ein, wenn sie zum ersten Mal im Tracker angezeigt wird. Du kannst sie jederzeit ausklappen.",
+        ["esES"] = "Contrae cada misión la primera vez que aparece en el rastreador. Puedes expandirla en cualquier momento.",
+        ["esMX"] = "Contrae cada misión la primera vez que aparece en el rastreador. Puedes expandirla en cualquier momento.",
+        ["frFR"] = "Replie chaque quête la première fois qu’elle apparaît dans le suivi. Vous pouvez la déplier à tout moment.",
+        ["koKR"] = "각 퀘스트가 추적기에 처음 표시될 때 접습니다. 언제든지 펼칠 수 있습니다.",
+        ["ptBR"] = "Recolhe cada missão na primeira vez em que aparece no rastreador. Você pode expandi-la a qualquer momento.",
+        ["ruRU"] = "Сворачивает каждое задание при первом появлении в трекере. Его можно развернуть в любое время.",
+        ["zhCN"] = "每个任务首次出现在追踪器中时会折叠。你可以随时展开。",
+        ["zhTW"] = "每個任務首次出現在追蹤器中時會摺疊。你可以隨時展開。",
+    },
     ["Objective Indent"] = {
         ["enUS"] = true,
         ["deDE"] = "Zieleinzug",

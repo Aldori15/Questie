@@ -300,6 +300,26 @@ function QuestieOptions.tabs.tracker:Initialize()
                                     QuestieTracker:Update()
                                 end
                             },
+                            collapseQuestsByDefault = {
+                                type = "toggle",
+                                order = 2.1,
+                                width = 1.5,
+                                name = function() return l10n("Collapse Quests by Default") end,
+                                desc = function() return l10n("Collapse each quest the first time it appears in the tracker. You can expand it at any time.") end,
+                                disabled = function() return not Questie.db.profile.trackerEnabled end,
+                                get = function() return Questie.db.profile.collapseQuestsByDefault end,
+                                set = function(_, value)
+                                    if value and not Questie.db.profile.collapseQuestsByDefault then
+                                        Questie.db.char.questsWithCollapseDefault = {}
+                                    end
+                                    Questie.db.profile.collapseQuestsByDefault = value
+                                    if InCombatLockdown() then
+                                        QuestieCombatQueue:Queue(QuestieTracker.Update, QuestieTracker, true)
+                                    else
+                                        QuestieTracker:Update(true)
+                                    end
+                                end
+                            },
                             hideCompletedQuestObjectives = {
                                 type = "toggle",
                                 order = 3,

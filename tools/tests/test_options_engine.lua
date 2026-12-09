@@ -1175,6 +1175,29 @@ assert(control("objectiveIndent")):Fire("OnValueChanged", "standard"); tick()
 equal(indentUpdates, 2, "indent changes redraw the tracker immediately")
 tracker.Update = oldTrackerUpdate
 
+do
+    local tracker = loader:ImportModule("QuestieTracker")
+    local oldUpdate = tracker.Update
+    local updates = 0
+    tracker.Update = function(_, force)
+        equal(force, true, "changing the collapse default forces a layout update")
+        updates = updates + 1
+    end
+    local collapseControl = assert(control("collapseQuestsByDefault"), "tracker exposes collapse by default")
+    equal(db.profile.collapseQuestsByDefault, false, "existing profiles default to expanded quests")
+    db.char.questsWithCollapseDefault[42] = true
+    collapseControl:Fire("OnValueChanged", true); tick()
+    equal(db.profile.collapseQuestsByDefault, true, "enabling saves the collapse default")
+    equal(db.char.questsWithCollapseDefault[42], nil, "enabling reapplies the default to this character's quests")
+    db.char.collapsedQuests[42] = true
+    assert(control("collapseQuestsByDefault")):Fire("OnValueChanged", false); tick()
+    equal(db.profile.collapseQuestsByDefault, false, "disabling saves the collapse default")
+    equal(db.char.collapsedQuests[42], true, "disabling preserves the current collapse state")
+    equal(updates, 2, "the tracker redraws after toggling the collapse default")
+    db.char.collapsedQuests[42] = nil
+    tracker.Update = oldUpdate
+end
+
 local shareControl = assert(control("shareQuest"), "tracker exposes share shortcut control")
 local priorUntrack = db.profile.trackerbindUntrack
 local priorOpen = db.profile.trackerbindOpenQuestLog

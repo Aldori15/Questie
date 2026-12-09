@@ -163,6 +163,31 @@ do
         "compact objectives can use the recovered width")
     equal(items[1].point[4], itemLeft, "compact objectives keep the quest item anchor")
     profile.trackerObjectiveIndent = "standard"
+    local char = env.Questie.db.char
+    char.questsWithCollapseDefault = {}
+    profile.collapseQuestsByDefault = true
+    redraw()
+    equal(char.collapsedQuests[quest.Id], true, "enabling the default collapses a tracked quest")
+    equal(itemIndex, 2, "items remain available for quests collapsed by default")
+    for _, row in ipairs(rows) do
+        assert(row.mode ~= "objective" or row.quest ~= quest, "the default collapse hides quest objectives")
+        if row.mode == "quest" then equal(row.expandQuest.mode, 0, "the quest shows the expand button") end
+    end
+    char.collapsedQuests[quest.Id] = nil -- The existing expand button clears this entry.
+    char.collapsedZones["Hellfire Peninsula"] = true
+    redraw()
+    char.collapsedZones["Hellfire Peninsula"] = nil
+    redraw()
+    equal(char.collapsedQuests[quest.Id], nil, "a manual expansion survives redraw and zone collapse")
+    equal(char.questsWithCollapseDefault[quest.Id], true, "the applied default persists apart from current collapse state")
+    profile.collapseQuestsByDefault = false
+    char.collapsedQuests[quest.Id] = true
+    redraw()
+    equal(char.collapsedQuests[quest.Id], true, "disabling the setting leaves already collapsed quests alone")
+    char.collapsedQuests[quest.Id] = nil
+    char.questsWithCollapseDefault[quest.Id] = nil
+    redraw()
+    equal(char.collapsedQuests[quest.Id], nil, "with the setting off, unseen quests start expanded")
     profile.hideCompletedQuestObjectives = hideCompleted
     env.Questie.db.char.collapsedQuests[quest.Id] = true
     local collapsed = redraw()
