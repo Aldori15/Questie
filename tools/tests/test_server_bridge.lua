@@ -1575,8 +1575,9 @@ tests = tests + 1
 local detailWidgets = {}
 env.LibStub = function()
     return {Create = function(_, kind)
-        local widget = {frame = {}, text = {SetFontObject = function() end}, callbacks = {}}
+        local widget = {frame = {}, text = {SetFontObject = function() end}, callbacks = {}, children = {}}
         widget.SetText = function(_, value) widget.value = value end
+        widget.AddChild = function(_, child) widget.children[#widget.children + 1] = child end
         widget.SetCallback = function(_, name, callback) widget.callbacks[name] = callback end
         widget.frame.SetScript = function(_, name, callback) widget.frame[name] = callback end
         setmetatable(widget, {__index = function() return function() end end})
@@ -1592,6 +1593,7 @@ modules.QuestieReputation = {GetReputationReward = function() return nil end}
 modules.QuestieLib.GetEffectiveQuestLevel = function() return 70 end
 modules.QuestieLib.GetRaceString = function() return "" end
 modules.QuestieLib.GetClassString = function() return "" end
+modules.QuestieDB.DoableStates = {LEVEL_TOO_LOW = 26}
 modules.QuestieDB.QueryQuestSingle = function(_, field)
     if field == "requiredLevel" or field == "questLevel" then return 70 end
 end

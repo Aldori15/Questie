@@ -64,7 +64,7 @@ local function create(_, kind)
     return widget
 end
 env.LibStub = function()
-    return {Create = create, RegisterWidgetType = function(_, name, constructor) constructors[name] = constructor end,
+    return {Create = create, Release = noop, RegisterWidgetType = function(_, name, constructor) constructors[name] = constructor end,
         RegisterAsWidget = function(_, widget)
             widget.SetFullWidth = noop
             widget.SetWidth = function(self, width) self.frame.width = width; self:OnWidthSet(width) end
@@ -99,6 +99,17 @@ module("QuestieLink").GetQuestInsertStringById = function(_, id) return "335-lin
 local db = module("QuestieDB")
 local player = module("QuestiePlayer")
 db.raceKeys = {ALL_ALLIANCE = 1101, ALL_HORDE = 690}
+db.DoableStates = {LEVEL_TOO_LOW = 26, WRONG_RACE = 6, NO_PREQUESTSINGLE = 7,
+    NO_PREQUESTGROUP = 11, PARENT_INACTIVE = 12, ENABLING_QUEST_MISSING = 28, SERVER_DISABLED = 34}
+db.IsPreQuestSingleFulfilled = function(_, ids)
+    for _, id in ipairs(ids) do if env.Questie.db.char.complete[math.abs(id)] then return true end end
+    return false
+end
+db.IsPreQuestGroupFulfilled = function(_, ids)
+    for _, id in ipairs(ids) do if not env.Questie.db.char.complete[math.abs(id)] then return false end end
+    return true
+end
+player.currentQuestlog = {}
 env.bit = {band = function(left, right)
     for mask = 0, 10 do
         if math.floor(left / 2^mask) % 2 == 1 and math.floor(right / 2^mask) % 2 == 1 then return 1 end
@@ -285,8 +296,9 @@ do
     player.faction = "Alliance"
     local container = create(nil, "SimpleGroup")
     drawQuest(details, container, {Id = 5, name = "Parent", preQuestSingle = {-40, 41, 42}})
-    local group = container.children[#container.children]
-    for _, child in ipairs(container.children) do
+    local requirements = container.children[#container.children]
+    local group
+    for _, child in ipairs(requirements.children) do
         if child.title == "Requires one of these quests to be finished" then group = child end
     end
     equal(#group.children, 2, "opposite-faction alternative is filtered for a neutral quest")
@@ -300,6 +312,50 @@ do
     drawQuest(details, create(nil, "SimpleGroup"), {Id = 5, name = "Parent", requiredRaces = 2, preQuestSingle = {40}})
     equal(links[#links]:GetUserData("id"), 40, "a sole prerequisite remains visible")
     player.faction = nil
+end
+do
+    local reason = db.DoableStates.LEVEL_TOO_LOW
+    local verifyLevel, verifyStatus = env.UnitLevel, db.IsDoableVerbose
+    local hasRace, raceString = player.HasRequiredRace, lib.GetRaceString
+    db.QueryQuestSingle = function(id, key)
+        if id == 5 and key == "requiredRaces" then return db.raceKeys.ALL_ALLIANCE end
+        if id == 5 and key == "parentQuest" then return 7 end
+        return originalQuery(id, key)
+    end
+    lib.GetRaceString = function() return "Alliance" end
+    env.UnitLevel = function() return 10 end
+    env.Questie.db.char.complete[6] = true
+    db.IsDoableVerbose = function() return "Unavailable test reason", true, reason end
+
+    local function draw()
+        local container = create(nil, "SimpleGroup")
+        drawQuest(details, container, {Id = 5, name = "Test", preQuestSingle = {6}})
+        local function collect(widget)
+            local text = widget:GetText()
+            local texts = {type(text) == "string" and text or ""}
+            for _, child in ipairs(widget.children) do texts[#texts + 1] = collect(child) end
+            return table.concat(texts, "\n")
+        end
+        local requirements = container.children[#container.children]
+        return collect(container), requirements
+    end
+    local texts, requirements = draw()
+    assert(texts:find("Requirements", 1, true) and texts:find("Required Level: 80", 1, true))
+    assert(not texts:find("Unavailable test reason", 1, true), "level row explains the blocker")
+    assert(not texts:find("Required Faction", 1, true), "matching faction is omitted")
+    assert(requirements.children[1].children[1]:GetText():find("ReadyCheck-Ready", 1, true), "completed prerequisite has a check")
+    local parent = requirements.children[2].children[1]
+    assert(parent:GetText():find("ReadyCheck-NotReady", 1, true) and parent:GetText():find("in your quest log", 1, true))
+    player.HasRequiredRace = function() return false end
+    reason = db.DoableStates.SERVER_DISABLED
+    texts = draw()
+    assert(texts:find("Required Faction: Alliance", 1, true))
+    assert(texts:find("Unavailable test reason", 1, true), "server blocker remains visible")
+
+    env.Questie.db.char.complete[6] = nil
+    env.UnitLevel, db.IsDoableVerbose = verifyLevel, verifyStatus
+    player.HasRequiredRace, lib.GetRaceString = hasRace, raceString
+    db.QueryQuestSingle = originalQuery
 end
 db.QueryQuestSingle = function(id, key)
     if id == 5 and key == "nextQuestInChain" then return 6 end

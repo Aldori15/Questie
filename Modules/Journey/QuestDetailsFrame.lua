@@ -91,28 +91,38 @@ local function _CreateLabel(text, fullWidth)
     return label
 end
 
-local function _AddLinkedQuestParagraph(frame, lookup, header)
-    if lookup and next(lookup) then
-        local group = AceGUI:Create("InlineGroup")
-        group:SetFullWidth(true)
-        group:SetLayout("List")
-        group:SetTitle(header)
-        frame:AddChild(group)
+local function _RequirementIcon(isMet)
+    return "|TInterface\\RaidFrame\\ReadyCheck-" .. (isMet and "Ready" or "NotReady") .. ":14:14:0:0|t "
+end
 
-        for _, questId in pairs(lookup) do
-            questId = math.abs(questId)
-            local linkedQuest = QuestieDB.GetQuest(questId)
-            if linkedQuest then
-                local label = _QuestieJourney:GetInteractiveQuestLabel(linkedQuest)
-                label:SetFullWidth(true)
-                label:SetCallback("OnClick", function()
-                    _QuestieJourney:HideJourneyTooltip()
-                    QuestieJourney:OpenEntity("quest", questId)
-                end)
-                group:AddChild(label)
+local function _AddLinkedQuestParagraph(frame, lookup, header, isMet, note)
+    local group, unmet
+    for _, questId in pairs(lookup or {}) do
+        local linkedQuest = QuestieDB.GetQuest(math.abs(questId))
+        if linkedQuest then
+            if not group then
+                group = AceGUI:Create("InlineGroup")
+                group:SetFullWidth(true)
+                group:SetLayout("List")
+                group:SetTitle(header)
+                frame:AddChild(group)
             end
+            local icon
+            if isMet then
+                local met = isMet(questId)
+                icon = _RequirementIcon(met)
+                unmet = unmet or not met
+            end
+            local label = _QuestieJourney:GetInteractiveQuestLabel(linkedQuest, icon, note)
+            label:SetFullWidth(true)
+            label:SetCallback("OnClick", function()
+                _QuestieJourney:HideJourneyTooltip()
+                QuestieJourney:OpenEntity("quest", linkedQuest.Id)
+            end)
+            group:AddChild(label)
         end
     end
+    return group ~= nil, unmet
 end
 
 local function _GetRequiredFaction(races)
@@ -135,8 +145,10 @@ local function _AddAlternativePrerequisites(container, quest, alternatives)
         end
     end
 
-    QuestieJourneyUtils:Spacer(container)
-    _AddLinkedQuestParagraph(container, #shown > 0 and shown or alternatives, l10n("Requires one of these quests to be finished"))
+    shown = #shown > 0 and shown or alternatives
+    local visible = _AddLinkedQuestParagraph(container, shown, l10n("Requires one of these quests to be finished"),
+        function(id) return QuestieDB:IsPreQuestSingleFulfilled({id}) end)
+    return visible and not QuestieDB:IsPreQuestSingleFulfilled(shown)
 end
 
 local function _GetQuestDisplayName(quest)
@@ -147,21 +159,148 @@ local function _GetQuestDisplayName(quest)
     return l10n("Quest ID") .. " " .. quest.Id
 end
 
-local function _GetRequiredProfessionString(questId)
-    local requiredSkill = QuestieDB.QueryQuestSingle(questId, "requiredSkill")
-    if not (requiredSkill and requiredSkill[1] and QuestieProfessions:GetProfessionName(requiredSkill[1])) then
-        return nil
+local function _FormatProfession(requirement)
+    local name = QuestieProfessions:GetProfessionName(requirement[1])
+    local text = name and l10n(name) or tostring(requirement[1])
+    if requirement[2] and requirement[2] > 1 then
+        text = text .. " (" .. requirement[2] .. ")"
+    end
+    return text
+end
+
+local standingThresholds = {-42000, -6000, -3000, 0, 3000, 9000, 21000, 42000}
+
+local function _FormatStanding(value)
+    local standing = #standingThresholds
+    while standing > 1 and value < standingThresholds[standing] do
+        standing = standing - 1
+    end
+    local name = _G["FACTION_STANDING_LABEL" .. standing]
+    if not name then return tostring(value) end
+    local points = value - standingThresholds[standing]
+    return points > 0 and (name .. " + " .. points) or name
+end
+
+local function _BuildRequirements(quest, requiredLevel)
+    local id = quest.Id
+    local states = QuestieDB.DoableStates
+    local explained = {}
+    local group = AceGUI:Create("SimpleGroup")
+    group:SetFullWidth(true)
+    group:SetLayout("List")
+
+    if quest.preQuestSingle and next(quest.preQuestSingle) then
+        explained[states.NO_PREQUESTSINGLE] = _AddAlternativePrerequisites(group, quest, quest.preQuestSingle)
+    end
+    if quest.preQuestGroup and next(quest.preQuestGroup) then
+        local alternatives = QuestieDB.GetQuestGroupPrerequisiteAlternatives(id)
+        local alternativesMissing = alternatives and _AddAlternativePrerequisites(group, quest, alternatives)
+        local heading = alternatives and l10n("Or complete all of these quests") or l10n("Requires all of these quests to be finished")
+        local _, visibleUnmet = _AddLinkedQuestParagraph(group, quest.preQuestGroup, heading,
+            function(preQuestId) return QuestieDB:IsPreQuestGroupFulfilled({preQuestId}) end)
+        explained[states.NO_PREQUESTGROUP] = visibleUnmet and (not alternatives or alternativesMissing)
+            and not QuestieDB:IsPreQuestGroupFulfilled(quest.preQuestGroup)
     end
 
-    local requiredSpecialization = QuestieDB.QueryQuestSingle(questId, "requiredSpecialization")
-    local specializationName = requiredSpecialization and QuestieProfessions:GetSpecializationName(requiredSpecialization)
-    local requiredProfession = specializationName and l10n(specializationName) or l10n(QuestieProfessions:GetProfessionName(requiredSkill[1]))
-
-    if requiredSkill[2] and requiredSkill[2] > 1 then
-        requiredProfession = requiredProfession .. " (" .. requiredSkill[2] .. ")"
+    local questLog = QuestiePlayer.currentQuestlog
+    local parent = QuestieDB.QueryQuestSingle(id, "parentQuest")
+    if parent and parent > 0 then
+        local active = questLog[parent]
+        local visible = _AddLinkedQuestParagraph(group, {parent}, l10n("Quest"),
+            function() return active end, l10n("in your quest log"))
+        explained[states.PARENT_INACTIVE] = visible and not active
+    end
+    local enabling = QuestieDB.QueryQuestSingle(id, "availableStartingWith")
+    if enabling and enabling > 0 then
+        local enabled = questLog[enabling] or Questie.db.char.complete[enabling]
+        local visible = _AddLinkedQuestParagraph(group, {enabling}, l10n("Quest"),
+            function() return enabled end, l10n("in your quest log or finished"))
+        explained[states.ENABLING_QUEST_MISSING] = visible and not enabled
     end
 
-    return requiredProfession
+    local function Add(label, value, isMet, missingReason)
+        if value == "" then return end
+        local text = Questie:Colorize(label .. l10n(": "), "yellow") .. value
+        group:AddChild(_CreateLabel(_RequirementIcon(isMet) .. text, true))
+        if not isMet then explained[missingReason] = true end
+    end
+
+    local level = UnitLevel("player")
+    if requiredLevel > 1 then
+        Add(l10n("Required Level"), requiredLevel, level >= requiredLevel, states.LEVEL_TOO_LOW)
+    end
+    local maxLevel = QuestieDB.QueryQuestSingle(id, "requiredMaxLevel")
+    if maxLevel and maxLevel > 0 then
+        Add(l10n("Maximum Level"), maxLevel, level <= maxLevel, states.LEVEL_TOO_HIGH)
+    end
+
+    local races = QuestieDB.QueryQuestSingle(id, "requiredRaces")
+    if races and not QuestiePlayer.HasRequiredRace(races) then
+        local isFaction = races == QuestieDB.raceKeys.ALL_ALLIANCE or races == QuestieDB.raceKeys.ALL_HORDE
+        Add(isFaction and l10n("Required Faction") or l10n("Required Race"),
+            QuestieLib:GetRaceString(races), false, states.WRONG_RACE)
+    end
+    local classes = QuestieDB.QueryQuestSingle(id, "requiredClasses")
+    if classes and classes ~= 0 then
+        Add(l10n("Required Class"), QuestieLib:GetClassString(classes),
+            QuestiePlayer.HasRequiredClass(classes), states.WRONG_CLASS)
+    end
+
+    local skill = QuestieDB.QueryQuestSingle(id, "requiredSkill")
+    if skill then
+        local hasProfession, hasSkill = QuestieProfessions:HasProfessionAndSkillLevel(skill)
+        Add(l10n("Required Profession"), _FormatProfession(skill), hasProfession and hasSkill,
+            hasProfession and states.PROFESSION_SKILL or states.PROFESSION_MISSING)
+    end
+    local ranks = QuestieDB.QueryQuestSingle(id, "requiredRanks")
+    if ranks and #ranks > 0 then
+        local names = {}
+        for _, rank in ipairs(ranks) do names[#names + 1] = _FormatProfession(rank) end
+        local hasProfession, hasRank = QuestieProfessions:HasProfessionAndRankLevel(ranks)
+        Add(l10n("Required Profession"), table.concat(names, " / "), hasProfession and hasRank,
+            hasProfession and states.PROFESSION_RANK or states.PROFESSION_MISSING)
+    end
+    local specialization = QuestieDB.QueryQuestSingle(id, "requiredSpecialization")
+    if specialization and specialization > 0 then
+        local name = QuestieProfessions:GetSpecializationName(specialization)
+        -- Some specialization fields encode a profession whose specializations must be absent.
+        if name then
+            Add(l10n("Required Profession"), l10n(name), QuestieProfessions:HasSpecialization(specialization),
+                states.PROFESSION_SPECIALIZATION)
+        end
+    end
+
+    local minRep = QuestieDB.QueryQuestSingle(id, "requiredMinRep")
+    local maxRep = QuestieDB.QueryQuestSingle(id, "requiredMaxRep")
+    if minRep or maxRep then
+        local aboveMin, hasMin, belowMax, hasMax = QuestieReputation:HasFactionAndReputationLevel(minRep, maxRep)
+        if minRep then
+            Add(QuestieReputation.GetFactionName(minRep[1]) or tostring(minRep[1]), _FormatStanding(minRep[2]),
+                aboveMin and hasMin, states.MISSING_REPUTATION)
+        end
+        if maxRep then
+            Add(QuestieReputation.GetFactionName(maxRep[1]) or tostring(maxRep[1]), l10n("below %s", _FormatStanding(maxRep[2])),
+                belowMax and hasMax, states.EXCEED_REPUTATION)
+        end
+    end
+
+    local spell = QuestieDB.QueryQuestSingle(id, "requiredSpell")
+    if spell and spell ~= 0 then
+        local spellId = math.abs(spell)
+        local name = GetSpellInfo(spellId) or tostring(spellId)
+        local known = IsSpellKnown(spellId)
+        if spell > 0 then
+            Add(l10n("Spell"), name, known, states.SPELL_MISSING)
+        else
+            Add(l10n("Spell"), l10n("Must not know %s", name), not known, states.SPELL_KNOWN)
+        end
+    end
+
+    if #group.children == 0 then
+        AceGUI:Release(group)
+        group = nil
+    end
+    return group, explained
 end
 
 ---@param questLevel number
@@ -416,8 +555,10 @@ function QuestDetailsFrame:Draw(container, quest)
 
     QuestieJourneyUtils:Spacer(container)
 
-    local eligibilityText, shouldShowDoableLabel = QuestieDB.IsDoableVerbose(quest.Id, false, true, true)
-    if shouldShowDoableLabel then
+    local requiredLevel = QuestieDB.QueryQuestSingle(quest.Id, "requiredLevel") or 1
+    local requirements, explained = _BuildRequirements(quest, requiredLevel)
+    local eligibilityText, shouldShowDoableLabel, reason = QuestieDB.IsDoableVerbose(quest.Id, false, true, true)
+    if shouldShowDoableLabel and not explained[reason] then
         container:AddChild(_CreateLabel(Questie:Colorize(l10n("Doable") .. l10n(": "), "yellow") .. eligibilityText, true))
     end
 
@@ -493,34 +634,7 @@ function QuestDetailsFrame:Draw(container, quest)
     container:AddChild(levelLabel)
 
     -- We need to query this so we don't get wrong results for -1 type quests
-    local requiredLevel = QuestieDB.QueryQuestSingle(quest.Id, "requiredLevel")
     local questLevel = QuestieDB.QueryQuestSingle(quest.Id, "questLevel")
-    local minLevelLabel = _CreateLabel(Questie:Colorize(l10n("Required Level") .. l10n(": "), "yellow") .. requiredLevel, true)
-    container:AddChild(minLevelLabel)
-
-    local requiredRaces = QuestieDB.QueryQuestSingle(quest.Id, "requiredRaces")
-    local reqRaces = QuestieLib:GetRaceString(requiredRaces)
-    if reqRaces ~= "" then
-        local requiredLabel = "Required Race"
-        if requiredRaces == QuestieDB.raceKeys.ALL_ALLIANCE or requiredRaces == QuestieDB.raceKeys.ALL_HORDE then
-            requiredLabel = "Required Faction"
-        end
-        local reqRacesLabel = _CreateLabel(Questie:Colorize(l10n(requiredLabel) .. l10n(": "), "yellow") .. reqRaces, true)
-        container:AddChild(reqRacesLabel)
-    end
-
-    local requiredClasses = QuestieDB.QueryQuestSingle(quest.Id, "requiredClasses")
-    local reqClasses = QuestieLib:GetClassString(requiredClasses)
-    if reqClasses ~= "" then
-        local reqClassesLabel = _CreateLabel(Questie:Colorize(l10n("Required Class") .. l10n(": "), "yellow") .. reqClasses, true)
-        container:AddChild(reqClassesLabel)
-    end
-
-    local reqProfession = _GetRequiredProfessionString(quest.Id)
-    if reqProfession then
-        local reqProfessionLabel = _CreateLabel(Questie:Colorize(l10n("Required Profession") .. l10n(": "), "yellow") .. reqProfession, true)
-        container:AddChild(reqProfessionLabel)
-    end
 
     local levelDiffString = _GetDifficultyString(questLevel, requiredLevel)
     local levelDiffLabel = _CreateLabel(levelDiffString, true)
@@ -556,18 +670,10 @@ function QuestDetailsFrame:Draw(container, quest)
 
     ServerProgress:AddQuestDetails(container, quest.Id)
 
-    if quest.preQuestSingle and next(quest.preQuestSingle) then
-        _AddAlternativePrerequisites(container, quest, quest.preQuestSingle)
-    end
-
-    if quest.preQuestGroup and next(quest.preQuestGroup) then
-        local alternatives = QuestieDB.GetQuestGroupPrerequisiteAlternatives(quest.Id)
-        if alternatives then
-            _AddAlternativePrerequisites(container, quest, alternatives)
-        end
+    if requirements then
         QuestieJourneyUtils:Spacer(container)
-        local heading = alternatives and l10n("Or complete all of these quests") or l10n("Requires all of these quests to be finished")
-        _AddLinkedQuestParagraph(container, quest.preQuestGroup, heading)
+        container:AddChild(_CreateHeading(l10n("Requirements"), true))
+        container:AddChild(requirements)
     end
 
     local nextQuestId = QuestieDB.GetQuestChainSuccessor(quest.Id)
@@ -965,13 +1071,14 @@ end
 
 ---@param quest Quest
 ---@return AceInteractiveLabel
-function _QuestieJourney:GetInteractiveQuestLabel(quest)
+function _QuestieJourney:GetInteractiveQuestLabel(quest, prefix, note)
     ---@type AceInteractiveLabel
     local label = AceGUI:Create("InteractiveLabel")
     local questId = quest.Id
 
-    label:SetText(QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, false, true,
-        EntityData.ShowId("quest")))
+    local text = QuestieLib:GetColoredQuestName(questId, Questie.db.profile.enableTooltipsQuestLevel, false, true,
+        EntityData.ShowId("quest"))
+    label:SetText((prefix or "") .. text .. (note and (" " .. note) or ""))
     label:SetUserData("id", questId)
     label:SetUserData("name", quest.name)
     label:SetCallback("OnClick", function()
