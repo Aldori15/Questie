@@ -75,7 +75,10 @@ function JourneyList.Create(parent, onClick)
     local function LayoutText(row, data, width, rightInset)
         local leftInset = (data.icon and 28 or 6) + (data.indent or 0)
         local titleWidth = math.max(0, width - leftInset - rightInset)
-        local note = data.note or (data.searchResult and EntityData.ShowId(data.kind) and tostring(data.id))
+        local note = data.note
+        if not note and data.searchResult and EntityData.ShowId(data.kind) then
+            note = EntityData.IdLabel(data.kind) .. l10n(": ") .. data.id
+        end
         row.text:SetText(data.text)
         row.note:SetText(note or "")
         row.note:ClearAllPoints()
@@ -85,7 +88,7 @@ function JourneyList.Create(parent, onClick)
             local noteWidth = math.ceil(QuestieCompat.GetUnboundedStringWidth(row.note))
             local freeWidth = titleWidth - math.ceil(QuestieCompat.GetUnboundedStringWidth(row.text)) - NOTE_GAP
             local shownWidth = math.min(noteWidth, freeWidth)
-            if shownWidth > 0 and (shownWidth == noteWidth or shownWidth >= MIN_NOTE_WIDTH) then
+            if shownWidth > 0 and (shownWidth == noteWidth or (data.note and shownWidth >= MIN_NOTE_WIDTH)) then
                 row.note:SetWidth(shownWidth)
                 titleWidth = titleWidth - shownWidth - NOTE_GAP
                 rightInset = rightInset + shownWidth + NOTE_GAP

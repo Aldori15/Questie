@@ -12,7 +12,8 @@ local function equal(actual, expected, label)
     assert(actual == expected, label .. ": expected " .. tostring(expected) .. ", got " .. tostring(actual))
 end
 env.QuestieLoader = {CreateModule = module, ImportModule = module}
-env.Questie = {started = true, db = {char = {journey = {}, journeyWindow = {}}, global = {}}, Print = noop}
+env.Questie = {started = true, db = {char = {journey = {}, journeyWindow = {}}, global = {},
+    profile = {showJourneyQuestID = true, showJourneyNPCID = true, showJourneyObjectID = true}}, Print = noop}
 local completions = 0
 env.QuestieCompat = {RequestCompletedQuestRefresh = function() completions = completions + 1 end,
     GetUnboundedStringWidth = function(label) return #label:GetText() * 6 end,
@@ -115,9 +116,9 @@ modules.QuestiePlayer.GetPlayerLevel = function() return 7 end
 modules.QuestiePlayer.currentQuestlog = {[60] = {Objectives = {{Completed = true}, {Completed = false}}}}
 module(nil, "QuestDetailsFrame").Draw = function(_, _, quest) displayed[#displayed + 1] = quest.Id end
 module(nil, "QuestieSearchResults").SpawnDetailsFrame = function(_, _, id) displayed[#displayed + 1] = -id end
-module(nil, "JourneyEntityData").Start = noop
+assert(loadfile("Modules/Journey/JourneyEntityData.lua", "t", env))()
+modules.JourneyEntityData.Start = noop
 modules.JourneyEntityData.Color = function() return 1, 1, 1 end
-modules.JourneyEntityData.ShowId = noop
 
 assert(loadfile("Modules/Map/InstanceLocations.lua", "t", env))()
 for _, file in ipairs({"QuestieJourney", "QuestieJourneyUtils", "JourneyBrowser", "JourneyList", "JourneyWindow"}) do
@@ -150,6 +151,18 @@ do
     list:Fire("OnSizeChanged")
     equal(row.note:GetWidth(), #rowData.note * 6, "expanding the list restores the full note")
     equal(row.hiddenNote, nil, "a fully visible note clears its overflow text")
+
+    list:SetRows({{text = "Old Lion Statue", kind = "object", id = 31, searchResult = true}})
+    equal(row.note:GetText(), "Object ID: 31", "object search results label the number")
+    list:SetWidth(170)
+    list:Fire("OnSizeChanged")
+    equal(row.note:GetText(), "", "a narrow row can hide the ID without showing a partial number")
+    list:SetWidth(400)
+    list:Fire("OnSizeChanged")
+    env.Questie.db.profile.showJourneyObjectID = false
+    list:Fire("OnSizeChanged")
+    equal(row.note:GetText(), "", "the Journey ID setting controls the row label")
+    env.Questie.db.profile.showJourneyObjectID = true
 end
 local journey = modules.QuestieJourney
 journey.zoneMap = {[12] = {[60] = true}, [40] = {[9] = true, [117] = true, [6281] = true}}
@@ -254,6 +267,16 @@ equal(displayed[#displayed], 60, "native quest row opens the existing authoritat
 local search
 for _, frame in ipairs(native) do if frame.kind == "EditBox" then search = frame; break end end
 assert(search)
+local function FindButton(text, parent)
+    for _, control in ipairs(native) do
+        if control.kind == "Button" and control:GetText() == text and control:IsShown()
+            and (not parent or control:GetParent() == parent) then return control end
+    end
+end
+local function TypeQuery(text)
+    search:SetText(text)
+    search:Fire("OnTextChanged", true)
+end
 search:SetText("60")
 search:Fire("OnEnterPressed")
 equal(window:GetScript("OnUpdate"), nil, "numeric ID search completes before the next frame")
@@ -264,7 +287,61 @@ for _, control in ipairs(native) do
     if control.kind == "Button" and control:GetText() == "NPCs (1)" then control:Fire("OnClick"); break end
 end
 assert(FindRow("npc:60"), "NPC tab displays its own results")
+equal(FindRow("npc:60").note:GetText(), "NPC ID: 60", "the NPC tab identifies each ID")
 assert(not FindRow("quest:60"), "switching result tabs replaces the visible list")
+local savedSearch = assert(FindButton("Search - 60"))
+local zone = assert(FindButton("Elwynn Forest"), "search keeps the zone tab open")
+TypeQuery("9")
+timers[#timers].callback()
+assert(FindButton("Search - 9"), "typing opens a separate search tab")
+TypeQuery("160")
+timers[#timers].callback()
+assert(not FindButton("Search - 9"), "typing updates the draft tab")
+local secondSearch = assert(FindButton("Search - 160"))
+search:Fire("OnEditFocusLost")
+assert(FindRow("quest:160"), "leaving the box keeps the latest query")
+equal(FindRow("quest:160").note:GetText(), "Quest ID: 160", "the Quests tab identifies each ID")
+
+TypeQuery(" [60] ")
+timers[#timers].callback()
+assert(FindRow("npc:60"), "a bracketed query reuses the search and restores its selected result type")
+equal(displayed[#displayed], -60, "returning to a search restores the selected details")
+equal(FindButton("Search - 60"), savedSearch, "repeating a query keeps its existing tab")
+assert(FindButton("Search - 160"), "saved searches remain available when a different search is recalled")
+local clear = assert(FindButton("X", search))
+clear:Fire("OnClick")
+equal(search:GetText(), "", "clear empties the search box")
+assert(not clear:IsShown(), "clear hides while the input is empty")
+drain(window)
+assert(FindRow("category:log:60") and zone.selected, "clear returns to the zone tab")
+assert(FindButton("Search - 60") and FindButton("Search - 160"), "clearing the input keeps saved searches")
+assert(FindButton("X", secondSearch)):Fire("OnClick")
+assert(not FindButton("Search - 160") and zone.selected, "closing an inactive search leaves the zone visible")
+
+search:SetText("Test NPC 12")
+search:Fire("OnEnterPressed")
+drain(window)
+local manyResults = assert(FindButton("Search - Test NPC 12"))
+local scroll = env.QuestieJourneyListScrollBar
+scroll:SetValue(8)
+local selectedNPC
+for _, candidate in ipairs(native) do
+    if candidate:IsShown() and candidate.data and candidate.data.kind == "npc" then
+        selectedNPC = candidate.data.id
+        candidate:Fire("OnClick")
+        break
+    end
+end
+assert(selectedNPC, "a scrolled NPC search has a selectable result")
+zone:Fire("OnClick")
+drain(window)
+manyResults:Fire("OnClick")
+drain(window)
+equal(scroll:GetValue(), 8, "search tabs restore their result scroll position")
+equal(displayed[#displayed], -selectedNPC, "search tabs restore a selected result beyond the first row")
+assert(FindButton("X", manyResults)):Fire("OnClick")
+drain(window)
+assert(not FindButton("Search - Test NPC 12"), "closing the active search removes the tab")
 
 search:SetText("The Killing Fields")
 search:Fire("OnEnterPressed")

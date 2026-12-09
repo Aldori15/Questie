@@ -80,6 +80,11 @@ local function Page(source)
     return {source = source, trail = {}, forward = {}, collapsed = {}}
 end
 
+local function SearchQuery(text)
+    local query = text:match("^%s*(.-)%s*$")
+    return query:match("^%[%s*(.-)%s*%]$") or query
+end
+
 function JourneyWindow.Create(initialSource)
     local sizes = Questie.db.char.journeyWindow
     local frame = CreateFrame("Frame", "QuestieJourneyFrame", UIParent)
@@ -137,6 +142,13 @@ function JourneyWindow.Create(initialSource)
     local history = Page({kind = "history", title = l10n("My Journey")})
     local tabs = {Page(initialSource or Browser.Zone() or overview)}
     local active = tabs[1]
+    local draftSearch, lastBrowsePage = nil, active
+    local function RemoveTab(page)
+        for index, tab in ipairs(tabs) do
+            if tab == page then table.remove(tabs, index); break end
+        end
+        if page == draftSearch then draftSearch = nil end
+    end
     local job, refreshTimer, searchTimer, rendering, shownRow, refreshAfterJob
     local rows, searchResults = {}, {}
     local questGroups
@@ -147,9 +159,17 @@ function JourneyWindow.Create(initialSource)
     local search = CreateFrame("EditBox", nil, toolbar, "InputBoxTemplate")
     search:SetSize(145, 23)
     search:SetAutoFocus(false)
+    search:SetTextInsets(6, 22, 0, 0)
     local searchButton = Button(toolbar, SEARCH or l10n("Search"), 62, function() search:GetScript("OnEnterPressed")(search) end)
     searchButton:SetPoint("RIGHT", 0, 0)
     search:SetPoint("RIGHT", searchButton, "LEFT", -6, 0)
+    local clearSearch = Button(search, "X", 18, nil, CLEAR or "Clear")
+    clearSearch:SetHeight(17)
+    clearSearch:SetPoint("RIGHT", -3, 0)
+    local clearLabel = clearSearch:GetFontString()
+    clearLabel:SetPoint("LEFT", 2, 0)
+    clearLabel:SetPoint("RIGHT", -2, 0)
+    clearSearch:Hide()
 
     local questsButton = Button(toolbar, l10n("Quests"), 82, function() SelectTab(tabs[1]) end)
     questsButton:SetPoint("LEFT")
@@ -307,14 +327,14 @@ function JourneyWindow.Create(initialSource)
         end
     end
 
-    local function ShowSearchRows(reset)
+    local function ShowSearchRows(offset)
         rows = searchResults[active.source.resultKind or "quest"] or {}
         local selected = rows[1]
         for _, row in ipairs(rows) do
             if row.key == active.selected then selected = row; break end
         end
         active.selected, active.selection = selected and selected.key, selected
-        list:SetRows(rows, active.selected, reset and 0 or nil)
+        list:SetRows(rows, active.selected, offset)
         if shownRow ~= selected then DrawDetails(selected) end
         if #rows > 0 then
             status:SetText("")
@@ -331,7 +351,7 @@ function JourneyWindow.Create(initialSource)
             active.source.resultKind = kind
             active.selected, active.selection = nil, nil
             UpdateSearchTabs()
-            ShowSearchRows(true)
+            ShowSearchRows(0)
         end)
         button:SetPoint("LEFT", (index - 1) * 117, 0)
         searchTabs[kind] = button
@@ -369,9 +389,7 @@ function JourneyWindow.Create(initialSource)
                 button.close = Button(button, "X", 22, function(self)
                     if #tabs == 1 then return end
                     local closing = self:GetParent().page
-                    for i, tab in ipairs(tabs) do
-                        if tab == closing then table.remove(tabs, i); break end
-                    end
+                    RemoveTab(closing)
                     if closing == active then SelectTab(tabs[#tabs]) else UpdateControls() end
                 end, CLOSE or "Close")
                 button.close:SetHeight(19)
@@ -420,7 +438,7 @@ function JourneyWindow.Create(initialSource)
                     searchResults[kind] = matches
                     if not page.source.resultKind and #matches > 0 then page.source.resultKind = kind end
                     UpdateSearchTabs()
-                    if (page.source.resultKind or "quest") == kind then ShowSearchRows() end
+                    if (page.source.resultKind or "quest") == kind then ShowSearchRows(reset and oldOffset or nil) end
                 end)
                 return
             end
@@ -463,10 +481,16 @@ function JourneyWindow.Create(initialSource)
     end
 
     local function SaveOffset()
+        if active.source.kind == "search" and job and not searchResults[active.source.resultKind or "quest"] then return end
         active.offset = list:GetOffset()
     end
 
+    local function CancelSearchTimer()
+        if searchTimer then searchTimer:Cancel(); searchTimer = nil end
+    end
+
     local function SyncSearch()
+        CancelSearchTimer()
         rendering = true
         search:SetText(active.source.query or "")
         rendering = false
@@ -475,7 +499,9 @@ function JourneyWindow.Create(initialSource)
     SelectTab = function(page)
         if active == page then return end
         SaveOffset()
+        draftSearch = nil
         active = page
+        if active ~= history and active.source.kind ~= "search" then lastBrowsePage = active end
         SyncSearch()
         Refresh(true)
     end
@@ -495,19 +521,39 @@ function JourneyWindow.Create(initialSource)
         Refresh(true)
     end
 
+    local function AddTab(source)
+        if #tabs == 4 then
+            for index = #tabs, 1, -1 do
+                if tabs[index] ~= active and tabs[index] ~= lastBrowsePage then
+                    table.remove(tabs, index)
+                    break
+                end
+            end
+        end
+        local page = Page(source)
+        tabs[#tabs + 1] = page
+        return page
+    end
+
     OpenSource = function(source, newTab, selected)
         if active == history then SelectTab(tabs[1]) end
-        if newTab then
+        if newTab or active.source.kind == "search" then
             for _, tab in ipairs(tabs) do
-                if tab.source.kind == source.kind and tab.source.id == source.id then SelectTab(tab); return end
+                local candidate = tab.source
+                if candidate.kind == source.kind and candidate.id == source.id
+                    and (not source.entity or candidate.entity.key == source.entity.key) then
+                    SelectTab(tab)
+                    return
+                end
             end
             SaveOffset()
-            active = Page(source)
-            tabs[math.min(#tabs + 1, 4)] = active
+            draftSearch = nil
+            active = AddTab(source)
         else
             SaveSource(active.trail)
             active.source, active.collapsed, active.forward, active.offset = source, {}, {}, 0
         end
+        lastBrowsePage = active
         active.selected, active.selection = selected, nil
         SyncSearch()
         Refresh(true)
@@ -545,32 +591,70 @@ function JourneyWindow.Create(initialSource)
         end)
     end
 
+    local function EndSearch()
+        for _, page in ipairs(tabs) do
+            if page == lastBrowsePage and page.source.kind ~= "search" then SelectTab(page); return end
+        end
+        for _, page in ipairs(tabs) do
+            if page.source.kind ~= "search" then SelectTab(page); return end
+        end
+        SelectTab(AddTab(overview))
+    end
+
     local function RunSearch()
-        if searchTimer then searchTimer:Cancel(); searchTimer = nil end
-        local query = search:GetText():match("^%s*(.-)%s*$")
+        CancelSearchTimer()
+        local text = search:GetText()
         if active == history then
-            active.source.query = query
+            active.source.query = text:match("^%s*(.-)%s*$")
             Refresh(true)
-        elseif query ~= "" then
-            local source = {kind = "search", query = query, title = (SEARCH or l10n("Search")) .. " - " .. query}
-            if active.source.kind == "search" then
-                if active.source.query == query then return end
-                active.source, active.selected, active.selection, active.offset = source, nil, nil, 0
-                Refresh(true)
-            else
-                OpenSource(source)
+            return
+        end
+        local query = SearchQuery(text)
+        if query ~= "" then
+            local queryKey = query:lower()
+            for _, page in ipairs(tabs) do
+                if page.source.kind == "search" and page.source.query:lower() == queryKey then
+                    if page ~= active then
+                        if active == draftSearch then RemoveTab(active) end
+                        SelectTab(page)
+                    end
+                    return
+                end
             end
+            local source = {kind = "search", query = query, title = (SEARCH or l10n("Search")) .. " - " .. query}
+            if active ~= draftSearch then
+                SaveOffset()
+                draftSearch = AddTab(source)
+                active = draftSearch
+            end
+            active.source, active.selected, active.selection, active.offset = source, nil, nil, 0
+            Refresh(true)
         elseif active.source.kind == "search" then
-            Navigate(active.trail, active.forward)
+            if active == draftSearch then RemoveTab(active) end
+            EndSearch()
         end
     end
-    search:SetScript("OnTextChanged", function(_, userInput)
+    search:SetScript("OnTextChanged", function(self, userInput)
+        if self:GetText() ~= "" then clearSearch:Show() else clearSearch:Hide() end
         if rendering or not userInput then return end
-        if searchTimer then searchTimer:Cancel() end
+        CancelSearchTimer()
         searchTimer = timer.NewTimer(0.2, RunSearch)
     end)
-    search:SetScript("OnEnterPressed", function(self) RunSearch(); self:ClearFocus() end)
+    search:SetScript("OnEnterPressed", function(self)
+        RunSearch()
+        draftSearch = nil
+        self:ClearFocus()
+    end)
+    search:SetScript("OnEditFocusLost", function()
+        if frame:IsShown() and searchTimer then RunSearch() end
+        draftSearch = nil
+    end)
     search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    clearSearch:SetScript("OnClick", function()
+        search:SetText("")
+        RunSearch()
+        search:ClearFocus()
+    end)
 
     local grip = CreateFrame("Button", nil, frame)
     grip:SetSize(18, 18)
@@ -605,13 +689,13 @@ function JourneyWindow.Create(initialSource)
     end)
     frame:SetScript("OnHide", function()
         SaveOffset()
+        CancelSearchTimer()
         search:ClearFocus()
         frame:SetScript("OnUpdate", nil)
         completionWorker:SetScript("OnUpdate", nil)
         completionJob, recountCompletion = nil, nil
         split:SetScript("OnUpdate", nil)
         job, refreshAfterJob = nil, nil
-        if searchTimer then searchTimer:Cancel(); searchTimer = nil end
         if refreshTimer then refreshTimer:Cancel(); refreshTimer = nil end
         if Journey.private.notePopup then Journey.private.notePopup:Hide() end
         if Journey.HideCharacterBrowserFrame then Journey:HideCharacterBrowserFrame() end
