@@ -544,6 +544,88 @@ equal(disableCalls, 0, "enabling does not disable the tracker")
 equal(#delayed, timerCount, "initialization returns before scheduling position updates")
 print("Tracker profile-change regressions passed")
 
+do
+    local profile = env.Questie.db.profile
+    profile.trackerBackdropColor = {r = 0, g = 0, b = 0, a = 0}
+    profile.TrackerLocation = {"TOPLEFT", env.UIParent, "TOPLEFT", 0, 0}
+    for _, method in ipairs({"SetClampedToScreen", "SetFrameStrata", "SetBackdrop", "SetBackdropColor",
+        "SetBackdropBorderColor", "StopMovingOrSizing", "StartSizing"}) do
+        methods[method] = noop
+    end
+    methods.GetLeft = function(self) return self.left end
+    methods.GetRight = function(self) return self.right end
+    methods.GetTop = function(self) return self.top end
+    methods.GetBottom = function(self) return self.bottom end
+    methods.GetEffectiveScale = function(self) return self.scale end
+    methods.IsResizable = function() return true end
+    env.IsShiftKeyDown, env.IsAltKeyDown, env.IsControlKeyDown = noop, noop, noop
+    env.IsMouseButtonDown = function() return true end
+    env.GetScreenWidth, env.GetScreenHeight = function() return 1000 end, function() return 700 end
+    env.GameTooltip.IsShown = function() return false end
+    local cancelled = false
+    env.QuestieCompat.C_Timer.NewTicker = function()
+        return {Cancel = function() cancelled = true end}
+    end
+
+    local frame = baseModule.Initialize()
+    local parent = env.UIParent
+    frame.left, frame.right, frame.bottom, frame.top = 300, 450, 200, 350
+    local function AssertAnchor(point, x, y)
+        local saved, applied = profile.TrackerLocation, frame.points[1]
+        equal(#frame.points, 1, "tracker has one anchor after dropping")
+        equal(applied[2], parent, "tracker anchors to UIParent")
+        equal(saved[2], "UIParent", "saved offset uses the existing frame-name format")
+        for _, anchor in ipairs({saved, applied}) do
+            equal(anchor[1], point, "tracker anchors at the selected corner")
+            equal(anchor[3], point, "relative corner matches tracker corner")
+            equal(anchor[4], x, "horizontal offset relative to UIParent")
+            equal(anchor[5], y, "vertical offset relative to UIParent")
+        end
+    end
+    local function Drop(point)
+        profile.trackerSetpoint = point
+        baseModule.isMoving = true
+        frame:GetScript("OnMouseUp")(frame, "LeftButton")
+        table.remove(queued)()
+    end
+
+    parent.left, parent.right, parent.bottom, parent.top = 0, 1000, 0, 700
+    parent.scale, frame.scale = 1, 1
+    for _, case in ipairs({{"TOPLEFT", 300, -350}, {"TOPRIGHT", -550, -350},
+        {"BOTTOMLEFT", 300, 200}, {"BOTTOMRIGHT", -550, 200}}) do
+        Drop(case[1])
+        AssertAnchor(unpackValues(case))
+    end
+
+    parent.left, parent.right, parent.bottom, parent.top = 160, 1200, 80, 1000
+    parent.scale, frame.scale = 1, 2
+    for _, case in ipairs({{"TOPLEFT", 220, -150}, {"TOPRIGHT", -150, -150},
+        {"BOTTOMLEFT", 220, 160}, {"BOTTOMRIGHT", -150, 160}}) do
+        Drop(case[1])
+        AssertAnchor(unpackValues(case))
+    end
+    profile.trackerSetpoint = "TOPRIGHT"
+    frame.sizer:GetScript("OnMouseDown")(frame.sizer, "LeftButton")
+    assert(baseModule.isSizing, "resize starts through the grip")
+    frame.right, frame.top = 480, 320
+    frame.sizer:GetScript("OnMouseUp")(frame.sizer, "LeftButton")
+    table.remove(queued)()
+    AssertAnchor("TOPRIGHT", -120, -180)
+    assert(cancelled, "dropping the resize grip stops the resize ticker")
+
+    frame.SetPoint = function(self, point, relative, ...)
+        methods.SetPoint(self, point, relative == "UIParent" and parent or relative, ...)
+    end
+    loader:ImportModule("TrackerFadeTicker").RefreshTrackerAlpha = noop
+    baseModule:OnProfileChange()
+    AssertAnchor("TOPRIGHT", -120, -180)
+
+    parent.right = nil
+    Drop("TOPRIGHT")
+    AssertAnchor("TOPRIGHT", -520, -180)
+    print("Tracker drag and resize anchor regressions passed")
+end
+
 -- The existing pooled status frame becomes the focus button and releases its row identity on reset.
 loadModule("Modules/Quest/Lifecycle/QuestLifecycle.lua")
 local activeQuest = {Id = 100, IsComplete = function() return 0 end}

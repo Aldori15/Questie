@@ -338,22 +338,33 @@ local function _UpdateTrackerPosition()
         return
     end
 
-    local trackerSetPoint = Questie.db.profile.trackerSetpoint
-    baseFrame:ClearAllPoints()
+    local point = Questie.db.profile.trackerSetpoint
+    local useRight = point == "TOPRIGHT" or point == "BOTTOMRIGHT"
+    local useBottom = point == "BOTTOMLEFT" or point == "BOTTOMRIGHT"
+    if not useRight and not useBottom then point = "TOPLEFT" end
 
-    if trackerSetPoint == "BOTTOMLEFT" then
-        baseFrame:SetPoint("BOTTOMLEFT", UIParent, xLeft, yBottom)
-        Questie.db.profile.TrackerLocation = { "BOTTOMLEFT", "UIParent", "BOTTOMLEFT", xLeft, yBottom }
-    elseif trackerSetPoint == "BOTTOMRIGHT" then
-        baseFrame:SetPoint("BOTTOMRIGHT", UIParent, -(GetScreenWidth() - xRight), yBottom)
-        Questie.db.profile.TrackerLocation = { "BOTTOMRIGHT", "UIParent", "BOTTOMRIGHT", -(GetScreenWidth() - xRight), yBottom }
-    elseif trackerSetPoint == "TOPRIGHT" then
-        baseFrame:SetPoint("TOPRIGHT", UIParent, -(GetScreenWidth() - xRight), -(GetScreenHeight() - yTop))
-        Questie.db.profile.TrackerLocation = { "TOPRIGHT", "UIParent", "TOPRIGHT", -(GetScreenWidth() - xRight), -(GetScreenHeight() - yTop) }
+    -- UIParent's edges must be in the tracker's coordinate space before taking the difference.
+    local frameScale, parentScale = baseFrame:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    local scaleRatio = frameScale and frameScale > 0 and parentScale and parentScale > 0 and parentScale / frameScale or 1
+    local parentX, parentY, x, y
+    if useRight then
+        parentX, x = UIParent:GetRight(), xRight
+        x = x - (parentX and parentX * scaleRatio or GetScreenWidth())
     else
-        baseFrame:SetPoint("TOPLEFT", UIParent, xLeft, -(GetScreenHeight() - yTop))
-        Questie.db.profile.TrackerLocation = { "TOPLEFT", "UIParent", "TOPLEFT", xLeft, -(GetScreenHeight() - yTop) }
+        parentX, x = UIParent:GetLeft(), xLeft
+        x = x - (parentX and parentX * scaleRatio or 0)
     end
+    if useBottom then
+        parentY, y = UIParent:GetBottom(), yBottom
+        y = y - (parentY and parentY * scaleRatio or 0)
+    else
+        parentY, y = UIParent:GetTop(), yTop
+        y = y - (parentY and parentY * scaleRatio or GetScreenHeight())
+    end
+
+    baseFrame:ClearAllPoints()
+    baseFrame:SetPoint(point, UIParent, point, x, y)
+    Questie.db.profile.TrackerLocation = {point, "UIParent", point, x, y}
 
     C_Timer.After(0.12, function()
         QuestieCombatQueue:Queue(function()
