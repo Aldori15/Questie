@@ -76,7 +76,16 @@ do
                     equal(m.expandQuestRight - m.buttonSize, occupiedRight + ((statusWidth > 0 or voice) and 2 or 0),
                         "expand control follows the optional controls")
                     equal(m.quest, m.expandQuestRight + 2, "quest title follows the expand control")
+                    s.profile.trackerObjectiveIndent = "compact"
+                    local compact = s.utils:GetTrackerMargins()
+                    local nextControlLeft = voice and (m.playButtonRight - m.playButtonSize) or (m.expandQuestRight - m.buttonSize)
+                    equal(compact.objective, nextControlLeft, "compact objectives start under the first control after status")
+                    equal(compact.quest, m.quest, "compact objectives keep the same quest title anchor")
                     s.profile.trackerShowPlayButtons = false
+                    compact = s.utils:GetTrackerMargins()
+                    equal(compact.objective, compact.expandQuestRight - compact.buttonSize,
+                        "compact objectives follow the expand control when playback is hidden")
+                    s.profile.trackerObjectiveIndent = "standard"
                     local hidden = s.utils:GetTrackerMargins()
                     local removed = voice and (m.playButtonSize + 2) or 0
                     for _, key in ipairs({"quest", "objective", "expandQuestRight"}) do
@@ -139,6 +148,22 @@ do
     end
     local expanded = redraw()
     equal(itemIndex, 2, "expanded quests show both items")
+    local itemLeft = items[1].point[4]
+    local hideCompleted = profile.hideCompletedQuestObjectives
+    profile.hideCompletedQuestObjectives = false
+    profile.trackerObjectiveIndent = "compact"
+    local compact = redraw()
+    local objective
+    for _, row in ipairs(rows) do
+        if row.mode == "objective" and row.quest == quest then objective = row end
+    end
+    assert(objective, "compact layout redraws the quest objective")
+    equal(objective.label.point[4], compact.objective, "compact layout moves the objective anchor")
+    equal(objective.label:GetWidth(), base:GetWidth() - compact.objective - compact.right,
+        "compact objectives can use the recovered width")
+    equal(items[1].point[4], itemLeft, "compact objectives keep the quest item anchor")
+    profile.trackerObjectiveIndent = "standard"
+    profile.hideCompletedQuestObjectives = hideCompleted
     env.Questie.db.char.collapsedQuests[quest.Id] = true
     local collapsed = redraw()
     equal(collapsed.quest, expanded.quest, "collapsing a quest preserves its title anchor")

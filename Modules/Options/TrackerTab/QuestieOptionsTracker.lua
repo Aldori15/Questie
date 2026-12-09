@@ -376,6 +376,30 @@ function QuestieOptions.tabs.tracker:Initialize()
                                     QuestieTracker:Update()
                                 end
                             },
+                            objectiveIndent = {
+                                type = "select",
+                                order = 6.1,
+                                style = "dropdown",
+                                sorting = {"standard", "compact"},
+                                values = function()
+                                    return {
+                                        standard = l10n("Standard"),
+                                        compact = l10n("Compact"),
+                                    }
+                                end,
+                                name = function() return l10n("Objective Indent") end,
+                                desc = function() return l10n("Choose where objective text begins in the tracker.") end,
+                                disabled = function() return not Questie.db.profile.trackerEnabled end,
+                                get = function() return Questie.db.profile.trackerObjectiveIndent end,
+                                set = function(_, key)
+                                    Questie.db.profile.trackerObjectiveIndent = key
+                                    if InCombatLockdown() then
+                                        QuestieCombatQueue:Queue(QuestieTracker.Update, QuestieTracker, true)
+                                    else
+                                        QuestieTracker:Update(true)
+                                    end
+                                end
+                            },
                             Space_Y = QuestieOptionsUtils:HorizontalSpacer(7, 0.1),
                             hideBlizzardCompletionText = {
                                 type = "toggle",

@@ -1160,6 +1160,21 @@ env.GameTooltip:Hide()
 dialog.tooltip:Hide()
 groups = groups + 1
 engine:ShowFrame(); engine:SelectCategory("actual_tracker"); tick()
+local indentControl = assert(control("objectiveIndent"), "tracker exposes objective indent dropdown")
+local tracker = loader:ImportModule("QuestieTracker")
+local oldTrackerUpdate = tracker.Update
+local indentUpdates = 0
+tracker.Update = function(_, force)
+    equal(force, true, "changing the indent forces a layout update")
+    indentUpdates = indentUpdates + 1
+end
+equal(db.profile.trackerObjectiveIndent, "standard", "existing profiles inherit the standard indent")
+indentControl:Fire("OnValueChanged", "compact"); tick()
+equal(db.profile.trackerObjectiveIndent, "compact", "indent dropdown saves the compact preference")
+assert(control("objectiveIndent")):Fire("OnValueChanged", "standard"); tick()
+equal(indentUpdates, 2, "indent changes redraw the tracker immediately")
+tracker.Update = oldTrackerUpdate
+
 local shareControl = assert(control("shareQuest"), "tracker exposes share shortcut control")
 local priorUntrack = db.profile.trackerbindUntrack
 local priorOpen = db.profile.trackerbindOpenQuestLog

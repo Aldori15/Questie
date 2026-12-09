@@ -142,6 +142,7 @@ function QuestieOptionsDefaults:Load()
             showQuestProgressFirst = false,
             showQuestPercent = false,
             trackerColorObjectives = 'minimal',
+            trackerObjectiveIndent = "standard",
             trackerZoneSort = "alphabetical",
             trackerZoneSortReversed = false,
             trackerQuestSort = "level",

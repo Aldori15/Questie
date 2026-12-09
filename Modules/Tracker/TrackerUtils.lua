@@ -470,8 +470,10 @@ function TrackerUtils:GetTrackerMargins()
     local expandQuestLeft = statusSlot + playSlot
     local expandQuestRight = expandQuestLeft + buttonSize
     local quest = expandQuestRight + 2
+    -- Compact objectives start at the first control after the status slot.
+    local objective = Questie.db.profile.trackerObjectiveIndent == "compact" and statusSlot or quest + fontSize
     return {
-        left = 14, right = 30, quest = quest, objective = quest + fontSize,
+        left = 14, right = 30, quest = quest, objective = objective,
         buttonSize = buttonSize, expandQuestRight = expandQuestRight,
         playButtonSize = playButtonSize, playButtonRight = expandQuestLeft - 2, statusLeft = 0,
     }
