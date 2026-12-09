@@ -285,7 +285,7 @@ while coroutine.status(initialization) ~= "dead" do
 end
 assert(resumes > 1, "initialization still yields to avoid a startup stall")
 assert(env.linePool250 and not env.linePool251, "complete line pool created")
-assert(env.Questie_ItemButton25 and not env.Questie_ItemButton26, "quest item button pool retained")
+assert(env.Questie_ItemButton50 and not env.Questie_ItemButton51, "quest item pool supports two items per quest")
 equal(pool.GetLastLine(), env.linePool250, "module pool matches created frames")
 tests = tests + 1
 
@@ -349,7 +349,7 @@ equal(pool.GetCurrentButton(), button, "disabled tracker preserves selected butt
 env.Questie.db.profile.trackerEnabled = true
 pool.ResetButtonsForChange()
 equal(pool.GetNextItemButton(), button, "eligible reset reuses first button")
-for index = 2, 25 do
+for index = 2, 50 do
     equal(pool.GetNextItemButton(), env["Questie_ItemButton" .. index], "pooled button order")
 end
 equal(pool.GetNextItemButton(), nil, "pool exhaustion returns nil")

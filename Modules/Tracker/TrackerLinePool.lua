@@ -577,6 +577,8 @@ function TrackerLinePool.ResetLinesForChange()
     TrackerQuestTooltip.Hide()
     for _, line in pairs(linePool) do
         line.mode = nil
+        line.button = nil
+        line.altButton = nil
         line.trackTimedQuest = nil
         line.label.activeTimer = false
         line.timerReserveWidth = nil
@@ -636,7 +638,7 @@ end
 
 function TrackerLinePool.UpdateWrappedLineWidths(trackerLineWidth)
     local margins = TrackerUtils:GetTrackerMargins()
-    local objectiveMarginLeft, questItemButtonSize = margins.objective, margins.itemButtonSize
+    local objectiveMarginLeft = margins.objective
 
     -- Updates all the line.label widths in the linePool for wrapped text only
     for _, line in pairs(linePool) do
@@ -645,13 +647,8 @@ function TrackerLinePool.UpdateWrappedLineWidths(trackerLineWidth)
                 if line.label:GetUnboundedStringWidth() > line.label:GetWidth() + 1 and line:GetHeight() > Questie.db.profile.trackerFontSizeObjective then
                     line.label:SetText(line.label:GetText())
 
-                    if line.altButton then
-                        line.label:SetWidth(trackerLineWidth - objectiveMarginLeft - questItemButtonSize)
-                        line:SetWidth(trackerLineWidth + questItemButtonSize)
-                    else
-                        line.label:SetWidth(trackerLineWidth - objectiveMarginLeft)
-                        line:SetWidth(trackerLineWidth)
-                    end
+                    line.label:SetWidth(trackerLineWidth - objectiveMarginLeft)
+                    line:SetWidth(trackerLineWidth)
 
                     local _, fontSize = line.label:GetFont()
                     local lineHeight = (fontSize * line.label:GetNumLines()) + 1
@@ -727,9 +724,8 @@ function TrackerLinePool.HideUnusedLines()
             line.ZoneId = nil
             line.Quest = nil
             line.Objective = nil
-            line.Button = nil
+            line.button = nil
             line.altButton = nil
-            line.questHasSecondaryQIB = false
             line.trackTimedQuest = nil
             line.label.activeTimer = false
             line.timerReserveWidth = nil

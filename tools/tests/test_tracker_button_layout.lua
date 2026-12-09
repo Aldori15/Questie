@@ -57,43 +57,33 @@ do
             s.profile.trackerShowQuestFocusButtons = focus
             for _, voice in ipairs({false, true}) do
                 s.voice = voice
-                for _, items in ipairs({false, true}) do
-                    for _, passive in ipairs({false, true}) do
-                        s.utils:SetTrackerColumns(items, passive)
-                        local m = s.utils:GetTrackerMargins()
-                        equal(m.left, 14, "outer left padding stays unchanged")
-                        equal(m.right, 30, "outer right padding stays unchanged")
-                        equal(m.buttonSize, font + 3, "expand/focus button size follows the quest font")
-                        equal(m.itemButtonSize, font + 12, "quest items retain their native size")
-                        equal(m.statusLeft, 0, "status/focus column begins at the left edge")
-                        equal(m.objective - m.quest, font, "objectives indent one quest-font unit")
-                        local statusWidth = focus and m.buttonSize or (passive and font or 0)
-                        local occupiedRight = statusWidth
-                        if voice then
-                            equal(m.playButtonSize, m.buttonSize + 2, "play texture has its transparent-border allowance")
-                            equal(m.playButtonRight - m.playButtonSize, occupiedRight + (statusWidth > 0 and 2 or 0),
-                                "play button follows the status column without overlapping it")
-                            occupiedRight = m.playButtonRight
-                        end
-                        equal(m.itemButtonLeft, occupiedRight + ((statusWidth > 0 or voice) and 2 or 0),
-                            "item/expand column follows the optional controls")
-                        local columnWidth = items and m.itemButtonSize or m.buttonSize
-                        equal(m.quest, m.itemButtonLeft + columnWidth + 2, "quest title follows the actual visible column")
-                        assert(m.expandQuestRight - m.buttonSize >= m.itemButtonLeft,
-                            "expand icon stays inside its item column")
-                        assert(m.expandQuestRight <= m.quest - 2, "expand icon clears the quest title")
-                        local center = (m.itemButtonLeft + m.quest - 2) / 2
-                        assert(math.abs(m.expandQuestRight - m.buttonSize / 2 - center) <= 0.5,
-                            "expand icon is centered in its column")
-                        s.profile.trackerShowPlayButtons = false
-                        local hidden = s.utils:GetTrackerMargins()
-                        local removed = voice and (m.playButtonSize + 2) or 0
-                        for _, key in ipairs({"quest", "objective", "itemButtonLeft", "expandQuestRight"}) do
-                            equal(m[key] - hidden[key], removed, "hidden playback reclaims only its own column: " .. key)
-                        end
-                        equal(hidden.statusLeft, m.statusLeft, "hiding playback preserves the focus/status anchor")
-                        s.profile.trackerShowPlayButtons = true
+                for _, passive in ipairs({false, true}) do
+                    s.utils:SetQuestTitlesShown(passive)
+                    local m = s.utils:GetTrackerMargins()
+                    equal(m.left, 14, "outer left padding stays unchanged")
+                    equal(m.right, 30, "outer right padding stays unchanged")
+                    equal(m.buttonSize, font + 3, "expand/focus button size follows the quest font")
+                    equal(m.statusLeft, 0, "status/focus column begins at the left edge")
+                    equal(m.objective - m.quest, font, "objectives indent one quest-font unit")
+                    local statusWidth = focus and m.buttonSize or (passive and font or 0)
+                    local occupiedRight = statusWidth
+                    if voice then
+                        equal(m.playButtonSize, m.buttonSize + 2, "play texture has its transparent-border allowance")
+                        equal(m.playButtonRight - m.playButtonSize, occupiedRight + (statusWidth > 0 and 2 or 0),
+                            "play button follows the status column without overlapping it")
+                        occupiedRight = m.playButtonRight
                     end
+                    equal(m.expandQuestRight - m.buttonSize, occupiedRight + ((statusWidth > 0 or voice) and 2 or 0),
+                        "expand control follows the optional controls")
+                    equal(m.quest, m.expandQuestRight + 2, "quest title follows the expand control")
+                    s.profile.trackerShowPlayButtons = false
+                    local hidden = s.utils:GetTrackerMargins()
+                    local removed = voice and (m.playButtonSize + 2) or 0
+                    for _, key in ipairs({"quest", "objective", "expandQuestRight"}) do
+                        equal(m[key] - hidden[key], removed, "hidden playback reclaims only its own column: " .. key)
+                    end
+                    equal(hidden.statusLeft, m.statusLeft, "hiding playback preserves the focus/status anchor")
+                    s.profile.trackerShowPlayButtons = true
                 end
             end
         end
@@ -110,11 +100,11 @@ do
     local quest = {Id = 99000, NativeOnly = true, sourceItemId = 99001, Objectives = {}, isComplete = true}
     for _, state in ipairs({0, 1}) do
         local items, completeUsable = s.utils:GetQuestItemButtonState(quest, state)
-        equal(items[1], 99001, "native-only usable source items remain available to the column prepass")
+        equal(items[1], 99001, "native-only usable source items remain available to the title row")
         equal(completeUsable, state == 1, "native-only source items can remain usable at completion")
     end
     s.env.GetItemCount = function() return 0 end
-    equal(#s.utils:GetQuestItemButtonState(quest, 0), 0, "absent native-only items do not reserve an item column")
+    equal(#s.utils:GetQuestItemButtonState(quest, 0), 0, "absent native-only items need no title space")
     groups = groups + 1
 end
 
@@ -148,28 +138,62 @@ do
         return utils:GetTrackerMargins()
     end
     local expanded = redraw()
+    equal(itemIndex, 2, "expanded quests show both items")
     env.Questie.db.char.collapsedQuests[quest.Id] = true
     local collapsed = redraw()
-    equal(expanded.quest - collapsed.quest, expanded.itemButtonSize - expanded.buttonSize,
-        "collapsed quests reserve only the expand button column")
+    equal(collapsed.quest, expanded.quest, "collapsing a quest preserves its title anchor")
+    equal(itemIndex, 2, "collapsed quests retain both item buttons")
+    local collapsedTitle
+    for _, row in ipairs(rows) do if row.mode == "quest" then collapsedTitle = row end end
+    equal(collapsedTitle.expandQuest.mode, 0, "collapsed quests show the expand control")
+    local savedWidth = profile.TrackerWidth
+    local getTrackedAchievements = env.GetTrackedAchievements
+    env.GetTrackedAchievements = noop
+    profile.TrackerWidth = 150
+    redraw()
+    local narrowTitle
+    for _, row in ipairs(rows) do if row.mode == "quest" then narrowTitle = row end end
+    assert(narrowTitle.label:GetWidth() < narrowTitle.label:GetUnboundedStringWidth(), "fixture constrains the quest title")
+    equal(items[2].point[4] + items[2]:GetWidth(), base:GetWidth() - collapsed.right,
+        "items fit beside a constrained title")
+    profile.TrackerWidth = 60
+    redraw()
+    assert(items[2].point[4] + items[2]:GetWidth() <= base:GetWidth() - collapsed.right,
+        "minimum width keeps both buttons inside the tracker")
+    local getItemState = utils.GetQuestItemButtonState
+    utils.GetQuestItemButtonState = function() return {}, false end
+    profile.TrackerWidth = 150
+    redraw()
+    local itemlessTitle
+    for _, row in ipairs(rows) do if row.mode == "quest" then itemlessTitle = row end end
+    equal(itemlessTitle.label.point[4], collapsed.quest, "an itemless row uses the same title anchor")
+    equal(itemlessTitle.label:GetWidth(), base:GetWidth() - collapsed.quest - collapsed.right,
+        "an itemless row retains its full label width")
+    utils.GetQuestItemButtonState = getItemState
+    profile.TrackerWidth = savedWidth
+    env.GetTrackedAchievements = getTrackedAchievements
     env.Questie.db.char.collapsedQuests[quest.Id] = nil
     env.Questie.db.char.collapsedZones["Hellfire Peninsula"] = true
     local hiddenZone = redraw()
-    equal(hiddenZone.itemButtonLeft, 0, "collapsed zones reserve neither item nor passive status columns")
+    equal(itemIndex, 0, "collapsed zones show no quest items")
+    equal(hiddenZone.expandQuestRight, hiddenZone.buttonSize, "collapsed zones need no passive status column")
     env.Questie.db.char.collapsedZones["Hellfire Peninsula"] = nil
     env.Questie.db.char.AutoUntrackedQuests[quest.Id] = true
     equal(redraw().quest, hiddenZone.quest, "untracked item quests do not reserve columns")
+    equal(itemIndex, 0, "untracked quests need no item buttons")
     env.Questie.db.char.AutoUntrackedQuests[quest.Id] = nil
     local oldComplete = quest.IsComplete
     quest.IsComplete = function() return 1 end
     profile.trackerShowCompleteQuests, profile.collapseCompletedQuests = true, true
-    equal(redraw().quest, collapsed.quest, "automatically collapsed completed quests do not reserve item width")
+    redraw()
+    equal(itemIndex, 0, "completed quests omit items that are unusable at completion")
     profile.collapseCompletedQuests = false
     env.Questie.db.char.collapsedQuests[quest.Id] = nil
     quest.NativeOnly = true
     env.Questie.Colorize = function(_, text) return text end
     utils.GetQuestItemButtonState = function() return {1001, 1002}, true end
-    equal(redraw().quest, expanded.quest, "visible completed native-only quest items retain their column")
+    redraw()
+    equal(itemIndex, 1, "visible completed native-only quests retain the usable primary item")
     profile.trackerShowCompleteQuests = false
     equal(redraw().quest, hiddenZone.quest, "hidden completed quests do not reserve item/status columns")
     quest.IsComplete = oldComplete

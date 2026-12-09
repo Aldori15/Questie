@@ -454,27 +454,26 @@ function TrackerUtils:IsVoiceOverLoaded()
         and utils and type(utils.MakeGUID) == "function" and true or false
 end
 
-local itemColumnShown, passiveStatusShown = false, false
+local passiveStatusShown = false
 
-function TrackerUtils:SetTrackerColumns(itemsShown, statusShown)
-    itemColumnShown, passiveStatusShown = itemsShown == true, statusShown == true
+function TrackerUtils:SetQuestTitlesShown(shown)
+    passiveStatusShown = shown == true
 end
 
 function TrackerUtils:GetTrackerMargins()
     local fontSize = Questie.db.profile.trackerFontSizeQuest
-    local buttonSize, itemButtonSize = fontSize + 3, fontSize + 12
+    local buttonSize = fontSize + 3
     local statusSlot = Questie.db.profile.trackerShowQuestFocusButtons and (buttonSize + 2)
         or (passiveStatusShown and (fontSize + 2) or 0)
     local playButtonSize = buttonSize + 2
     local playSlot = Questie.db.profile.trackerShowPlayButtons and self:IsVoiceOverLoaded() and (playButtonSize + 2) or 0
-    local itemColumn = itemColumnShown and itemButtonSize or buttonSize
-    local itemButtonLeft = statusSlot + playSlot
-    local quest = itemButtonLeft + itemColumn + 2
+    local expandQuestLeft = statusSlot + playSlot
+    local expandQuestRight = expandQuestLeft + buttonSize
+    local quest = expandQuestRight + 2
     return {
         left = 14, right = 30, quest = quest, objective = quest + fontSize,
-        buttonSize = buttonSize, itemButtonSize = itemButtonSize, itemButtonLeft = itemButtonLeft,
-        expandQuestRight = quest - 2 - math.floor((itemColumn - buttonSize) / 2),
-        playButtonSize = playButtonSize, playButtonRight = itemButtonLeft - 2, statusLeft = 0,
+        buttonSize = buttonSize, expandQuestRight = expandQuestRight,
+        playButtonSize = playButtonSize, playButtonRight = expandQuestLeft - 2, statusLeft = 0,
     }
 end
 

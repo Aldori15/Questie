@@ -358,21 +358,26 @@ do
     pool.GetNextItemButton = function()
         itemIndex = itemIndex + 1
         local item = frame()
-        item.SetItem = function() return true end
-        item.GetPoint = function() return "TOPLEFT", questFrame, "TOPLEFT", 0, 0 end
+        item.SetItem = function(button, _, _, size)
+            button:SetSize(size, size)
+            return true
+        end
         items[itemIndex] = item
         return item
     end
-    methods.GetPoint = function() return "TOPLEFT", questFrame, "TOPLEFT", 0, 0 end
     tracker:Update(true)
     local titleRow
     for _, row in ipairs(rows) do if row.mode == "quest" then titleRow = row end end
     assert(titleRow and titleRow.statusIcon.isFocusButton, "real redraw reuses status control for quest focus")
     equal(titleRow.statusIcon.texture.texturePath, library.AddonPath .. "Icons\\poi_incomplete.blp", "real redraw wires BLP texture")
-    equal(items[1].point[4], 17, "primary item clears focus column")
-    equal(items[2].point[4], 43, "secondary item clears primary item and focus column")
-    equal(titleRow.label.point[4], 69, "faded secondary item still reserves title space")
-    equal(titleRow.label:GetWidth(), base:GetWidth() - 69 - 30, "formatting preserves secondary item title margin")
+    local margins = utils:GetTrackerMargins()
+    assert(titleRow.expandQuest:IsShown(), "both items can coexist with the collapse control")
+    equal(titleRow.label.point[4], margins.quest, "item buttons do not indent the title")
+    equal(items[1]:GetWidth(), margins.buttonSize, "item buttons match the collapse control size")
+    equal(items[1].point[4], margins.quest + titleRow.label:GetUnboundedStringWidth() + 4, "primary item follows the title text")
+    equal(items[2].point[4], items[1].point[4] + margins.buttonSize + 4, "secondary item follows the primary")
+    equal(titleRow.label:GetWidth(), base:GetWidth() - margins.quest - margins.right - 2 * (margins.buttonSize + 4),
+        "both item buttons reserve space within the title row")
     equal(items[2]:GetAlpha(), 0, "fixture exercises transparent item controls")
     groups = groups + 1
 

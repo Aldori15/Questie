@@ -18,15 +18,16 @@ local C_Timer = QuestieCompat.C_Timer
 local C_QuestLog = QuestieCompat.C_QuestLog
 local LSM30 = LibStub("LibSharedMedia-3.0")
 
-local buttonPoolSize = 25
+local buttonPoolSize = 0
 local buttonIndex = 0
 local buttonPool = {}
 local ITEM_BUTTON_RANGE_UPDATE_INTERVAL = 0.3
 
 -- Called after the tracker line frames are initialized, outside combat.
 function TrackerQuestItemButtons.Initialize()
-    -- create buttonPool for quest items
-    for i = 1, C_QuestLog.GetMaxNumQuestsCanAccept() do
+    -- Each visible quest can have a primary and a secondary item.
+    buttonPoolSize = 2 * C_QuestLog.GetMaxNumQuestsCanAccept()
+    for i = 1, buttonPoolSize do
         local buttonName = "Questie_ItemButton" .. i
         local btn = CreateFrame("Button", buttonName, UIParent, "SecureActionButtonTemplate")
         local cooldown = CreateFrame("Cooldown", nil, btn, "CooldownFrameTemplate")
@@ -317,7 +318,7 @@ function TrackerQuestItemButtons.HideUnusedButtons()
             button:FakeHide()
             button.itemId = nil
             button.itemName = nil
-            button.lineID = nil
+            button.line = nil
             button.fontSize = nil
             button.rangeTimer = nil
             button.cooldownStart = nil

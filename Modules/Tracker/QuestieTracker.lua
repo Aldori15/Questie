@@ -75,6 +75,7 @@ local strfind = string.find
 
 -- Local Vars
 local trackerLineWidth = 0
+local questItemMinWidth = 0
 local requestedWidth
 local trackerMarginRight = 30
 local trackerMarginLeft = 14
@@ -613,6 +614,57 @@ local function _UpdateLineWidth(line, objectiveMarginLeft)
     end
 end
 
+local QUEST_ITEM_GAP = 4
+
+local function _SetQuestItemButton(line, quest, itemId, size)
+    local button = TrackerLinePool.GetNextItemButton()
+    if not button then return end
+
+    button.line = line
+    if button:SetItem(itemId, quest.Id, size, TrackerData.IsNativeQuestItem(quest, itemId)) then
+        button:SetParent(line)
+        button:Show()
+        return button
+    end
+
+    button.line = nil
+    button:SetParent(UIParent)
+    button:Hide()
+end
+
+local function _LayoutQuestTitle(line, questMarginLeft, updateWidth)
+    local button, altButton = line.button, line.altButton
+    local reserve = 0
+    if button then
+        reserve = button:GetWidth() + QUEST_ITEM_GAP
+        if altButton then reserve = reserve + altButton:GetWidth() + QUEST_ITEM_GAP end
+        if updateWidth then
+            local minimumTitleWidth = Questie.db.profile.trackerFontSizeQuest * 2
+            questItemMinWidth = math_max(questItemMinWidth, questMarginLeft + minimumTitleWidth + reserve + trackerMarginRight)
+        end
+    end
+
+    local textWidth = line.label:GetUnboundedStringWidth()
+    local contentWidth = textWidth + questMarginLeft + reserve
+    if updateWidth then QuestieTracker:UpdateWidth(contentWidth + trackerMarginRight) end
+
+    local titleWidth = math_max(1, trackerBaseFrame:GetWidth() - questMarginLeft - trackerMarginRight - reserve)
+    line.label:SetWidth(titleWidth)
+    line:SetWidth(titleWidth + questMarginLeft + reserve)
+    line:SetHeight(line.label:GetHeight() + 4)
+
+    if button and not InCombatLockdown() then
+        local itemLeft = questMarginLeft + math.min(textWidth, titleWidth) + QUEST_ITEM_GAP
+        button:ClearAllPoints()
+        button:SetPoint("TOPLEFT", line, "TOPLEFT", itemLeft, 1)
+        if altButton then
+            altButton:ClearAllPoints()
+            altButton:SetPoint("TOPLEFT", line, "TOPLEFT", itemLeft + button:GetWidth() + QUEST_ITEM_GAP, 1)
+        end
+    end
+    return contentWidth
+end
+
 -- Only a completed layout is current. Explicit requests invalidate before throttling.
 local layoutRevision
 
@@ -664,32 +716,23 @@ local function _Update(self, force, onlyIfChanged)
 
     -- This is needed so the Tracker can also decrease its width
     trackerLineWidth = 0
+    questItemMinWidth = 0
     requestedWidth = nil
 
     -- Setup local QuestieTracker:Update vars
     local sortedQuestIds, questDetails, flatQuestGroup = TrackerQuestOrder:GetSortedQuestIds(quests, zoneMatches)
     local trackerFontSizeZone = Questie.db.profile.trackerFontSizeZone
     local trackerFontSizeQuest = Questie.db.profile.trackerFontSizeQuest
-    local itemColumnShown, questTitlesShown = false, false
+    local questTitlesShown = false
     for _, questId in ipairs(sortedQuestIds) do
-        local details = questDetails[questId]
-        local quest = details.quest
-        local complete = quest:IsComplete()
-        if not Questie.db.char.collapsedZones[details.zoneName] then
+        if not Questie.db.char.collapsedZones[questDetails[questId].zoneName] then
             questTitlesShown = true
-            local timedQuest = details.timedQuest
-            local minimizable = complete == 1 or complete == -1 or (#quest.Objectives == 0 and quest.isComplete == true)
-            local autoCollapsed = Questie.db.profile.collapseCompletedQuests and minimizable and not timedQuest
-            if not Questie.db.char.collapsedQuests[questId] and not autoCollapsed then
-                local items, usableWhenComplete = TrackerUtils:GetQuestItemButtonState(quest, complete)
-                if items[1] and (complete ~= 1 or usableWhenComplete) then itemColumnShown = true end
-            end
+            break
         end
     end
-    TrackerUtils:SetTrackerColumns(itemColumnShown, questTitlesShown)
+    TrackerUtils:SetQuestTitlesShown(questTitlesShown)
     local margins = TrackerUtils:GetTrackerMargins()
     local questMarginLeft, objectiveMarginLeft = margins.quest, margins.objective
-    local questItemButtonSize = margins.itemButtonSize
     local objectiveColor = Questie.db.profile.trackerColorObjectives
 
     local line
@@ -697,14 +740,9 @@ local function _Update(self, force, onlyIfChanged)
     local firstQuestInZone = false
     local zoneCheck
 
-    local primaryButton = false
-    local secondaryButton = false
-
     -- Begin populating the Tracker with Quests
     local _UpdateQuests = function()
         for _, questId in ipairs(sortedQuestIds) do
-            -- reset objectiveMarginLeft for each quest, it can be increased if there are quest items
-            local objectiveMarginLeft = margins.objective
 
             local quest = questDetails[questId].quest
             local cachedObjectives = QuestLogCache.questLog_DO_NOT_MODIFY[questId] and QuestLogCache.questLog_DO_NOT_MODIFY[questId].objectives
@@ -892,182 +930,26 @@ local function _Update(self, force, onlyIfChanged)
                         end
                     end
 
-                    -- Check and measure Quest Label text width and update tracker width
-                    QuestieTracker:UpdateWidth(line.label:GetUnboundedStringWidth() + questMarginLeft + trackerMarginRight)
-
-                    -- Set Quest Label and Line widths
-                    line.label:SetWidth(trackerBaseFrame:GetWidth() - questMarginLeft - trackerMarginRight)
-                    line:SetWidth(line.label:GetWidth() + questMarginLeft)
-
-                    -- Compare largest text Label in the tracker with current Label, then save widest width
-                    trackerLineWidth = math_max(trackerLineWidth, line.label:GetUnboundedStringWidth() + questMarginLeft)
-
-                    -- Adds 4 pixels between Quest Title and first Objective
-                    line:SetHeight(line.label:GetHeight() + 4)
-
-                    -- Adds the AI_VoiceOver Play Buttons
-                    line.playButton:SetPlayButton(questId)
-
-                    local usableQuestItems, usableQIB = TrackerUtils:GetQuestItemButtonState(quest, complete)
-                    local primaryQuestItemId = usableQuestItems[1]
-                    local secondaryQuestItemId = usableQuestItems[2]
-
-                    -- Adds the primary Quest Item button
-                    if ((complete ~= 1 and primaryQuestItemId) or usableQIB) and primaryQuestItemId then
-                        -- Get button from buttonPool
-                        local button = TrackerLinePool.GetNextItemButton()
-                        if not button then break end -- stop populating the tracker
-
-                        -- Get and save Quest Title linePool to buttonPool
-                        button.line = line
-
-                        -- Setup button and set attributes
-                        if button:SetItem(primaryQuestItemId, quest.Id, questItemButtonSize, TrackerData.IsNativeQuestItem(quest, primaryQuestItemId)) then
-                            local height = 0
-                            local frame = button.line
-                            while frame and frame ~= trackerQuestFrame do
-                                local _, parent, _, _, yOff = frame:GetPoint()
-                                height = height - (frame:GetHeight() - yOff)
-                                frame = parent
-                            end
-
-                            -- If the Quest is minimized show the Expand Quest button
-                            if Questie.db.char.collapsedQuests[quest.Id] then
-                                if Questie.db.profile.collapseCompletedQuests and isMinimizable then
-                                    button.line.expandQuest:Hide()
-                                else
-                                    button.line.expandQuest:Show()
-                                end
-                            else
-                                button.line.expandQuest:Hide()
-                            end
-
-                            -- Attach button to Quest Title linePool
-                            button:ClearAllPoints()
-                            button:SetPoint("TOPLEFT", button.line, "TOPLEFT", margins.itemButtonLeft, 1)
-                            button:SetParent(button.line)
-                            button:Show()
-
-                            -- Set flag to allow secondary Quest Item Buttons
-                            primaryButton = true
-
-                            -- If the Quest Zone or Quest is minimized then set UIParent and hide buttons since the buttons are normally attached to the Quest frame.
-                            -- If buttons are left attached to the Quest frame and if the Tracker frame is hidden in combat, then it would also try and hide the
-                            -- buttons which you can't do in combat. This helps avoid violating the Blizzard SecureActionButtonTemplate restrictions relating to combat.
-                            if Questie.db.char.collapsedZones[zoneName] or Questie.db.char.collapsedQuests[quest.Id] then
-                                button:SetParent(UIParent)
-                                button:Hide()
-                            end
-                        else
-                            -- Button failed to get setup for some reason or the quest item is now gone. Hide it and enable the Quest Min/Max button.
-                            -- See previous comment for details on why we're setting this button to UIParent.
-                            button:SetParent(UIParent)
-
-                            if Questie.db.profile.collapseCompletedQuests and isMinimizable then
-                                line.expandQuest:Hide()
-                            else
-                                line.expandQuest:Show()
-                            end
-
-                            button:Hide()
+                    local items, usableWhenComplete = TrackerUtils:GetQuestItemButtonState(quest, complete)
+                    if items[1] and (complete ~= 1 or usableWhenComplete) then
+                        line.button = _SetQuestItemButton(line, quest, items[1], margins.buttonSize)
+                        if line.button and items[2] and complete ~= 1 then
+                            line.altButton = _SetQuestItemButton(line, quest, items[2], margins.buttonSize)
                         end
+                    end
 
-                        -- Save button to linePool
-                        line.button = button
-
-                        -- Hide button if quest complete or failed
-                    elseif Questie.db.profile.collapseCompletedQuests and isMinimizable then
+                    if Questie.db.profile.collapseCompletedQuests and isMinimizable and not timedQuest then
                         line.expandQuest:Hide()
+                        if not Questie.db.profile.trackerShowQuestFocusButtons and line.statusIcon then
+                            line.statusIcon:Hide()
+                        end
                     else
                         line.expandQuest:Show()
                     end
 
-                    -- Adds the Secondary Quest Item Button (only if Primary is present)
-                    if complete ~= 1 and primaryButton and secondaryQuestItemId then
-                        -- Get button from buttonPool
-                        local altButton = TrackerLinePool.GetNextItemButton()
-                        if not altButton then break end -- stop populating the tracker
-
-                        -- Get and save Quest Title linePool to buttonPool
-                        altButton.line = line
-
-                        -- Setup button and set attributes
-                        if altButton:SetItem(secondaryQuestItemId, quest.Id, questItemButtonSize, TrackerData.IsNativeQuestItem(quest, secondaryQuestItemId)) then
-                            local height = 0
-                            local frame = altButton.line
-
-                            while frame and frame ~= trackerQuestFrame do
-                                local _, parent, _, _, yOff = frame:GetPoint()
-                                height = height - (frame:GetHeight() - yOff)
-                                frame = parent
-                            end
-
-                            if not Questie.db.char.collapsedQuests[quest.Id] then
-                                -- Set and indent Quest Title linePool
-                                altButton.line.label:ClearAllPoints()
-                                altButton.line.label:SetPoint("TOPLEFT", altButton.line, "TOPLEFT", questMarginLeft + 2 + questItemButtonSize, 0)
-
-                                -- Recheck and Remeasure Quest Label text width and update tracker width
-                                QuestieTracker:UpdateWidth(altButton.line.label:GetUnboundedStringWidth() + questMarginLeft + trackerMarginRight + questItemButtonSize)
-
-                                -- Reset Quest Title Label and linePool widths
-                                altButton.line.label:SetWidth(trackerBaseFrame:GetWidth() - questMarginLeft - trackerMarginRight - questItemButtonSize)
-                                altButton.line:SetWidth(altButton.line.label:GetWidth() + questMarginLeft + questItemButtonSize)
-
-                                -- Re-compare largest text Label in the tracker with Secondary Button/Quest and current Label, then save widest width
-                                trackerLineWidth = math_max(trackerLineWidth, altButton.line.label:GetUnboundedStringWidth() + questMarginLeft + questItemButtonSize)
-                            end
-
-                            -- Attach button to Quest Title linePool
-                            altButton:ClearAllPoints()
-                            altButton:SetPoint("TOPLEFT", altButton.line, "TOPLEFT", margins.quest, 1)
-                            altButton:SetParent(altButton.line)
-                            altButton:Show()
-
-                            -- Set flag to shift objective lines
-                            secondaryButton = true
-
-                            -- If the Quest Zone or Quest is minimized then set UIParent and hide buttons since the buttons are normally attached to the Quest frame.
-                            -- If buttons are left attached to the Quest frame and if the Tracker frame is hidden in combat, then it would also try and hide the
-                            -- buttons which you can't do in combat. This helps avoid violating the Blizzard SecureActionButtonTemplate restrictions relating to combat.
-                            if Questie.db.char.collapsedZones[zoneName] or Questie.db.char.collapsedQuests[quest.Id] then
-                                altButton:SetParent(UIParent)
-                                altButton:Hide()
-                            end
-                        else
-                            -- See previous comment for details on why we're setting this button to UIParent.
-                            altButton:SetParent(UIParent)
-                            altButton:Hide()
-                        end
-
-                        -- Save button to linePool
-                        line.altButton = altButton
-                    end
-
-                    if not Questie.db.profile.trackerShowQuestFocusButtons and line.statusIcon then
-                        local itemVisible = (line.button and line.button:IsShown()) or (line.altButton and line.altButton:IsShown())
-                        if line.expandQuest:IsShown() and not itemVisible then
-                            line.statusIcon:Show()
-                        else
-                            line.statusIcon:Hide()
-                        end
-                    end
-
-                    -- Set Secondary Quest Item Button Margins (QBC - Quest Button Check)
-                    local lineLabelWidthQBC, lineLabelBaseFrameQBC, lineWidthQBC
-                    if secondaryButton then
-                        lineLabelWidthQBC = objectiveMarginLeft + trackerMarginRight + questItemButtonSize
-                        lineLabelBaseFrameQBC = objectiveMarginLeft + trackerMarginRight + questItemButtonSize
-                        lineWidthQBC = objectiveMarginLeft + questItemButtonSize
-                        objectiveMarginLeft = objectiveMarginLeft + questItemButtonSize
-                    else
-                        lineLabelWidthQBC = objectiveMarginLeft + trackerMarginRight
-                        lineLabelBaseFrameQBC = objectiveMarginLeft + trackerMarginRight
-                        lineWidthQBC = objectiveMarginLeft
-                    end
-
-                    -- Set Quest Line states
-                    line.questHasSecondaryQIB = secondaryButton and not Questie.db.char.collapsedQuests[quest.Id]
+                    local titleContentWidth = _LayoutQuestTitle(line, questMarginLeft, true)
+                    trackerLineWidth = math_max(trackerLineWidth, titleContentWidth)
+                    line.playButton:SetPlayButton(questId)
                     line:Show()
                     line.label:Show()
 
@@ -1104,7 +986,7 @@ local function _Update(self, force, onlyIfChanged)
 
                             -- Setup Timer Label
                             line.label:ClearAllPoints()
-                            line.label:SetPoint("TOPLEFT", line, "TOPLEFT", lineWidthQBC, 0)
+                            line.label:SetPoint("TOPLEFT", line, "TOPLEFT", objectiveMarginLeft, 0)
 
                             -- Set Timer font
                             line.label:SetFont(LSM30:Fetch("font", Questie.db.profile.trackerFontObjective), Questie.db.profile.trackerFontSizeObjective, Questie.db.profile.trackerFontOutline)
@@ -1127,14 +1009,14 @@ local function _Update(self, force, onlyIfChanged)
                             local timerLabelWidth = math_max(line.label:GetUnboundedStringWidth(), timerReserveWidth)
 
                             -- Check and measure Timer text width and update tracker width
-                            QuestieTracker:UpdateWidth(timerLabelWidth + lineLabelWidthQBC)
+                            QuestieTracker:UpdateWidth(timerLabelWidth + objectiveMarginLeft + trackerMarginRight)
 
                             -- Set Timer Label and Line widths. We add 40 pixels, because timers start with "15 Minutes" and will then be "14 Minutes 59 Seconds" right after.
-                            line.label:SetWidth(math_max(trackerBaseFrame:GetWidth() - lineLabelBaseFrameQBC + 40, timerReserveWidth + 2))
-                            line:SetWidth(line.label:GetWidth() + lineWidthQBC)
+                            line.label:SetWidth(math_max(trackerBaseFrame:GetWidth() - objectiveMarginLeft - trackerMarginRight + 40, timerReserveWidth + 2))
+                            line:SetWidth(line.label:GetWidth() + objectiveMarginLeft)
 
                             -- Compare largest text Label in the tracker with current Label, then save widest width
-                            trackerLineWidth = math_max(trackerLineWidth, timerLabelWidth + lineWidthQBC)
+                            trackerLineWidth = math_max(trackerLineWidth, timerLabelWidth + objectiveMarginLeft)
 
                             line:SetHeight(line.label:GetHeight() + 1)
                             
@@ -1167,11 +1049,10 @@ local function _Update(self, force, onlyIfChanged)
                                     line.expandQuest:Hide()
                                     line.criteriaMark:Hide()
                                     line.playButton:Hide()
-                                    line.questHasSecondaryQIB = secondaryButton
 
                                     -- Setup Objective Label based on states.
                                     line.label:ClearAllPoints()
-                                    line.label:SetPoint("TOPLEFT", line, "TOPLEFT", lineWidthQBC, 0)
+                                    line.label:SetPoint("TOPLEFT", line, "TOPLEFT", objectiveMarginLeft, 0)
 
                                     -- Set Objective based on states
                                     local objDesc = QuestieLib:GetObjectiveDescription(objective)
@@ -1204,11 +1085,6 @@ local function _Update(self, force, onlyIfChanged)
                                         line.label:SetText(completionText)
                                         _UpdateLineWidth(line, objectiveMarginLeft)
 
-                                        -- Hide the Secondary Quest Item Button
-                                        if secondaryButton then
-                                            line.altButton:SetParent(UIParent)
-                                            line.altButton:Hide()
-                                        end
                                     end
 
                                     -- Adds 1 pixel between multiple Objectives
@@ -1235,9 +1111,8 @@ local function _Update(self, force, onlyIfChanged)
                                         line.expandQuest:Hide()
                                         line.criteriaMark:Hide()
                                         line.playButton:Hide()
-                                        line.questHasSecondaryQIB = secondaryButton
                                         line.label:ClearAllPoints()
-                                        line.label:SetPoint("TOPLEFT", line, "TOPLEFT", lineWidthQBC, 0)
+                                        line.label:SetPoint("TOPLEFT", line, "TOPLEFT", objectiveMarginLeft, 0)
                                         line.label:SetText("|cFFFFD100" .. specialObj.Description)
                                         _UpdateLineWidth(line, objectiveMarginLeft)
                                         line:SetHeight(line.label:GetHeight() + 1)
@@ -1268,7 +1143,7 @@ local function _Update(self, force, onlyIfChanged)
 
                             -- Setup Objective Label
                             line.label:ClearAllPoints()
-                            line.label:SetPoint("TOPLEFT", line, "TOPLEFT", lineWidthQBC, 0)
+                            line.label:SetPoint("TOPLEFT", line, "TOPLEFT", objectiveMarginLeft, 0)
 
                             -- Set Objective label based on states
                             if ((complete == 1 and completionText ~= nil and #quest.Objectives == 0) or (quest.isComplete == true and completionText ~= nil)) and objectiveColor ~= "minimal" then
@@ -1276,12 +1151,6 @@ local function _Update(self, force, onlyIfChanged)
                                 line.label:SetText(completionText)
                                 _UpdateLineWidth(line, objectiveMarginLeft)
 
-                                -- Hide the Secondary Quest Item Button. There are some quests with usable items after a quest is completed I
-                                -- have yet to encounter a completed quest where both a Primary and Secondary "usable" Quest Item was needed.
-                                if secondaryButton then
-                                    line.altButton:SetParent(UIParent)
-                                    line.altButton:Hide()
-                                end
                             else
                                 if complete == 1 or (#quest.Objectives == 0 and quest.isComplete == true and completionText == nil and complete ~= -1) then
                                     line.label:SetText(Questie:Colorize(l10n("Quest Complete!"), "28FF28"))
@@ -1290,14 +1159,14 @@ local function _Update(self, force, onlyIfChanged)
                                 end
 
                                 -- Check and measure Objective text width and update tracker width
-                                QuestieTracker:UpdateWidth(line.label:GetUnboundedStringWidth() + lineLabelWidthQBC)
+                                QuestieTracker:UpdateWidth(line.label:GetUnboundedStringWidth() + objectiveMarginLeft + trackerMarginRight)
 
                                 -- Set Objective Label and Line widths
-                                line.label:SetWidth(trackerBaseFrame:GetWidth() - lineLabelBaseFrameQBC)
-                                line:SetWidth(line.label:GetWidth() + lineWidthQBC)
+                                line.label:SetWidth(trackerBaseFrame:GetWidth() - objectiveMarginLeft - trackerMarginRight)
+                                line:SetWidth(line.label:GetWidth() + objectiveMarginLeft)
 
                                 -- Compare largest text Label in the tracker with current Label, then save widest width
-                                trackerLineWidth = math_max(trackerLineWidth, line.label:GetUnboundedStringWidth() + lineWidthQBC)
+                                trackerLineWidth = math_max(trackerLineWidth, line.label:GetUnboundedStringWidth() + objectiveMarginLeft)
                             end
 
                             -- Set Objective state
@@ -1316,8 +1185,6 @@ local function _Update(self, force, onlyIfChanged)
 
                 end
 
-                primaryButton = false
-                secondaryButton = false
             end
         end
     end
@@ -1695,18 +1562,11 @@ function QuestieTracker:UpdateFormatting()
     if TrackerLinePool.GetCurrentLine() and trackerLineWidth > 1 then
         local trackerVarsCombined = trackerLineWidth + trackerMarginRight
         TrackerLinePool.UpdateWrappedLineWidths(trackerLineWidth)
-        local trackerFontSizeQuest = Questie.db.profile.trackerFontSizeQuest
         local margins = TrackerUtils:GetTrackerMargins()
         local questMarginLeft, objectiveMarginLeft = margins.quest, margins.objective
-        local questItemButtonSize = margins.itemButtonSize
 
         TrackerLinePool.UpdateObjectiveLines(function(line)
-            if line.questHasSecondaryQIB then
-                -- The objective line belongs to a quest with two quest items, so we need to add extra padding to account for the second QIB
-                _UpdateLineWidth(line, objectiveMarginLeft + questItemButtonSize)
-            else
-                _UpdateLineWidth(line, objectiveMarginLeft)
-            end
+            _UpdateLineWidth(line, objectiveMarginLeft)
         end)
 
         QuestieTracker:UpdateWidth(trackerVarsCombined)
@@ -1714,21 +1574,13 @@ function QuestieTracker:UpdateFormatting()
         -- Expand all objective line labels to the full available tracker width. Since widths are not updated during combat (only text is via UpdateQuestLines),
         -- giving lines the maximum width here prevents text cutoff until the next full Update().
         TrackerLinePool.UpdateObjectiveLines(function(line)
-            local effectiveMarginLeft = objectiveMarginLeft
-            if line.questHasSecondaryQIB then
-                effectiveMarginLeft = objectiveMarginLeft + questItemButtonSize
-            end
-            local margin = effectiveMarginLeft + trackerMarginRight
+            local margin = objectiveMarginLeft + trackerMarginRight
             line.label:SetWidth(trackerBaseFrame:GetWidth() - margin)
-            line:SetWidth(line.label:GetWidth() + effectiveMarginLeft)
+            line:SetWidth(line.label:GetWidth() + objectiveMarginLeft)
         end)
 
         TrackerLinePool.UpdateQuestTitleLines(function(line)
-            local margin = questMarginLeft + (line.questHasSecondaryQIB and (questItemButtonSize + 2) or 0)
-            line.label:SetWidth(trackerBaseFrame:GetWidth() - margin - trackerMarginRight)
-            line:SetWidth(line.label:GetWidth() + margin)
-
-            trackerLineWidth = math_max(trackerLineWidth, line.label:GetUnboundedStringWidth() + margin)
+            trackerLineWidth = math_max(trackerLineWidth, _LayoutQuestTitle(line, questMarginLeft))
         end)
         QuestieTracker:UpdateHeight()
         TrackerQuestFrame:Update()
@@ -1747,6 +1599,7 @@ end
 
 function QuestieTracker:UpdateWidth(trackerVarsCombined)
     -- Only grow during each layout pass; narrower rows must not resize the whole tracker again.
+    trackerVarsCombined = math_max(trackerVarsCombined, questItemMinWidth)
     if requestedWidth and trackerVarsCombined <= requestedWidth then
         return
     end
@@ -1790,6 +1643,10 @@ function QuestieTracker:UpdateWidth(trackerVarsCombined)
         if trackerWidthCheck > trackerWidthByRatio then
             trackerWidthCheck = trackerWidthByRatio
         end
+    end
+
+    if Questie.db.char.isTrackerExpanded or not headerShown then
+        trackerWidthCheck = math_max(trackerWidthCheck, questItemMinWidth)
     end
 
     trackerBaseFrame:SetWidth(trackerWidthCheck)
