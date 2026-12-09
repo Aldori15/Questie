@@ -772,13 +772,19 @@ end
 function _MapIconTooltip:GetObjectiveTooltip(icon)
     local tooltips = {}
     local iconData = icon.data
-    local text = QuestieLib:GetObjectiveDescription(iconData.ObjectiveData)
-    local color = QuestieLib:GetRGBForObjective(iconData.ObjectiveData)
-    if iconData.ObjectiveData.Needed then
-        if iconData.ObjectiveData.Type == "spell" and iconData.ObjectiveData.spawnList[iconData.ObjectiveTargetId].ItemId then
-            text = color .. tostring(QuestieDB.QueryItemSingle(iconData.ObjectiveData.spawnList[iconData.ObjectiveTargetId].ItemId, "name"))
-        elseif iconData.ObjectiveData.HasCounter ~= false then
-            text = color .. tostring(iconData.ObjectiveData.Collected) .. "/" .. tostring(iconData.ObjectiveData.Needed) .. " " .. text
+    local objective = iconData.ObjectiveData
+    local description = QuestieLib:GetObjectiveDescription(objective)
+    local text = description
+    local color = QuestieLib:GetRGBForObjective(objective)
+    -- A local pin carries the live objective type, which can differ from the quest database.
+    local objectiveData = iconData.QuestData and iconData.QuestData.ObjectiveData
+    local canonicalObjective = objectiveData and objectiveData[iconData.ObjectiveIndex]
+    local isEvent = objective.Type == "event" or (canonicalObjective and canonicalObjective.Type == "event")
+    if objective.Needed then
+        if objective.Type == "spell" and objective.spawnList[iconData.ObjectiveTargetId].ItemId then
+            text = color .. tostring(QuestieDB.QueryItemSingle(objective.spawnList[iconData.ObjectiveTargetId].ItemId, "name"))
+        elseif not isEvent and objective.HasCounter ~= false then
+            text = color .. tostring(objective.Collected) .. "/" .. tostring(objective.Needed) .. " " .. text
         else
             text = color .. text
         end
@@ -796,22 +802,34 @@ function _MapIconTooltip:GetObjectiveTooltip(icon)
                         Questie.Debug(Questie.DEBUG_DEVELOP, "[_MapIconTooltip:GetObjectiveTooltip] No objective data for quest", quest.Id)
                         objectiveEntry = {} -- This will make "GetRGBForObjective" return default color
                     end
-                    local remoteColor = QuestieLib:GetRGBForObjective(objectiveEntry)
+                    local remoteText = description
+                    local remoteColor
+                    local fulfilled, required = objectiveEntry.fulfilled, objectiveEntry.required
+                    if isEvent then
+                        local finished = objectiveEntry.finished
+                        -- Some older senders only provide counters. A zero target cannot prove completion.
+                        if finished == nil and fulfilled and required and required > 0 then
+                            finished = fulfilled >= required
+                        end
+                        if objectiveEntry.status == "F" then finished = false end
+                        local progress = finished == nil and {} or {Collected = finished and 1 or 0, Needed = 1}
+                        remoteColor = QuestieLib:GetRGBForObjective(progress)
+                        if finished then
+                            remoteText = remoteText .. " " .. l10n("(") .. l10n("Complete") .. l10n(")")
+                        end
+                    else
+                        remoteColor = QuestieLib:GetRGBForObjective(objectiveEntry)
+                        if objective.HasCounter ~= false and fulfilled and required then
+                            remoteText = tostring(fulfilled) .. "/" .. tostring(required) .. " " .. remoteText
+                        end
+                    end
                     local colorizedPlayerName = " (" .. playerColor .. playerName .. "|r" .. remoteColor .. ")|r"
 
                     if objectiveEntry.status == "F" then
                         colorizedPlayerName = colorizedPlayerName .. " |cFFFF4444[" .. l10n("Failed") .. "]|r"
                     end
 
-                    local remoteText = QuestieLib:GetObjectiveDescription(iconData.ObjectiveData)
-
-                    if iconData.ObjectiveData.HasCounter ~= false and objectiveEntry and objectiveEntry.fulfilled and objectiveEntry.required then
-                        local fulfilled = objectiveEntry.fulfilled;
-                        local required = objectiveEntry.required;
-                        remoteText = remoteColor .. tostring(fulfilled) .. "/" .. tostring(required) .. " " .. remoteText .. colorizedPlayerName;
-                    else
-                        remoteText = remoteColor .. remoteText .. colorizedPlayerName;
-                    end
+                    remoteText = remoteColor .. remoteText .. colorizedPlayerName
                     local partyMemberTip = {
                         [remoteText] = {},
                     }
@@ -824,7 +842,7 @@ function _MapIconTooltip:GetObjectiveTooltip(icon)
             end
             -- Don't label the objective with the local player's name when it belongs to a
             -- party member and the local player doesn't have the quest themselves.
-            if anotherPlayer and (not iconData.ObjectiveData.IsPartyObjective) then
+            if anotherPlayer and not objective.IsPartyObjective then
                 local name = UnitName("player");
                 local _, playerClass = UnitClass("player")
                 local _, _, _, argbHex = GetClassColor(playerClass)
@@ -837,7 +855,7 @@ function _MapIconTooltip:GetObjectiveTooltip(icon)
     -- For a party member's objective the local player doesn't have, skip the unattributed
     -- objective line; the per-player lines above already cover it. Keep it as a fallback if
     -- no party lines were added, so the tooltip is never empty.
-    if (not iconData.ObjectiveData.IsPartyObjective) or (#tooltips == 0) then
+    if not objective.IsPartyObjective or #tooltips == 0 then
         local t = {
             [text] = {},
         }

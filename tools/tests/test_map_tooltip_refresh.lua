@@ -41,6 +41,7 @@ local function setup()
         end,
     } end}}
     env.QuestieCompat = {HBDPins = pins, WorldMapFrame = map, C_Map = {},
+        GetClassColor = function() return 1, 1, 1, "FFFFFFFF" end,
         SetupTooltip = function(icon) return icon.miniMapIcon and env.GameTooltip or env.WorldMapTooltip end}
     module("QuestieLib").AddonPath = "Interface/AddOns/Questie-335/"
     module("QuestieLib").Maxdist = function() return 0 end
@@ -133,6 +134,64 @@ for _, mini in ipairs({false, true}) do
     equal(tip.owners, 2, "refresh bypasses the show throttle")
     s.controller.RefreshQuest(99)
     equal(tip.owners, 2, "unlisted quests do not rebuild a tooltip")
+end
+
+-- Event pins can be rendered from party data alone or shared with the local quest.
+for _, mini in ipairs({false, true}) do
+    local s = setup()
+    local icon = s.icon(1, mini)
+    local objective = icon.data.ObjectiveData
+    icon.data.Type, objective.Type = "event", "event"
+    objective.Description = "Scout the mine"
+    objective.Needed = 1
+    local remote = {finished = false, fulfilled = 0, required = 1}
+    s.modules.QuestieComms.GetQuest = function() return {Bob = {[1] = remote}} end
+    local tip = mini and s.env.GameTooltip or s.env.WorldMapTooltip
+    local function excludes(text)
+        assert(not table.concat(tip.lines or {}, "\n"):find(text, 1, true), "unexpected tooltip text " .. text)
+    end
+
+    s.show(icon)
+    contains(tip, "Scout the mine (|cFFFFFFFFBob")
+    excludes("0/1")
+    excludes("(Complete)")
+
+    remote = {finished = true}
+    s.controller.RefreshQuest(1)
+    contains(tip, "Scout the mine (Complete) (|cFFFFFFFFBob")
+    excludes("1/1")
+
+    remote = {fulfilled = 1, required = 1}
+    s.controller.RefreshQuest(1)
+    contains(tip, "Scout the mine (Complete) (|cFFFFFFFFBob")
+    excludes("1/1")
+
+    remote = {finished = false, fulfilled = 1, required = 1}
+    s.controller.RefreshQuest(1)
+    excludes("(Complete)")
+    remote = {fulfilled = 0, required = 0}
+    s.controller.RefreshQuest(1)
+    excludes("(Complete)")
+    excludes("0/0")
+
+    remote = {finished = true, status = "F"}
+    s.controller.RefreshQuest(1)
+    contains(tip, "[Failed]")
+    excludes("(Complete)")
+
+    objective.IsPartyObjective = false
+    objective.Type = "log"
+    icon.data.QuestData = {ObjectiveData = {{Type = "event"}}}
+    s.modules.QuestiePlayer.currentQuestlog[1] = true
+    s.modules.QuestLogCache.TryGetQuest = function() return true end
+    s.env.UnitName = function() return "Alice" end
+    s.env.UnitClass = function() return "Mage", "MAGE" end
+    remote = {finished = true, fulfilled = 1, required = 1}
+    s.controller.RefreshQuest(1)
+    contains(tip, "Scout the mine (|cFFFFFFFFAlice")
+    contains(tip, "Scout the mine (Complete) (|cFFFFFFFFBob")
+    excludes("0/1")
+    excludes("1/1")
 end
 
 -- Never revive a closed tooltip, a reused owner, a hidden icon or another consumer's tooltip.

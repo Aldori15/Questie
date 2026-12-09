@@ -494,11 +494,13 @@ _ProcessQueue = function(queue, index, generation)
                 local needed, reported, drawSpecials = _CollectIndices(questId)
                 local signature = _GetDrawSignature(needed, reported, drawSpecials)
                 local entry = drawnByQuest[questId]
-                if signature and entry and entry.signature == signature and _HasAllIcons(entry) then
-                    if MapIconTooltip.RefreshQuest then MapIconTooltip.RefreshQuest(questId) end
-                else
+                if not (signature and entry and entry.signature == signature and _HasAllIcons(entry)) then
                     _ClearQuest(questId)
                     if signature then _DrawQuest(questId, generation, needed, reported, drawSpecials, signature) end
+                end
+                -- A local quest pin can still show party progress even when no party pin is needed.
+                if generation == processingGeneration and MapIconTooltip.RefreshQuest then
+                    MapIconTooltip.RefreshQuest(questId)
                 end
             end)
             local success, err = coroutine.resume(worker)

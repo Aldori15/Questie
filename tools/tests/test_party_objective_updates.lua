@@ -239,6 +239,27 @@ end
 
 do
     local s = setup()
+    local quest, remote = s.quest(62)
+    quest.ObjectiveData[1] = {Type = "event", Coordinates = {[12] = {{40.56, 82.26}}}}
+    quest.Objectives[1] = {Type = "event", Completed = false}
+    s.modules.QuestLogCache.questLog_DO_NOT_MODIFY[62] = {objectives = {{finished = false}}}
+    s.update()
+    equal(s.active(62), 0, "local exploration pin covers the whole party")
+
+    local refreshedCompletion
+    s.modules.MapIconTooltip.RefreshQuest = function(id)
+        equal(id, 62, "party progress refreshes the hovered quest")
+        refreshedCompletion = remote[1].finished
+    end
+    remote[1].finished = true
+    s.party:ScheduleUpdate(62)
+    s.drain()
+    equal(refreshedCompletion, true, "new party completion reaches an open tooltip on the local pin")
+    equal(s.active(62), 0, "tooltip refresh does not add a duplicate party pin")
+end
+
+do
+    local s = setup()
     local quest, remote = s.quest(3)
     quest.SpecialObjectives = {{Id = 31, Type = "item", Description = "Linked", RealObjectiveIndex = 1},
         {Id = 32, Type = "item", Description = "Unlinked"}}
