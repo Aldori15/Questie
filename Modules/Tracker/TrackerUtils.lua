@@ -1,6 +1,6 @@
 ---@class TrackerUtils
 local TrackerUtils = QuestieLoader:CreateModule("TrackerUtils")
-local QuestieWaypoints = QuestieLoader:ImportModule("QuestieWaypoints")
+local MapIconFlash = QuestieLoader:ImportModule("MapIconFlash")
 -------------------------
 --Import QuestieTracker modules.
 -------------------------
@@ -29,21 +29,12 @@ local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 local l10n = QuestieLoader:ImportModule("l10n")
 
 --- COMPATIBILITY ---
-local C_Timer = QuestieCompat.C_Timer
 local GetQuestLogTitle = QuestieCompat.GetQuestLogTitle
 local GetQuestLogIndexByID = QuestieCompat.GetQuestLogIndexByID
 local WorldMapFrame = QuestieCompat.WorldMapFrame
 
 local tinsert = table.insert
 
-local function _RefreshWorldMapPins()
-    if QuestieCompat.HBDPins and QuestieCompat.HBDPins.UpdateWorldMap then
-        QuestieCompat.HBDPins.UpdateWorldMap(true)
-    end
-end
-
-local objectiveFlashTicker
-local objectiveFlashRestore
 local categoryNameCache = {}
 local shortcutButtons = {LeftButton = "left", RightButton = "right"}
 local shortcutSettings = {
@@ -142,95 +133,6 @@ function TrackerUtils:ShowQuestOnMap(quest)
     self:ShowFinisherOnMap(quest)
 end
 
-local function _FlashMapFrames(frames)
-    if objectiveFlashRestore then objectiveFlashRestore() end
-
-    local targets, hidden, patrolData = {}, {}, {}
-    for _, frame in pairs(frames) do
-        if not frame.miniMapIcon and frame.data then
-            targets[frame] = {data = frame.data, width = frame:GetWidth(), height = frame:GetHeight()}
-            patrolData[frame.data] = true
-        end
-    end
-    if not next(targets) then return end
-
-    local function HideIcon(frameName)
-        local icon = _G[frameName]
-        if icon and not icon.miniMapIcon and not targets[icon] and icon:IsShown() then
-            hidden[icon] = icon.data
-            icon._hidden_by_flash = true
-            icon:Hide()
-        end
-    end
-    for _, framelist in pairs(QuestieMap.questIdFrames) do
-        for _, frameName in pairs(framelist) do HideIcon(frameName) end
-    end
-    for _, entries in pairs(QuestieMap.manualFrames or {}) do
-        for _, framelist in pairs(entries) do
-            for _, frameName in pairs(framelist) do HideIcon(frameName) end
-        end
-    end
-
-    local function RestoreSizes()
-        for frame, target in pairs(targets) do
-            if not target.restored then
-                if frame.data == target.data then
-                    frame:SetWidth(target.width)
-                    frame:SetHeight(target.height)
-                end
-                target.restored = true
-            end
-        end
-    end
-    local ticker
-    local function RestoreFlash()
-        if objectiveFlashTicker ~= ticker then return end
-        ticker:Cancel()
-        RestoreSizes()
-        for frame, data in pairs(hidden) do
-            if frame.data == data and frame._hidden_by_flash then
-                frame._hidden_by_flash = nil
-                frame:Show()
-            end
-        end
-        objectiveFlashTicker, objectiveFlashRestore = nil, nil
-        if QuestieWaypoints.SetSolo then QuestieWaypoints.SetSolo(nil) end
-        _RefreshWorldMapPins()
-    end
-
-    if QuestieWaypoints.SetSolo then QuestieWaypoints.SetSolo(patrolData) end
-    local flashW, growing, flashDone, finishing = 1, true, 0, false
-    ticker = C_Timer.NewTicker(0.065, function()
-        if objectiveFlashTicker ~= ticker or finishing then return end
-        for frame, target in pairs(targets) do
-            if frame.data == target.data then
-                frame:SetWidth(target.width + flashW)
-                frame:SetHeight(target.height + flashW)
-            end
-        end
-        if growing then
-            flashW = flashW + (16 - flashW) / 2 + 0.06
-            if flashW >= 9.5 then growing = false end
-        else
-            flashW = flashW - 2
-            if flashW < 1 then
-                growing = true
-                flashDone = flashDone + 1
-                if flashDone == 2 then
-                    finishing = true
-                    C_Timer.After(0.1, function()
-                        if objectiveFlashTicker ~= ticker then return end
-                        ticker:Cancel()
-                        RestoreSizes()
-                    end)
-                    C_Timer.After(0.5, RestoreFlash)
-                end
-            end
-        end
-    end)
-    objectiveFlashTicker, objectiveFlashRestore = ticker, RestoreFlash
-end
-
 ---@param objective table The table provided by QuestieDB.GetQuest(questId).Objectives[objective]
 function TrackerUtils:FlashObjective(objective)
     self:FlashObjectives({objective})
@@ -246,7 +148,7 @@ function TrackerUtils:FlashObjectives(objectives)
             end
         end
     end
-    _FlashMapFrames(frames)
+    MapIconFlash.FlashFrames(frames)
 end
 
 ---@param quest table The table provided by QuestieDB.GetQuest(questId)
@@ -256,7 +158,7 @@ function TrackerUtils:FlashFinisher(quest)
         local frame = _G[frameName]
         if frame then frames[frame] = frame end
     end
-    _FlashMapFrames(frames)
+    MapIconFlash.FlashFrames(frames)
 end
 
 ---@param button string

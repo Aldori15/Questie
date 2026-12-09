@@ -18,6 +18,7 @@ local function setup()
     s.char = {TrackerHiddenQuests = {}, TrackerHiddenObjectives = {}, collapsedQuests = {}, AutoUntrackedQuests = {}}
     env.Questie = {db = {profile = {}, char = s.char}, Debug = noop, SendMessage = noop}
     env.QuestLogListScrollFrame = {ScrollBar = {}}
+    env.InCombatLockdown = function() return s.combat end
     env.IsAddOnLoaded = function() return false end
     local timer = {}
     function timer.NewTicker(interval, callback)
@@ -33,7 +34,9 @@ local function setup()
             for _, icon in ipairs(s.icons) do if icon.offMap then icon.texture:Hide() end end
         end},
         WorldMapFrame = {Show = function() s.mapShows = s.mapShows + 1 end,
-            SetMapID = function(_, id) s.mapId = id end},
+            SetMapID = function(_, id) s.mapId = id end,
+            GetMapID = function() return s.mapId end,
+            IsShown = function() return s.mapShows > 0 end},
         LibUIDropDownMenu = {Create_UIDropDownMenu = function() return {} end, CloseDropDownMenus = noop}}
     setmetatable(module("l10n"), {__call = function(_, text) return text end})
     module("QuestieLib").GetColoredQuestName = function(_, id) return "Quest " .. id end
@@ -104,6 +107,8 @@ local function setup()
         else assert(loadfile(path, "t", env))() end
     end
     loadModule("Modules/Quest/Lifecycle/QuestLifecycle.lua")
+    loadModule("Modules/Map/MapIconFlash.lua")
+    loadModule("Modules/Journey/JourneyMap.lua")
     loadModule("Modules/Tracker/TrackerUtils.lua")
     loadModule("Modules/Tracker/TrackerMenu.lua")
     s.lifecycle, s.utils, s.menu = modules.QuestLifecycle, modules.TrackerUtils, modules.TrackerMenu
@@ -111,7 +116,7 @@ local function setup()
         self.time = self.time + 0.1
         for i = 1, #self.timers do
             local ticker = self.timers[i]
-            if not ticker.cancelled then ticker.callback() end
+            if not ticker.cancelled then ticker.callback(ticker) end
         end
         for i = #self.afters, 1, -1 do
             if self.afters[i].due <= self.time + 1e-6 then table.remove(self.afters, i).callback() end
@@ -331,4 +336,102 @@ do
     equal(extra.width, 16, "quest focus cleanup restores all selected icons")
     groups = groups + 1
 end
-print("Tracker Show on Map: " .. groups .. " groups passed (menus, ownership, visibility, nearest map and flash races)")
+do
+    local s = setup()
+    local flash = s.modules.MapIconFlash
+    s.shared.UiMapID = 1012
+    s.other.UiMapID, s.other._loaded = 1012, true
+    assert(flash.OpenMapAndFlash({s.shared}, 1012), "queued target opens the world map")
+    equal(s.other.shown, true, "waiting for queued pins does not hide unrelated icons")
+    s:step()
+    equal(s.other.shown, true, "unloaded pin does not start an animation")
+    s.shared._loaded = true
+    s:step()
+    equal(s.other.shown, false, "only the ready journey pin is highlighted")
+    s.mapId = 1040
+    s:step()
+    equal(s.other.shown, true, "changing maps restores nearby icons")
+    equal(s.shared.width, 16, "changing maps restores the pin size")
+    groups = groups + 1
+end
+do
+    local s = setup()
+    local flash = s.modules.MapIconFlash
+    s.shared.UiMapID = 1012
+    flash.OpenMapAndFlash({s.shared}, 1012)
+    local oldWait = s.timers[1]
+    s.utils:FlashObjective(s.first)
+    assert(oldWait.cancelled, "Tracker replaces Journey's pending request")
+    oldWait.callback(oldWait)
+    equal(#s.timers, 2, "cancelled Journey callback cannot replace Tracker's flash")
+    s:finish()
+
+    s.shared._loaded = nil
+    flash.OpenMapAndFlash({s.shared}, 1012)
+    s.shared.data = {Id = 999}
+    s.shared._loaded = true
+    s:step()
+    equal(s.shared.width, 16, "new owner of a queued frame is not flashed")
+    equal(s.other.shown, true, "recycled targets cannot hide unrelated icons")
+    groups = groups + 1
+end
+do
+    local s = setup()
+    local map = s.modules.QuestieMap
+    local journey = s.modules.JourneyMap
+    local starter, finisher, completedObjective = s:icon(100), s:icon(100), s:icon(100)
+    starter.UiMapID, starter._loaded, starter.data.Type = 1040, true, "available"
+    finisher.UiMapID, finisher._loaded, finisher.data.Type = 1012, true, "complete"
+    s.shared.UiMapID, s.shared._loaded, s.shared.data.ObjectiveData = 1014, true, s.first
+    completedObjective.UiMapID, completedObjective._loaded = 1001, true
+    completedObjective.data.ObjectiveData = s.completed
+    s.modules.QuestieDB.IsComplete = function() return s.quest.state end
+    map.ShowNPC = function() error("existing quest pins should be reused") end
+    s.quests[100] = nil
+
+    local action = assert(journey.GetQuestMapAction(s.quest, {}))
+    action()
+    equal(s.mapId, 1040, "available quest opens its starter map")
+    assert(s.solo[starter.data], "the starter pin flashes")
+    s.quests[100] = s.quest
+    action()
+    equal(s.mapId, 1014, "open details reevaluate active quest and skip completed objectives")
+    assert(s.solo[s.shared.data], "the remaining objective pin flashes")
+    s.quest.state = 1
+    action()
+    equal(s.mapId, 1012, "turn-in-ready quest opens its finisher map")
+    assert(s.solo[finisher.data], "the finisher pin flashes")
+    s:finish()
+    groups = groups + 1
+end
+do
+    local s = setup()
+    local journey, map = s.modules.JourneyMap, s.modules.QuestieMap
+    s.quests[100] = nil
+    s.quest.Starts = {GameObject = {31}}
+    s.modules.QuestieDB.QueryObjectSingle = function(id, field)
+        if id == 31 and field == "spawns" then return {[12] = {{50, 50}}} end
+    end
+    local note = s:icon(900)
+    note.UiMapID, note._loaded = 1012, true
+    local frames = map.questIdFrames[900]
+    map.questIdFrames[900] = nil
+    map.ShowObject = function(_, id, ...)
+        equal(id, 31, "missing quest pins fall back to their object starter")
+        equal(select(7, ...), true, "fallback uses a Journey pin")
+        map.manualFrames = {any = {[-id] = frames}}
+    end
+    local action = assert(journey.GetQuestMapAction(s.quest, {}))
+    action()
+    equal(s.mapId, 1012, "fallback opens the manual pin's map")
+    assert(s.solo[note.data], "fallback flashes the signed manual pin")
+    s:finish()
+    local messages = 0
+    s.env.Questie.Print = function() messages = messages + 1 end
+    s.combat = true
+    action()
+    equal(messages, 1, "combat failure reports why the map could not open")
+    equal(s.mapShows, 1, "combat does not reopen the map")
+    groups = groups + 1
+end
+print("Tracker and Journey Show on Map: " .. groups .. " groups passed (navigation, pin ownership, and flash races)")

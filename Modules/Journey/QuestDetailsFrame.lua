@@ -29,6 +29,7 @@ local ServerProgress = QuestieLoader:ImportModule("QuestieServerProgress")
 local QuestXP = QuestieLoader:ImportModule("QuestXP")
 local OptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
 local EntityData = QuestieLoader:ImportModule("JourneyEntityData")
+local JourneyMap = QuestieLoader:ImportModule("JourneyMap")
 
 local AceGUI = LibStub("AceGUI-3.0")
 local stringrep = string.rep
@@ -562,6 +563,17 @@ function QuestDetailsFrame:Draw(container, quest)
         container:AddChild(_CreateLabel(Questie:Colorize(l10n("Doable") .. l10n(": "), "yellow") .. eligibilityText, true))
     end
 
+    local finisher = _GetCompatibleFinisher(quest)
+    local showOnMap = JourneyMap.GetQuestMapAction(quest, finisher)
+    if showOnMap then
+        local button = AceGUI:Create("Button")
+        button:SetFullWidth(true)
+        button:SetText(l10n("Show on Map"))
+        OptionsEngine:StyleActionButton(button)
+        button:SetCallback("OnClick", showOnMap)
+        container:AddChild(button)
+    end
+
     local obj = AceGUI:Create("Label")
     obj:SetText(_QuestieJourney:CreateObjectiveText(quest.Description))
     obj:SetFullWidth(true)
@@ -892,8 +904,6 @@ function QuestDetailsFrame:Draw(container, quest)
     end
 
     QuestieJourneyUtils:Spacer(container)
-
-    local finisher = _GetCompatibleFinisher(quest)
 
     if finisher.NPC then
         local endNPCGroup = AceGUI:Create("InlineGroup")

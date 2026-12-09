@@ -12,8 +12,8 @@ local _QuestieJourney = QuestieJourney.private
 local QuestieJourneyUtils = QuestieLoader:ImportModule("QuestieJourneyUtils")
 ---@type QuestieSearch
 local QuestieSearch = QuestieLoader:ImportModule("QuestieSearch")
----@type QuestieMap
-local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
+---@type JourneyMap
+local JourneyMap = QuestieLoader:ImportModule("JourneyMap")
 ---@type ThreadLib
 local ThreadLib = QuestieLoader:ImportModule("ThreadLib")
 ---@type QuestieDB
@@ -68,7 +68,6 @@ end
 
 local EntityData = QuestieLoader:ImportModule("JourneyEntityData")
 local Player = QuestieLoader:ImportModule("QuestiePlayer")
-local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 local ServerProgress = QuestieLoader:ImportModule("QuestieServerProgress")
 
 local queryByKind = {
@@ -192,23 +191,6 @@ local function QuestSection(parent, title, ids)
     end
 end
 
-local function IsPinned(id)
-    local frames = QuestieMap.manualFrames and QuestieMap.manualFrames["any"]
-    return frames and frames[id] ~= nil
-end
-
-local function SetPinned(id, shown)
-    if not shown then
-        QuestieMap:UnloadManualFrames(id)
-    elseif not IsPinned(id) then
-        if id > 0 then
-            QuestieMap:ShowNPC(id, nil, nil, nil, nil, nil, nil, nil, true)
-        else
-            QuestieMap:ShowObject(-id, nil, nil, nil, nil, nil, nil, true)
-        end
-    end
-end
-
 local mapJob
 local function MapButton(parent, ids, refresh, width)
     if #ids == 0 then return end
@@ -216,7 +198,7 @@ local function MapButton(parent, ids, refresh, width)
     if width then button:SetRelativeWidth(width) else button:SetFullWidth(true) end
     OptionsEngine:StyleActionButton(button)
     local function AllPinned()
-        for _, id in ipairs(ids) do if not IsPinned(id) then return false end end
+        for _, id in ipairs(ids) do if not JourneyMap.IsPinned(id) then return false end end
         return true
     end
     local function UpdateText()
@@ -228,17 +210,19 @@ local function MapButton(parent, ids, refresh, width)
         if mapJob then return end
         local shown = not AllPinned()
         if #ids == 1 then
-            SetPinned(ids[1], shown)
+            JourneyMap.SetPinned(ids[1], shown)
+            if shown then JourneyMap.ShowManualPins(ids) end
             UpdateText()
         else
             mapJob = true
             ThreadLib.Thread(function()
                 for index, id in ipairs(ids) do
-                    SetPinned(id, shown)
+                    JourneyMap.SetPinned(id, shown)
                     if index % 30 == 0 then coroutine.yield() end
                 end
             end, 0, nil, function()
                 mapJob = nil
+                if shown then JourneyMap.ShowManualPins(ids) end
                 if refresh then refresh() end
             end, "JourneyShowSources")
         end
@@ -274,14 +258,12 @@ local function AddSpawnLocations(parent, zones, id)
         else
             text = text .. "  (" .. zone.count .. ")"
         end
-        local uiMapId = ZoneDB:GetUiMapIdByAreaId(zone.id)
+        local uiMapId = JourneyMap.GetMapForZone(zone.id)
         if uiMapId then
             local link = AddWidget(parent, "InteractiveLabel", text)
             link:SetCallback("OnClick", function()
-                SetPinned(id, true)
-                local worldMap = QuestieCompat.WorldMapFrame
-                worldMap:Show()
-                worldMap:SetMapID(uiMapId)
+                JourneyMap.SetPinned(id, true)
+                JourneyMap.ShowManualPins({id}, uiMapId)
             end)
         else
             AddWidget(parent, "Label", text)

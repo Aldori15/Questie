@@ -144,6 +144,7 @@ Modules\Map\Waypoints\WaypointGeometry.lua
 Modules\Map\Waypoints\WaypointRenderer.lua
 Modules\Map\Waypoints\QuestieWaypoints.lua
 Modules\Map\QuestieMap.lua
+Modules\Map\MapIconFlash.lua
 Modules\Map\MapIconVisibility.lua
 Modules\Map\QuestieMapUtils.lua
 #Modules\Map\HBDHooks.lua
@@ -184,6 +185,7 @@ Modules\Journey\QuestieJourney.lua
 Modules\Journey\QuestieJourneyPrivates.lua
 Modules\Journey\QuestieJourneyUtils.lua
 Modules\Journey\QuestieJourneyFactions.lua
+Modules\Journey\JourneyMap.lua
 Modules\Journey\History.lua
 Modules\Journey\QuestieJourneyShare.lua
 Modules\Journey\QuestDetailsFrame.lua

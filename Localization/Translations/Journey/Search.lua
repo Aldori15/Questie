@@ -254,6 +254,18 @@ local searchLocales = {
         ["zhCN"] = "结束以下任务",
         ["zhTW"] = "結束下列任務",
     },
+    ["Can't open the map while in combat. Open it manually."] = {
+        ["enUS"] = true,
+        ["deDE"] = "Die Karte kann im Kampf nicht geöffnet werden. Öffne sie manuell.",
+        ["esES"] = "No se puede abrir el mapa durante el combate. Ábrelo manualmente.",
+        ["esMX"] = "No se puede abrir el mapa durante el combate. Ábrelo manualmente.",
+        ["frFR"] = "Impossible d’ouvrir la carte en combat. Ouvrez-la manuellement.",
+        ["koKR"] = "전투 중에는 지도를 열 수 없습니다. 직접 여세요.",
+        ["ptBR"] = "Não é possível abrir o mapa em combate. Abra-o manualmente.",
+        ["ruRU"] = "В бою нельзя открыть карту автоматически. Откройте её вручную.",
+        ["zhCN"] = "战斗中无法自动打开地图。请手动打开。",
+        ["zhTW"] = "戰鬥中無法自動開啟地圖。請手動開啟。",
+    },
     ["Remove from Map"] = {
         ["ptBR"] = "Remover do mapa",
         ["ruRU"] = "Удалить с карты",

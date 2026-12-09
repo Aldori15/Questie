@@ -138,11 +138,14 @@ db.GetItemDroprate = function() return {12.5} end
 db.IsFriendlyToPlayer = function() return true end
 db.IsRepeatable = function() return false end
 db.IsDoableVerbose = function() return nil, false end
+module("QuestieMap").GetFramesForQuest = function() return {} end
+module("MapIconFlash").GetTargetMap = function() end
 local search = module("QuestieSearch")
 search.LastResult = {query = "", quest = {}, npc = {}, object = {}, item = {}}
 search.ByID = function(_, id)
     search.LastResult = {query = id, quest = {[id] = true}, npc = {[id] = true}, object = {[id] = true}, item = {[id] = true}}
 end
+loadModule("Modules/Journey/JourneyMap.lua")
 loadModule("Modules/Journey/QuestDetailsFrame.lua")
 loadModule("Modules/Journey/JourneyEntityData.lua")
 loadModule("Modules/Journey/QuestieSearchResults.lua")
@@ -405,7 +408,18 @@ local map = module("QuestieMap")
 map.manualFrames = {any = {}}
 map.ShowNPC = function(_, id, ...)
     equal(select(8, ...), true, "Journey's item source creates a Journey pin")
-    map.manualFrames.any[id] = true
+    map.manualFrames.any[id] = {"TestJourneyPin"}
+end
+env.TestJourneyPin = {}
+local manualMapOpens = 0
+env.InCombatLockdown = noop
+module("MapIconFlash").GetTargetMap = function(frames)
+    if frames.TestJourneyPin then return 1429 end
+end
+module("MapIconFlash").OpenMapAndFlash = function(frames, mapId)
+    equal(frames.TestJourneyPin, env.TestJourneyPin, "Journey flashes its existing manual pin")
+    equal(mapId, 1429, "item source opens the selected map")
+    manualMapOpens = manualMapOpens + 1
 end
 map.UnloadManualFrames = function(_, id) map.manualFrames.any[id] = nil end
 local itemDetails = create(nil, "SimpleGroup")
@@ -416,10 +430,12 @@ assert(sourceLink:GetText():find("12.50%", 1, true), "source shows drop rate")
 local mapButton = assert(widgets.Button)
 equal(mapButton:GetText(), "Show on Map", "individual item source starts unpinned")
 mapButton:Fire("OnClick")
-equal(map.manualFrames.any[6], true, "source button shows that NPC on the map")
+assert(map.manualFrames.any[6], "source button shows that NPC on the map")
+equal(manualMapOpens, 1, "new pins open and flash their map")
 equal(mapButton:GetText(), "Remove from Map", "source button reflects pin state")
 mapButton:Fire("OnClick")
 equal(map.manualFrames.any[6], nil, "source button removes that NPC from the map")
+equal(manualMapOpens, 1, "removing pins leaves the map alone")
 tooltipShown = true
 sourceLink:Fire("OnClick")
 equal(tooltipShown, false, "source hover tooltip hidden")
