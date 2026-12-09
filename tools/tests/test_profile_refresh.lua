@@ -17,7 +17,16 @@ env.UnitName, env.GetRealmName = function() return "Tester" end, function() retu
 env.UnitClass, env.UnitRace = function() return "Warrior", "WARRIOR" end, function() return "Human", "Human" end
 env.UnitFactionGroup = function() return "Alliance" end
 env.GetCVar, env.GetLocale = function() return "" end, function() return "enUS" end
-env.bit = bit or bit32 or {band = noop}
+env.bit = bit or bit32 or {
+    band = function(a, b)
+        local result, place = 0, 1
+        for _ = 1, 32 do
+            if a % 2 == 1 and b % 2 == 1 then result = result + place end
+            a, b, place = math.floor(a / 2), math.floor(b / 2), place * 2
+        end
+        return result
+    end,
+}
 local frames = {}
 local methods = {}
 for _, name in ipairs({"RegisterEvent", "UnregisterEvent", "SetFrameStrata", "SetFrameLevel", "EnableMouse", "ClearAllPoints"}) do
