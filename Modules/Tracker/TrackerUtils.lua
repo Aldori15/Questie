@@ -30,7 +30,6 @@ local l10n = QuestieLoader:ImportModule("l10n")
 
 --- COMPATIBILITY ---
 local C_Timer = QuestieCompat.C_Timer
-local C_Map = QuestieCompat.C_Map
 local GetQuestLogTitle = QuestieCompat.GetQuestLogTitle
 local GetQuestLogIndexByID = QuestieCompat.GetQuestLogIndexByID
 local WorldMapFrame = QuestieCompat.WorldMapFrame
@@ -45,7 +44,7 @@ end
 
 local objectiveFlashTicker
 local objectiveFlashRestore
-local zoneCache = {}
+local categoryNameCache = {}
 local shortcutButtons = {LeftButton = "left", RightButton = "right"}
 local shortcutSettings = {
     "trackerbindOpenQuestLog", "trackerbindUntrack", "trackerbindShareQuest", "trackerbindSetTomTom",
@@ -410,46 +409,23 @@ function TrackerUtils:GetCompletionText(quest)
     end
 end
 
-local function GetLocalizedZoneNameFromLookup(zoneId)
-    for _, zone in pairs(l10n.zoneLookup) do
-        if zone[zoneId] then
-            return l10n(zone[zoneId])
-        end
-    end
-end
-
 ---@param zoneId number?
 ---@param fallback string? @Stable grouping key when used by the tracker.
 ---@return string
 function TrackerUtils:GetZoneNameByID(zoneId, fallback)
-    if type(zoneId) == "number" and zoneId > 0 then
-        if zoneCache[zoneId] == nil then
-            local zoneName = GetLocalizedZoneNameFromLookup(zoneId) or C_Map.GetAreaInfo(zoneId)
-            if not zoneName then
-                local dungeonName = ZoneDB:GetLocalizedDungeonName(zoneId)
-                zoneName = dungeonName and l10n(dungeonName)
-            end
-            if not zoneName then
-                Questie.Debug(Questie.DEBUG_CRITICAL, "[GetZoneNameByID]: Unable to find a zone name for zoneId", zoneId)
-            end
-            zoneCache[zoneId] = zoneName or false
-        end
-        if zoneCache[zoneId] then return zoneCache[zoneId] end
-    end
-
-    return fallback or l10n("Unknown Zone")
+    return ZoneDB.GetZoneName(zoneId, fallback)
 end
 
 ---@param catId number Catagory ID number
 ---@return string CatagoryName Catagory Name (Localized) or "Unknown Category"
 function TrackerUtils:GetCategoryNameByID(catId)
-    if zoneCache[catId] then
-        return zoneCache[catId]
+    if categoryNameCache[catId] then
+        return categoryNameCache[catId]
     end
 
     if type(catId) == "number" and catId < 0 and type(l10n.questCategoryLookup[catId]) == "string" then
-        zoneCache[catId] = l10n(l10n.questCategoryLookup[catId])
-        return zoneCache[catId]
+        categoryNameCache[catId] = l10n(l10n.questCategoryLookup[catId])
+        return categoryNameCache[catId]
     end
 
     return "Unknown Category"

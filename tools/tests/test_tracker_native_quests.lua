@@ -90,6 +90,7 @@ module("QuestieMap").GetNearestQuestSpawn = function(_, quest) assert(not quest.
 module("QuestieCombatQueue").Queue = noop
 module("CommsVisibility").ScheduleSnapshot = noop
 module("AutoRoute").ScheduleUpdate = noop
+loadModule("Database/Zones/zoneDB.lua")
 loadModule("Modules/Tracker/TrackerData.lua")
 loadModule("Modules/Tracker/TrackerUtils.lua")
 loadModule("Modules/Tracker/Sorter/Sorter.lua")

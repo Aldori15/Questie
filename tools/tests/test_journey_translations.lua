@@ -98,14 +98,22 @@ end
 
 env.LibStub = function() return {} end
 env.QuestieCompat = {UiMapData = {[5] = {name = "Westfall"}}}
-env.C_Map = {
-    GetAreaInfo = function(id) if id == 3 then return "Nom de carte déjà traduit" end end,
+env.QuestieCompat.C_Map = {
+    GetAreaInfo = function(id)
+        if id == 1 then return "English compatibility name" end
+        if id == 3 then return "Nom de carte déjà traduit" end
+    end,
     GetMapInfo = function(id) if id == 4 then return {name = "Westfall"} end end,
 }
 l10n.zoneLookup = {{[1] = "Westfall"}}
+l10n.zoneCategoryLookup = {[5] = {[7] = "Blackrock Depths"}}
 local zoneDB = module("ZoneDB")
-zoneDB.private = {dungeons = {[2] = {"The Deadmines"}}}
-zoneDB.GetAreaIdByUiMapId = function(_, id) if id == 101 then return 1 end end
+zoneDB.private = {dungeons = {[2] = {"The Deadmines", 8}}, uiMapIdToAreaId = {[101] = 1}}
+compile(read("Database/Zones/zoneDB.lua"), "@Database/Zones/zoneDB.lua")()
+env.Questie.db.profile.debugEnabled = false
+zoneDB:Initialize()
+env.Questie.db.profile.debugEnabled = true
+env.Questie.ShouldPrintDebug = function() return false end
 module("QuestieJourney").zoneMap = {[1] = {}, [3] = {}, [6] = {}}
 for _, file in ipairs({"QuestieJourneyUtils.lua", "JourneyBrowser.lua"}) do
     local path = "Modules/Journey/" .. file
@@ -117,6 +125,10 @@ local westfall = l10n("Westfall")
 assert(westfall ~= "Westfall", "Expected a translated zone name")
 assert(zones:GetZoneName(1) == westfall and zones:GetZoneName(101) == westfall, "Area and UI map names localize")
 assert(zones:GetZoneName(2) == l10n("The Deadmines"), "Dungeon names localize")
+assert(zoneDB.GetZoneName(1) == westfall, "Area-only lookup also prefers Questie's translation")
+assert(zoneDB.GetZoneName(7) == l10n("Blackrock Depths"), "Dungeon category names localize")
+assert(zoneDB.GetZoneName(8) == l10n("The Deadmines"), "Alternative dungeon areas resolve")
+assert(zoneDB.GetZoneName(101, "Unknown Zone") == "Unknown Zone", "Tracker does not reinterpret area IDs")
 assert(zones:GetZoneName(4) == westfall and zones:GetZoneName(5) == westfall, "Known map fallback names localize")
 assert(zones:GetZoneName(6) == l10n("Unknown Zone"), "Unknown zones use the localized fallback")
 assert(browser.Zone(6) == nil, "Unknown zones do not get a tab")
@@ -124,6 +136,7 @@ assert(browser.Zone(3).title == "Nom de carte déjà traduit", "Already localize
 assert(browser.Zone(1).title == westfall, "Zone tabs display the translated name")
 l10n:SetUILocale("enUS")
 assert(browser.Zone(1).title == "Westfall", "Zone labels follow the selected Questie locale")
+assert(zoneDB.GetZoneName(1) == "Westfall", "Cached area names follow the selected Questie locale")
 assert(#warnings == 0, table.concat(warnings, "\n"))
 local count = 0
 for _ in pairs(keys) do count = count + 1 end

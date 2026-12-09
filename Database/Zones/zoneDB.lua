@@ -169,6 +169,59 @@ function ZoneDB:GetLocalizedDungeonName(areaId)
     return nil
 end
 
+local areaNames = {}
+local areaOrMapNames = {}
+
+local function FindZoneName(areaId)
+    for _, lookup in ipairs({l10n.zoneLookup or {}, l10n.zoneCategoryLookup or {}}) do
+        for _, zones in pairs(lookup) do
+            if zones[areaId] then return zones[areaId] end
+        end
+    end
+
+    local dungeon = dungeons[areaId] or dungeons[alternativeDungeonAreaIdToDungeonAreaId[areaId]]
+    return dungeon and dungeon[1]
+end
+
+---Returns the zone name in the Questie UI locale when available.
+---@param areaId number?
+---@param fallback string? Stable grouping label for unknown tracker zones.
+---@param allowUiMapId boolean? Journey also receives UI map IDs.
+---@return string
+function ZoneDB.GetZoneName(areaId, fallback, allowUiMapId)
+    if type(areaId) ~= "number" or areaId <= 0 then
+        return fallback or l10n("Unknown Zone")
+    end
+
+    -- Cache source names so changing the Questie UI language also changes cached labels.
+    local names = allowUiMapId and areaOrMapNames or areaNames
+    local name = names[areaId]
+    if not name then
+        local resolvedId = areaId
+        name = FindZoneName(resolvedId)
+        if not name and allowUiMapId then
+            local success, mappedId = pcall(ZoneDB.GetAreaIdByUiMapId, ZoneDB, areaId)
+            if success and mappedId then
+                resolvedId = mappedId
+                name = FindZoneName(resolvedId)
+            end
+        end
+
+        name = name or (C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(resolvedId))
+        if not name and allowUiMapId then
+            local uiMapId = ZoneDB:GetUiMapIdByAreaId(resolvedId) or resolvedId
+            local map = C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(uiMapId)
+            local compatMap = QuestieCompat.UiMapData and QuestieCompat.UiMapData[uiMapId]
+            name = (map and map.name) or (compatMap and compatMap.name)
+        end
+        names[areaId] = name
+    end
+
+    if not name then return fallback or l10n("Unknown Zone") end
+    if l10n.translations and l10n.translations[name] then return l10n(name) end
+    return name
+end
+
 ---@param areaId AreaId
 ---@return boolean
 function ZoneDB.IsDungeonZone(areaId)

@@ -75,13 +75,13 @@ local function setup(mode, useCombatQueue)
     migrateSort()
     local localization = module("l10n")
     localization.zoneLookup = {{[100] = "Alpha"}}
+    localization.translations = {Alpha = true, Dungeon = true}
     localization.questCategoryLookup = {[-373] = "Jewelcrafting"}
     setmetatable(localization, {__call = function(_, text) return "Localized " .. text end})
+    module("ZoneDB").private = {dungeons = {[400] = {"Dungeon"}}}
+    loadModule("Database/Zones/zoneDB.lua", env)
     module("ZoneDB").GetUiMapIdByAreaId = function(_, id)
         return ({[100] = 1000, [200] = 2000, [300] = 3000})[id]
-    end
-    module("ZoneDB").GetLocalizedDungeonName = function(_, id)
-        return id == 400 and "Dungeon" or nil
     end
     module("QuestiePlayer").currentQuestlog = s.quests
     module("QuestieDB").HasQuestData = function(id) return s.quests[id] ~= nil end

@@ -121,6 +121,7 @@ modules.JourneyEntityData.Start = noop
 modules.JourneyEntityData.Color = function() return 1, 1, 1 end
 
 assert(loadfile("Modules/Map/InstanceLocations.lua", "t", env))()
+assert(loadfile("Database/Zones/zoneDB.lua", "t", env))()
 for _, file in ipairs({"QuestieJourney", "QuestieJourneyUtils", "JourneyBrowser", "JourneyList", "JourneyWindow"}) do
     assert(loadfile("Modules/Journey/" .. file .. ".lua", "t", env))()
 end
