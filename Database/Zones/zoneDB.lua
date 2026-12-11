@@ -147,6 +147,11 @@ function ZoneDB:GetDungeonLocation(areaId)
     return nil
 end
 
+local function LocalizeZoneName(name)
+    if l10n.translations and l10n.translations[name] then return l10n(name) end
+    return name
+end
+
 ---@param areaId AreaId
 ---@return string?
 function ZoneDB:GetLocalizedDungeonName(areaId)
@@ -163,8 +168,8 @@ function ZoneDB:GetLocalizedDungeonName(areaId)
     end
 
     if dungeonName then
-        -- The Questie DB has an entry for the area being a dungeon. We still prefer the Blizzard name if found.
-        return C_Map.GetAreaInfo(areaId) or dungeonName
+        -- The 3.3.5 map shim can return an English lookup name.
+        return LocalizeZoneName(C_Map.GetAreaInfo(areaId) or dungeonName)
     end
     return nil
 end
@@ -218,8 +223,7 @@ function ZoneDB.GetZoneName(areaId, fallback, allowUiMapId)
     end
 
     if not name then return fallback or l10n("Unknown Zone") end
-    if l10n.translations and l10n.translations[name] then return l10n(name) end
-    return name
+    return LocalizeZoneName(name)
 end
 
 ---@param areaId AreaId
