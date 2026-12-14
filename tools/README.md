@@ -139,9 +139,10 @@ entry, the point stays unresolved. The report records skipped POIs under
 Hellfire Peninsula trigger from the creature export and checks the SmartAI
 and spell chain before adding the Fel Spark hint.
 
-Optional travel hints include reviewed player vehicle summons and the two
-quest-specific departures in `npc_taxi.cpp`. Inspect `guideCoverage.extra.flights`
-for the departure NPC, spell evidence and any changed source bindings.
+Optional travel hints include reviewed vehicle summons, quest portals and the two
+quest-specific departures in `npc_taxi.cpp`. Temporary portals point to the NPC
+who opens them. Inspect `guideCoverage.extra.flights` for the departure NPC or
+object, spell evidence and any changed source bindings.
 
 Run `python -B tools/report_quest_guide_history.py` with `QUESTIE_TEST_LUA`
 configured and PR #166 in local Git history to compare the pre-merge, merge

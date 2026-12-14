@@ -905,7 +905,8 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
     summoned_finishers = _summoned_quest_finishers(
         quests, objects, npcs, _rows(scripts), condition_rows, quest_relations)
     flights = flight_guides.derive(quests, npcs, spell_rows, condition_rows,
-                                   _rows(scripts), _rows(gossip_options), _rows(spell_scripts), source_root)
+                                   _rows(scripts), _rows(gossip_options), _rows(spell_scripts), source_root,
+                                   objects, _rows(npc_spellclick_rows))
     source_items = {int(key): row for key, row in item_sources.items()}
     focuses, goobers = defaultdict(set), defaultdict(set)
     for entry, obj in objects.items():
@@ -990,8 +991,8 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
                                      "itemId": item, "objectId": obj, "creatureId": actor})
         travel_keys = set()
         for hint in flights["guides"].get(quest_id, ()):
-            kind, npc = hint[5][0]
-            key = (hint[2], hint[3], kind, npc)
+            kind, entry = hint[5][0]
+            key = (hint[2], hint[3], kind, entry)
             hints[key] = hint
             travel_keys.add(key)
         if hints:

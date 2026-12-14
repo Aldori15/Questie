@@ -1,7 +1,7 @@
-"""Prove optional quest flight hints from bound gossip actions.
+"""Prove optional quest travel hints from bound gossip actions and portals.
 
 Gossip text is not destination evidence: some AC options have swapped labels.
-Only follow actual player-targeted taxi actions and quest-state conditions.
+Only follow reviewed transport actions and quest-state conditions.
 """
 
 from collections import defaultdict
@@ -62,9 +62,71 @@ def _vehicle_trip(npc, spell_id, spells, creatures, custom):
         return {"questId": quest, "triggerSpell": trigger, "vehicleId": vehicle}
 
 
+def _portal(objects, spells, bindings, entry, spell_id, quest, teleport, script=None):
+    obj, spell = objects.get(entry, {}), spells.get(spell_id, {})
+    # SpellEffects.cpp reads the teleport and quest from the two fixed effect values.
+    return (number(obj, "type") == 22 and number(obj, "Data0") == spell_id
+            and not obj.get("ScriptName") and not obj.get("AIName")
+            and bindings.get(spell_id, set()) == ({script} if script else set())
+            and number(spell, "Effect1") == 77 and number(spell, "EffectImplicitTargetA1") == 25
+            and number(spell, "EffectDieSides1") == number(spell, "EffectDieSides2") == 1
+            and number(spell, "EffectBasePoints1") + 1 == teleport
+            and number(spell, "EffectBasePoints2") + 1 == quest
+            and number(spells.get(teleport, {}), "Effect1") == 5)
+
+
+def _timed_departure(npc, row, lists, predicates, objects, creatures, spells, bindings):
+    reviewed = {
+        28160: (2816000, 0, [(72, 0, 7), (134, 50860, 1), (1, 0, 1), (50, 190488, 8)]),
+        28914: (2891400, 2, [(1, 0, 7), (11, 53097, 1)]),
+        32346: (3234600, 2, [(81, 0, 1), (1, 0, 21), (11, 60904, 1), (1, 1, 1),
+                           (50, 193948, 8), (81, 1, 1)]),
+    }
+    if npc not in reviewed or number(row, "target_type") != 1:
+        return None
+    key, mode, expected = reviewed[npc]
+    steps = lists.get(key, {})
+    if (number(row, "action_param1") != key or number(row, "action_param2") != mode
+            or len(steps) != len(expected)):
+        return None
+    for index, action in enumerate(expected):
+        step = steps.get(index, {})
+        if ((key, 9, index) in predicates or number(step, "event_chance") != 100
+                or any(number(step, field) for field in ("event_type", "event_phase_mask", "event_flags", "link"))
+                or tuple(number(step, field) for field in ("action_type", "action_param1", "target_type")) != action):
+            return None
+    proof = {"rule": "timedDeparture", "actionListId": key}
+    if npc == 28160:
+        spell = spells.get(50860, {})
+        if (50860 not in bindings and number(spell, "Effect1") == 28
+                and number(spell, "EffectMiscValue1") == 28192 and number(creatures.get(28192, {}), "VehicleId")
+                and number(objects.get(190488, {}), "Data5") == 12521):
+            return {**proof, "questId": 12521, "spellId": 50860, "vehicleId": 28192}
+    elif npc == 28914:
+        spell = spells.get(53097, {})
+        if (53097 not in bindings and number(spell, "Effect1") == 50 and number(spell, "EffectMiscValue1") == 191155
+                and _portal(objects, spells, bindings, 191155, 53099, 12757, 53098, "spell_portal_effect_acherus")):
+            return {**proof, "questId": 12757, "spellId": 53097, "portalId": 191155}
+    elif _portal(objects, spells, bindings, 193948, 60900, 13369, 60901, "spell_q13369_fate_up_against_your_will"):
+        return {**proof, "questId": 13369, "spellId": 60900, "portalId": 193948}
+
+
+def _moonglade_portal(row, spells, creatures, bindings, clicks):
+    force, summon, teleport = (spells.get(i, {}) for i in (57536, 57535, 57654))
+    return (number(row, "action_type") == 134 and number(row, "action_param1") == 57536
+            and number(row, "target_type") == 19 and number(row, "target_param1") == 30630
+            and not bindings.keys() & {57536, 57535, 57654}
+            and number(force, "Effect1") == 140 and number(force, "EffectTriggerSpell1") == 57535
+            and number(summon, "Effect1") == 28 and number(summon, "EffectMiscValue1") == 32790
+            and number(creatures.get(32790, {}), "npcflag") & 16777216
+            and any(number(c, "npc_entry") == 32790 and number(c, "spell_id") == 57654
+                    and number(c, "cast_flags") == 1 and not number(c, "user_type") for c in clicks)
+            and number(teleport, "Effect1") == 5 and number(teleport, "EffectImplicitTargetA1") == 1)
+
+
 def derive(quests, creatures, spells, conditions, scripts, gossip_options,
-           spell_scripts=(), source_root=None):
-    """Return generic NPC hints, proof paths and explicitly unsupported candidates.
+           spell_scripts=(), source_root=None, objects=None, clicks=()):
+    """Return optional departure hints, proof paths and explicitly unsupported candidates.
 
     Conditions 9/28/47 identify accepted quest states. Rewarded-only
     prerequisites and arbitrary gossip labels do not establish a quest flight.
@@ -80,16 +142,33 @@ def derive(quests, creatures, spells, conditions, scripts, gossip_options,
         elif source == 22:
             action_predicates.add((number(row, "SourceEntry"), number(row, "SourceId"),
                                    number(row, "SourceGroup") - 1))
-    custom_spells = {abs(number(row, "spell_id")) for row in spell_scripts if row.get("ScriptName")}
-    actions = defaultdict(dict)
+    objects = objects or {}
+    custom_spells = defaultdict(set)
+    for row in spell_scripts:
+        if row.get("ScriptName"):
+            custom_spells[abs(number(row, "spell_id"))].add(row["ScriptName"])
+    actions, lists = defaultdict(dict), defaultdict(dict)
     for row in scripts:
         if number(row, "source_type") == 0:
             actions[number(row, "entryorguid")][number(row, "id")] = row
+        elif number(row, "source_type") == 9:
+            lists[number(row, "entryorguid")][number(row, "id")] = row
     guides, evidence, omissions = defaultdict(dict), [], []
 
     def add_hint(quest, npc):
         description = describe_guide("Speak with %s", ("monster", npc, creatures[npc]))
         guides[quest][npc] = {**description, 2: 5, 4: 0, 5: [["monster", npc]]}
+
+    for quest, entry, spell, teleport in ((13188, 193053, 58420, 58421), (13189, 193052, 58418, 58419)):
+        if quest not in quests:
+            continue
+        if not _portal(objects, spells, custom_spells, entry, spell, quest, teleport):
+            omissions.append({"questIds": [quest], "reason": "unprovedQuestPortal"})
+            continue
+        description = describe_guide("Interact with %s", ("object", entry, objects[entry]))
+        guides[quest][entry] = {**description, 2: 3, 4: 0, 5: [["object", entry]]}
+        evidence.append({"questId": quest, "rule": "questPortal", "objectId": entry,
+                         "spellId": spell, "teleportSpellId": teleport})
 
     # npc_taxi's quest gates and corresponding OnGossipSelect actions +5 and +15.
     if source_root and (10340 in quests or 10652 in quests):
@@ -163,9 +242,10 @@ def derive(quests, creatures, spells, conditions, scripts, gossip_options,
                 omit("unprovedFlightGossipBinding")
                 continue
             selected = menus.get((menu, option))
+            moonglade = (npc, menu, option) == (30630, 9991, 0)
             if (not selected or number(selected, "OptionType") != 1
                     or not number(selected, "OptionNpcFlag") & number(actor, "npcflag")
-                    or number(selected, "ActionMenuID") or number(selected, "BoxCoded")
+                    or number(selected, "ActionMenuID") != (9992 if moonglade else 0) or number(selected, "BoxCoded")
                     or number(selected, "BoxMoney")):
                 omit("unsupportedFlightGossipOption")
                 continue
@@ -187,7 +267,17 @@ def derive(quests, creatures, spells, conditions, scripts, gossip_options,
                     reason = "conditionalFlightAction"
                     break
                 action = number(row, "action_type")
-                if action in (11, 52):
+                if action == 80:
+                    trip = _timed_departure(npc, row, lists, action_predicates, objects, creatures, spells, custom_spells)
+                    if not trip:
+                        reason = "unsupportedFlightActionChain"
+                        break
+                    flights.append({"actionId": identity, "actionType": action, **trip})
+                elif moonglade and _moonglade_portal(row, spells, creatures, custom_spells, clicks):
+                    flights.append({"actionId": identity, "actionType": action, "questId": 13073,
+                                    "rule": "summonedPortal", "spellId": 57536, "portalCreatureId": 32790,
+                                    "teleportSpellId": 57654})
+                elif action in (11, 52):
                     if number(row, "target_type") != 7:
                         reason = "flightDoesNotTargetInvoker"
                         break
@@ -211,8 +301,6 @@ def derive(quests, creatures, spells, conditions, scripts, gossip_options,
                         flights.append({"actionId": identity, "actionType": action,
                                         "spellId": spell_id, "taxiPathId": paths[0]})
                 elif action not in (0, 1, 72):
-                    # Do not assume timed lists, target handoffs or other side
-                    # effects are equivalent to a direct flight interaction.
                     reason = "unsupportedFlightActionChain"
                     break
                 link = number(row, "link")

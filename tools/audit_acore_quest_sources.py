@@ -90,7 +90,8 @@ def guide_spell_fields(row):
                 row[f"EffectImplicitTarget{side}_{index}"] = value
     result = {f"{prefix}{i}": int(metadata_reader.get_numbered_spell_field(row, prefix, i) or 0)
               for prefix in ("Effect", "EffectMiscValue", "EffectMiscValueB", "EffectTriggerSpell", "EffectItemType", "EffectApplyAuraName",
-                             "EffectImplicitTargetA", "EffectImplicitTargetB") for i in range(1, 4)}
+                             "EffectImplicitTargetA", "EffectImplicitTargetB", "EffectBasePoints",
+                             "EffectDieSides") for i in range(1, 4)}
     result.update({f"Reagent{i}": int(metadata_reader.get_numbered_spell_field(row, "Reagent", i) or 0)
                    for i in range(1, 9)})
     result["RequiresSpellFocus"] = int(row.get("RequiresSpellFocus") or 0)

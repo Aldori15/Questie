@@ -11,6 +11,70 @@ import acore_quest_guides as guides
 
 
 class FlightGuideTests(unittest.TestCase):
+    def test_static_portal_requires_matching_quest_and_teleport(self):
+        portal = {"type": 22, "Data0": 58420, "name": "Portal to Stormwind"}
+        spell = {"Effect1": 77, "EffectImplicitTargetA1": 25, "EffectBasePoints1": 58420,
+                 "EffectBasePoints2": 13187, "EffectDieSides1": 1, "EffectDieSides2": 1}
+        spells = {58420: spell, 58421: {"Effect1": 5}}
+
+        def packet():
+            return guides.derive_extra_guide_packet({13188: {}, 13189: {}}, {}, {193053: portal},
+                                                    spells, [], [], {}, {})
+
+        self.assertEqual(packet()["optional"], {"13188": [1]})
+        self.assertEqual(packet()["flights"]["guides"][13188][0][5], [["object", 193053]])
+        spell["EffectBasePoints2"] = 13188
+        self.assertFalse(packet()["guides"])
+        spell["EffectBasePoints2"] = 13187
+        spells[58421]["Effect1"] = 0
+        self.assertFalse(packet()["guides"])
+
+    def departure_args(self, npc, menu, quest):
+        actor = {"AIName": "SmartAI", "gossip_menu_id": menu, "npcflag": 1, "name": "Guide"}
+        condition = {"SourceTypeOrReferenceId": 15, "SourceGroup": menu, "SourceEntry": 0,
+                     "ConditionTypeOrReference": 28, "ConditionValue1": quest}
+        root = {"entryorguid": npc, "source_type": 0, "id": 0, "event_type": 62,
+                "event_param1": menu, "event_param2": 0, "event_chance": 100}
+        option = {"MenuID": menu, "OptionID": 0, "OptionType": 1, "OptionNpcFlag": 1}
+        return [{quest: {}}, {npc: actor}, {}, [condition], [root], [option], []]
+
+    def test_orbaz_requires_bound_portal_and_unconditional_timed_list(self):
+        args = self.departure_args(28914, 9769, 12757)
+        args[4][0].update(action_type=80, action_param1=2891400, action_param2=2, target_type=1)
+        args[4].extend([{"entryorguid": 2891400, "source_type": 9, "id": index, "event_chance": 100,
+                         "action_type": action, "action_param1": param, "target_type": target}
+                        for index, action, param, target in [(0, 1, 0, 7), (1, 11, 53097, 1)]])
+        args[2].update({53097: {"Effect1": 50, "EffectMiscValue1": 191155}, 53098: {"Effect1": 5},
+                        53099: {"Effect1": 77, "EffectImplicitTargetA1": 25, "EffectBasePoints1": 53097,
+                                "EffectBasePoints2": 12756, "EffectDieSides1": 1, "EffectDieSides2": 1}})
+        args[6].append({"spell_id": 53099, "ScriptName": "spell_portal_effect_acherus"})
+
+        def derive():
+            return flights.derive(*args, objects={191155: {"type": 22, "Data0": 53099}})["guides"]
+
+        self.assertEqual(derive()[12757][0][5], [["monster", 28914]])
+        args[3].append({"SourceTypeOrReferenceId": 22, "SourceEntry": 2891400, "SourceId": 9, "SourceGroup": 2})
+        self.assertFalse(derive())
+        args[3].pop()
+        args[4][-1]["target_type"] = 7
+        self.assertFalse(derive())
+        args[4][-1]["target_type"] = 1
+        args[6].clear()
+        self.assertFalse(derive())
+
+    def test_moonglade_requires_player_click_teleport(self):
+        args = self.departure_args(30630, 9991, 13073)
+        args[5][0]["ActionMenuID"] = 9992
+        args[4][0].update(action_type=134, action_param1=57536, target_type=19, target_param1=30630)
+        args[1][32790] = {"npcflag": 16777216}
+        args[2].update({57536: {"Effect1": 140, "EffectTriggerSpell1": 57535},
+                        57535: {"Effect1": 28, "EffectMiscValue1": 32790},
+                        57654: {"Effect1": 5, "EffectImplicitTargetA1": 1}})
+        click = {"npc_entry": 32790, "spell_id": 57654, "cast_flags": 1}
+        self.assertIn(13073, flights.derive(*args, clicks=[click])["guides"])
+        click["cast_flags"] = 0
+        self.assertFalse(flights.derive(*args, clicks=[click])["guides"])
+
     def test_scripted_departure_requires_reviewed_cpp_binding_and_taxi_path(self):
         source = Mock()
         source.read_text.return_value = "abc"
