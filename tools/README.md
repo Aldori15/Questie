@@ -129,6 +129,22 @@ locations when a fixed endpoint is unsuitable. Reviewed complex scripts require
 matching behavior fingerprints; changed or ambiguous cases remain in guide
 coverage without copying legacy coordinates. Eligibility calculations are unchanged.
 
+The generator reads `WorldMapArea.dbc` beside `AreaGroup.dbc`. It uses the
+map and zone from that file to place single-point outdoor event POIs for quests
+without another guide or standard objective. Without a matching world map
+entry, the point stays unresolved. The report records skipped POIs under
+`guideCoverage.eventPois.omissions`. The Living Flare event uses the
+Hellfire Peninsula trigger from the creature export and checks the SmartAI
+and spell chain before adding the Fel Spark hint.
+
+Run `python -B tools/report_quest_guide_history.py` with `QUESTIE_TEST_LUA`
+configured and PR #166 in local Git history to compare the pre-merge, merge
+and working databases. It writes `tools/reports/quest-guide-audit.json` and
+does not regenerate databases. The comparison checks for event coordinates,
+hint slots and referenced entities across both factions and phases 1 and 9.
+It does not establish coordinate equivalence or prove that a different guide
+covers the same quest stage.
+
 ```powershell
 Invoke-QuestiePython tools/generate_acore_quest_base.py generate `
     --acore-source $acoreSource --spell-sql $spellSql `

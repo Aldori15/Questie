@@ -1,9 +1,4 @@
-"""Reviewed quest guidance for summons whose positions follow a player item.
-
-The coordinates belong to the item-use area, never to permanent spirit spawns.
-This deliberately bounded proof covers Fel Spirits; changed spell/script chains
-require review instead of silently restoring coordinates from an older database.
-"""
+"""Source-verified guidance for player summons and their event destinations."""
 from collections import defaultdict
 import math
 from pathlib import Path
@@ -134,6 +129,41 @@ def _action(scripts, owner, event, action, first, phase=0, **fields):
                and float(row.get("event_chance", 100)) > 0
                and all(_number(row, key) == value for key, value in fields.items())
                for row in scripts)
+
+
+def living_flare(quest, item, creatures, spells, scripts, conditions, spawns, project):
+    """The detonator targets a generic trigger also used in Northrend."""
+    def check(valid, reason):
+        if not valid:
+            raise ValueError("Quest 11516 Living Flare requires source review: " + reason)
+
+    scripts, conditions = _rows(scripts), _rows(conditions)
+    check(_number(quest, "StartItem") == 34253 and _number(quest, "QuestSortID") == 3483
+          and quest.get("AreaDescription") and _number(item, "spellid1") == 44879
+          and _effect(spells.get(44879, {}), 28, 24916, 32), "summon or quest changed")
+    check(all(creatures.get(entry, {}).get("AIName") == "SmartAI" for entry in (22323, 24916))
+          and _action(scripts, 22323, 6, 11, 44877) and _entry_condition(conditions, 44877, 24916)
+          and _action(scripts, 24916, 8, 11, 44944, event_param1=44877)
+          and _action(scripts, 24916, 23, 28, 44880, event_param1=44944, event_param2=8, link=2)
+          and _action(scripts, 24916, 61, 11, 46196, id=2, link=3)
+          and _action(scripts, 24916, 61, 36, 24958, id=3, link=4)
+          and _action(scripts, 24916, 61, 22, 1, id=4), "spark or transformation changed")
+    check(_action(scripts, 24916, 60, 11, 44948, phase=1)
+          and _effect(spells.get(44948, {}), 3, 0, 7)
+          and _entry_condition(conditions, 44948, 24959)
+          and _action(scripts, 24916, 31, 11, 44947, phase=1, event_param1=44948)
+          and _effect(spells.get(44947, {}), 16, 11516, 27), "detonator or quest credit changed")
+    matches = [row for row in _rows(spawns) if (_number(row, "id") or _number(row, "id1")) == 24959
+               and _number(row, "map") == 530 and _number(row, "zoneId") == 3483]
+    check(len(matches) == 1 and _number(matches[0], "phaseMask") == 1, "ambiguous or missing gateway")
+    spawn = matches[0]
+    zone, point = project(spawn, quest)
+    check(zone == 3483 and point, "unmapped gateway")
+    label = "Kill Incandescent Fel Sparks after summoning your Living Flare"
+    return (typed([quest["AreaDescription"], {zone: [point]}]),
+            typed({2: 1, 3: label, 4: 0, 5: [["monster", 22323]]}),
+            {"questId": 11516, "rule": "livingFlare", "triggerGuid": _number(spawn, "guid"),
+             "creditSpell": 44947, "targetSpell": 44948, "spark": 22323})
 
 
 def derive(quests, items, spells, scripts, conditions, creature_spawns, area_groups, project_point):

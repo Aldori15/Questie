@@ -155,7 +155,7 @@ local function namedRecords(db, kind, records)
     return result
 end
 
-function Snapshot.capture(root, paths, context, emit)
+function Snapshot.loadFresh(root, paths, context)
     local env, modules = environment(root, paths, context)
     local db, corrections = env.QuestieDB, modules.QuestieCorrections
     assert(corrections and corrections.Initialize, "missing correction initializer")
@@ -175,7 +175,12 @@ function Snapshot.capture(root, paths, context, emit)
         local ok, err = coroutine.resume(thread)
         assert(ok, err)
     until coroutine.status(thread) == "dead"
+    return env, modules
+end
 
+function Snapshot.capture(root, paths, context, emit)
+    local env, modules = Snapshot.loadFresh(root, paths, context)
+    local db = env.QuestieDB
     local sections = {}
     for _, kind in ipairs({"quest", "npc", "object", "item"}) do
         assert(type(db[kind .. "Data"]) == "table", "base database not loaded: " .. kind)

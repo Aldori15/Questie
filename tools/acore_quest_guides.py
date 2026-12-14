@@ -61,6 +61,43 @@ def _point(value):
     return zone, list(point)
 
 
+def event_pois(quests, metadata, pois, points, covered, project):
+    """Only a single event marker is a destination. Never route to a polygon vertex or turn-in."""
+    events, locations = defaultdict(list), defaultdict(list)
+    for row in _rows(pois):
+        if number(row, "ObjectiveIndex") == 16:
+            events[number(row, "QuestID")].append(row)
+    for row in _rows(points):
+        locations[number(row, "QuestID"), number(row, "Idx1")].append(row)
+    packet = {"guides": {}, "evidence": [], "omissions": []}
+    for identity, markers in sorted(events.items()):
+        if identity in covered or identity not in quests:
+            continue
+        quest = quests[identity]
+        fields = metadata.get(identity, {})
+        marker = markers[0]
+        index = number(marker, "id")
+        coords = locations[identity, index]
+        description = str(quest.get("AreaDescription") or "").strip()
+        if len(markers) != 1 or len(coords) != 1 or number(coords[0], "Idx2") != 0:
+            reason = "ambiguousEventGeometry"
+        elif not (number(fields, "specialFlags") & 2) or any(fields.get("objectives") or ()) or not description:
+            reason = "notStandaloneEvent"
+        elif number(marker, "Floor") or number(marker, "MapID") not in (0, 1, 530, 571):
+            reason = "unsupportedEventMap"
+        else:
+            projected = _point(project(marker, coords[0]))
+            if projected:
+                zone, point = projected
+                packet["guides"][identity] = typed([description, {zone: [point]}])
+                packet["evidence"].append({"questId": identity, "rule": "singleEventPoi",
+                                           "poiId": index, "map": number(marker, "MapID")})
+                continue
+            reason = "unresolvedEventZone"
+        packet["omissions"].append({"questId": identity, "reason": reason})
+    return packet
+
+
 def derive_area_guide_packet(quest_templates, relation_rows, trigger_rows,
                              project_point, script_bindings=(), smart_scripts=(), script_credits=()):
     """Keep default area-trigger guides and report unsupported scripted cases."""

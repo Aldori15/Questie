@@ -9,6 +9,7 @@ import json
 import re
 from pathlib import Path
 import subprocess
+import struct
 from unittest.mock import patch
 
 import audit_acore_item_sources as shared
@@ -45,6 +46,7 @@ PRESERVED_FIELDS = ("triggerEnd", "childQuests", "inGroupWith", "extraObjectives
 # letter distributors, event quests and disputed eligibility rules stay separate.
 FACTION_STARTER_QUESTS = frozenset({687, 737, 1718, 1947, 1953, 2861, 5050, 7562, 8254})
 TABLE_KEYS = {
+    "quest_poi": ("QuestID", "id"), "quest_poi_points": ("QuestID", "Idx1", "Idx2"),
     "quest_template": ("ID",), "quest_template_addon": ("ID",), "item_template": ("entry",),
     "spell_dbc": ("ID",), "conditions": metadata_reader.CONDITION_KEY_COLUMNS,
     "disables": ("sourceType", "entry"),
@@ -106,6 +108,43 @@ def rotation_only_update(statement, table):
     return bool(values) and all(re.fullmatch(
         r"\s*`?rotation[0-3]`?\s*=\s*(?:SIN|COS)\s*\(\s*`?orientation`?\s*/\s*2\s*\)\s*",
         value, re.IGNORECASE) for value in values)
+
+
+def world_map_area_path(area_group_dbc):
+    if area_group_dbc:
+        path = Path(area_group_dbc).with_name("WorldMapArea.dbc")
+        if path.is_file():
+            return path
+
+
+def load_world_map_areas(path):
+    if not path:
+        return {}
+    data = path.read_bytes()
+    if len(data) < 20 or data[:4] != b"WDBC":
+        raise ValueError("Invalid WorldMapArea.dbc header")
+    count, fields, size, strings = struct.unpack_from("<4I", data, 4)
+    if not count or fields != 11 or size != 44 or len(data) != 20 + count * size + strings:
+        raise ValueError("Invalid WotLK WorldMapArea.dbc layout")
+    areas = {}
+    for offset in range(20, 20 + count * size, size):
+        key, map_id, zone = struct.unpack_from("<3I", data, offset)
+        if key in areas:
+            raise ValueError("Duplicate WorldMapArea.dbc ID")
+        areas[key] = (map_id, zone)
+    return areas
+
+
+def project_event_poi(marker, point, zone_maps, areas):
+    map_id = int(marker["MapID"])
+    area_map, zone = areas.get(int(marker["WorldMapAreaId"]), (None, 0))
+    if area_map != map_id or zone <= 0:
+        return None
+    ui = coordinates.zone_to_ui(zone, zone_maps)
+    if (zone_maps["ui_map_data"].get(ui, {}).get("instance") != map_id
+            and (map_id, zone) not in coordinates.ACORE_WORLD_RECT_OVERRIDES):
+        return None
+    return zone, coordinates.convert_world_to_zone(int(point["Y"]), int(point["X"]), zone, zone_maps, map_id=map_id)
 
 
 def project_escort_endpoint(node, spawn, quest, zone_maps):
@@ -175,7 +214,8 @@ def source_signature(source, spell_sql, spell_table, tool_candidates=None, creat
             "sourceFiles": {str(p.relative_to(source)): db_snapshot.file_hash(p) for p in sorted(paths)},
             "spellExport": {"path": str(spell_sql), "sha256": db_snapshot.file_hash(spell_sql), "table": spell_table},
             "summonGuideInputs": {name: {"path": str(path), "sha256": db_snapshot.file_hash(path)} if path else None
-                                  for name, path in (("creatureExport", creature_sql), ("areaGroupDbc", area_group_dbc))},
+                                  for name, path in (("creatureExport", creature_sql), ("areaGroupDbc", area_group_dbc),
+                                                     ("worldMapAreaDbc", world_map_area_path(area_group_dbc)))},
             "readers": {name: db_snapshot.file_hash(ROOT / "tools" / name) for name in readers},
             "mapInputs": {name: db_snapshot.file_hash(ROOT / name)
                           for name in ("Database/Zones/zoneTables.lua", "Compat/UiMapData.lua")},
@@ -646,6 +686,24 @@ def load_source(source, spell_sql, spell_table, signature, cache, refresh=False,
         guides.append_fishing_hints(extra_guides, eligible_templates, item_templates,
                                     rows("fishing_loot_template"), rows("reference_loot_template"), rows("item_loot_template"),
                                     rows("gameobject_template"), rows("gameobject_loot_template"))
+        covered = set(area_guides["guides"]) | set(escort_guides["guides"])
+        if 11516 in eligible_templates and 11516 not in covered:
+            event, hint, proof = summon_guides.living_flare(
+                eligible_templates[11516], item_templates.get(34253, {}),
+                {int(row["entry"]): row for row in rows("creature_template")}, complete_spells,
+                rows("smart_scripts"), rows("conditions"), summon_spawns,
+                lambda spawn, quest: project_escort_endpoint(spawn, spawn, quest, zone_maps))
+            area_guides["guides"][11516] = event
+            area_guides["evidence"].append(proof)
+            hints = extra_guides["guides"].setdefault(11516, {})
+            if hint not in hints.values():
+                hints[f"n:{len(hints) + 1}"] = hint
+                extra_guides["evidence"].append(proof)
+        world_areas = load_world_map_areas(world_map_area_path(area_group_dbc))
+        poi_guides = guides.event_pois(
+            eligible_templates, derived, rows("quest_poi"), rows("quest_poi_points"),
+            covered | set(extra_guides["guides"]),
+            lambda marker, point: project_event_poi(marker, point, zone_maps, world_areas))
         tool_index = compatibility.build_required_tool_index(item_templates, complete_spells)
     quests, tool_evidence = {}, {}
     for quest_id, fields in sorted(derived.items()):
@@ -670,6 +728,8 @@ def load_source(source, spell_sql, spell_table, signature, cache, refresh=False,
             row["s:triggerEnd"] = area_guides["guides"][quest_id]
         elif quest_id in escort_guides["guides"]:
             row["s:triggerEnd"] = escort_guides["guides"][quest_id]
+        elif quest_id in poi_guides["guides"]:
+            row["s:triggerEnd"] = poi_guides["guides"][quest_id]
         if quest_id in extra_guides["guides"]:
             row["s:extraObjectives"] = extra_guides["guides"][quest_id]
         if quest_id in templates:
@@ -697,7 +757,7 @@ def load_source(source, spell_sql, spell_table, signature, cache, refresh=False,
              "factionReputationRewards": faction_rewards, "objectiveCreditSources": credit_sources,
               "objectiveEventSources": event_sources,
               "questGuides": {"version": 1, "area": area_guides, "escort": escort_guides, "extra": extra_guides,
-                               "cppEvents": cpp, "cppCredits": cpp_credit_proofs,
+                               "eventPois": poi_guides, "cppEvents": cpp, "cppCredits": cpp_credit_proofs,
                                "scriptEvents": scripted, "requiredTools": tool_evidence},
               "objectiveSpellSources": {str(key): row for key, row in complete_spells.items()
                                         if any(metadata_reader.get_numbered_spell_field(row, "Effect", i) == 16

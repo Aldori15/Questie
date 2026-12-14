@@ -1,0 +1,89 @@
+"""Regression coverage for recovered event objectives and migration inventory."""
+import struct
+import unittest
+from unittest.mock import Mock
+
+from _test_paths import ADDON_ROOT
+import audit_acore_quest_sources as audit
+import report_quest_guide_history as history
+
+
+class GuideHistoryTests(unittest.TestCase):
+    def test_separate_partial_later_restored_and_excluded_changes(self):
+        event = {"triggerEnd": audit.typed(["Event", {1: [[10, 20]]}])}
+        hint = {"extraObjectives": audit.typed([{4: 0, 5: [["monster", 22323]]}])}
+        before = {q: {"Alliance1": {**event, **hint}} for q in range(1, 5)}
+        merged = {3: before[3]}
+        now = {1: {"Alliance1": event}, 2: before[2], 3: {"Alliance1": {"name": "Quest"}}}
+        result = history.compare(before, merged, now, {4})
+        cases = [q["cases"][0] for q in result["quests"]]
+        self.assertEqual([c["status"] for c in cases], ["partial-or-alternate", "restored", "missing", "excluded"])
+        self.assertEqual(cases[0]["missingSinceMerge"], ("hint:0:monster:22323",))
+        self.assertEqual(cases[2]["missingLater"], ("event", "hint:0:monster:22323"))
+
+
+class EventGuideTests(unittest.TestCase):
+    def test_world_map_area_uses_server_map_and_zone(self):
+        path = Mock()
+        data = struct.pack("<4s4I11I", b"WDBC", 1, 11, 44, 1, 465, 530, 3483, *([0] * 8)) + b"\0"
+        path.read_bytes.return_value = data
+        self.assertEqual(audit.load_world_map_areas(path), {465: (530, 3483)})
+        path.read_bytes.return_value = data[:-1]
+        with self.assertRaisesRegex(ValueError, "layout"):
+            audit.load_world_map_areas(path)
+
+    def test_only_single_explicit_outdoor_events_fill_gaps(self):
+        zones = audit.coordinates.parse_zone_maps(ADDON_ROOT)
+        quest = {"AreaDescription": "Escort OOX-17/TN to safety", "QuestSortID": 440}
+        marker = {"QuestID": 648, "ObjectiveIndex": 16, "id": 2, "MapID": 1, "WorldMapAreaId": 161}
+        point = {"QuestID": 648, "Idx1": 2, "Idx2": 0, "X": -8339, "Y": -4315}
+        fields = {"specialFlags": 2, "objectives": ((), (), ())}
+
+        def run(markers=(marker,), points=(point,), metadata=fields, covered=()):
+            return audit.guides.event_pois({648: quest}, {648: metadata}, markers, points, covered,
+                lambda m, p: audit.project_event_poi(m, p, zones, {161: (1, 440)}))["guides"]
+
+        self.assertEqual(run(), {648: audit.typed([quest["AreaDescription"], {440: [[59.37, 53.57]]}])})
+        for change in ({"ObjectiveIndex": -1}, {"MapID": 530}, {"Floor": 1}, {"id": 1}, {"WorldMapAreaId": 0}):
+            self.assertFalse(run(markers=[{**marker, **change}]))
+        self.assertFalse(run(points=[point, {**point, "Idx2": 1}]))
+        self.assertFalse(run(markers=[marker, marker]))
+        self.assertFalse(run(metadata={"specialFlags": 0}))
+        self.assertFalse(run(metadata={**fields, "objectives": (((123,),), (), ())}))
+        self.assertFalse(run(covered={648}))
+
+    def test_living_flare_credit_and_zone_are_required(self):
+        quest = {"StartItem": 34253, "QuestSortID": 3483, "AreaDescription": "Legion Gateway Destroyed"}
+        creatures = {k: {"AIName": "SmartAI"} for k in (22323, 24916)}
+        spells = {key: {"Effect1": effect, "EffectMiscValue1": entry, "EffectImplicitTargetA1": target}
+                  for key, effect, entry, target in [(44879, 28, 24916, 32), (44948, 3, 0, 7), (44947, 16, 11516, 27)]}
+        conditions = [{"SourceTypeOrReferenceId": 13, "SourceEntry": spell, "SourceGroup": 1,
+                       "ConditionTypeOrReference": 31, "ConditionValue1": 3, "ConditionValue2": entry}
+                      for spell, entry in ((44877, 24916), (44948, 24959))]
+        scripts = [{"entryorguid": 22323 if event == 6 else 24916, "event_type": event,
+                    "action_type": action, "action_param1": value, "target_type": 1, **options}
+                   for event, action, value, options in [
+                       (6, 11, 44877, {}), (8, 11, 44944, {"event_param1": 44877}),
+                       (23, 28, 44880, {"event_param1": 44944, "event_param2": 8, "link": 2}),
+                       (61, 11, 46196, {"id": 2, "link": 3}), (61, 36, 24958, {"id": 3, "link": 4}),
+                       (61, 22, 1, {"id": 4}), (60, 11, 44948, {"event_phase_mask": 1}),
+                       (31, 11, 44947, {"event_phase_mask": 1, "event_param1": 44948})]]
+        gateway = {"id": 24959, "guid": 97064, "zoneId": 3483, "map": 530, "phaseMask": 1,
+                   "position_x": 828.737, "position_y": 2509.1, "position_z": 294}
+        north = {**gateway, "map": 571, "zoneId": 3537}
+        zones = audit.coordinates.parse_zone_maps(ADDON_ROOT)
+
+        def run(spawns):
+            return audit.summon_guides.living_flare(quest, {"spellid_1": 44879}, creatures, spells,
+                scripts, conditions, spawns, lambda s, q: audit.project_escort_endpoint(s, s, q, zones))
+
+        event, hint, proof = run([north, gateway])
+        self.assertEqual(event, audit.typed([quest["AreaDescription"], {3483: [[58.68, 18.95]]}]))
+        self.assertEqual(hint["n:5"], audit.typed([["monster", 22323]]))
+        self.assertEqual(proof["triggerGuid"], 97064)
+        for spawns in ([north], [gateway, gateway]):
+            with self.assertRaisesRegex(ValueError, "gateway"):
+                run(spawns)
+        spells[44947]["EffectMiscValue1"] = 1
+        with self.assertRaisesRegex(ValueError, "credit"):
+            run([gateway])
