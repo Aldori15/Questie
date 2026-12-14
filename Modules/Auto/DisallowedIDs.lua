@@ -16,6 +16,7 @@ local acceptDisallowed = {
     [667] = true, -- Death From Below
     [731] = true, -- The Absent Minded Prospector
     [836] = true, -- Rescue OOX-09/HL!
+    [841] = true, -- Another Power Source?
     [863] = true, -- The Escape
     [898] = true, -- Free From the Hold
     [938] = true, -- Mist
