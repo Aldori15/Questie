@@ -5,12 +5,11 @@ local Player = QuestieLoader:ImportModule("QuestiePlayer")
 local Reputation = QuestieLoader:ImportModule("QuestieReputation")
 local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 local EntityData = QuestieLoader:ImportModule("JourneyEntityData")
-local InstanceLocations = QuestieLoader:ImportModule("InstanceLocations")
 local JourneyUtils = QuestieLoader:ImportModule("QuestieJourneyUtils")
 local Lib = QuestieLoader:ImportModule("QuestieLib")
 local l10n = QuestieLoader:ImportModule("l10n")
 
-local art = {[1] = "eastern_kingdoms", [2] = "kalimdor", [3] = "outland", [4] = "northrend", [5] = "dungeon"}
+local art = {[1] = "eastern_kingdoms", [2] = "kalimdor", [3] = "outland", [4] = "northrend", [5] = "dungeon", [10] = "raid"}
 local fallback = "Interface\\Icons\\INV_Misc_Map_01"
 local cities = {[1497] = true, [1519] = true, [1537] = true, [1637] = true, [1638] = true,
     [1657] = true, [3487] = true, [3557] = true, [3703] = true, [4395] = true}
@@ -46,9 +45,12 @@ end
 local function Overview(rows)
     local here = JourneyBrowser.Zone()
     if here then Source(rows, "zone", here.id, here.title, "here") end
-    local groups = {}
     local icons = Lib.AddonPath .. "Icons\\"
     local category = Journey.questCategoryKeys
+    local order = {
+        category.KALIMDOR, category.EASTERN_KINGDOMS, category.OUTLAND, category.NORTHREND,
+        category.DUNGEONS, category.BATTLEGROUNDS, category.RAIDS, category.CLASS, category.PROFESSIONS, category.EVENTS,
+    }
     local groupIcons = {
         [category.BATTLEGROUNDS] = icons .. "pvpquest.blp",
         [category.CLASS] = icons .. "weaponmaster.blp",
@@ -58,11 +60,10 @@ local function Overview(rows)
     local _, class = UnitClass("player")
     local classCoords = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
     if classCoords then groupIcons[category.CLASS] = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes" end
-    for id, title in pairs(Journey.continents) do
-        Source(groups, "group", id, title, art[id], groupIcons[id], id == category.CLASS and classCoords or nil)
+    for _, id in ipairs(order) do
+        local title = Journey.continents[id]
+        if title then Source(rows, "group", id, title, art[id], groupIcons[id], id == category.CLASS and classCoords or nil) end
     end
-    table.sort(groups, SortByText)
-    for _, row in ipairs(groups) do rows[#rows + 1] = row end
     Source(rows, "reputation", 0, REPUTATION or l10n("Quests by Faction"), "reputation")
     Source(rows, "raid", 0, l10n("Raid Quests"), "raid")
     Source(rows, "recommended", 0, RECOMMENDED or l10n("Available Quests"), nil, icons .. "available.blp")
@@ -301,7 +302,8 @@ local function History(rows, query, yieldWork)
                 rows[#rows + 1] = {key = "day:" .. entryDay, text = entryDay, header = true}
                 day = entryDay
             end
-            rows[#rows + 1] = {key = "entry:" .. index, text = label, entry = entry, kind = "history", note = date("%H:%M", entry.Timestamp)}
+            rows[#rows + 1] = {key = "entry:" .. index, text = label, entry = entry, kind = "history",
+                icon = entry.Event == "Note" and "Interface\\Icons\\INV_Misc_Note_03" or nil, note = date("%H:%M", entry.Timestamp)}
         end
         yieldWork()
     end
@@ -318,9 +320,7 @@ function JourneyBrowser.Build(source, collapsed, yieldWork)
             groups = CollectQuests({kind = "zone", id = DB:GetZoneOrSortForClass(select(2, UnitClass("player")))}, yieldWork)
         else
             for id, name in pairs(Journey.zones[source.id] or {}) do
-                local artName = art[source.id]
-                if source.id == category.DUNGEONS and InstanceLocations.IsRaidArea(id) then artName = "raid" end
-                Source(rows, "zone", id, name, artName)
+                Source(rows, "zone", id, name, art[source.id])
                 if not zoneLevels[id] then
                     local minimum, maximum
                     for questId in pairs(Journey.zoneMap[id] or {}) do

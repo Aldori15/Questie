@@ -11,6 +11,7 @@ local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
 local QuestieOptions = QuestieLoader:ImportModule("QuestieOptions")
 ---@type ZoneDB
 local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+local InstanceLocations = QuestieLoader:ImportModule("InstanceLocations")
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
 ---@type QuestieCombatQueue
@@ -36,6 +37,7 @@ QuestieJourney.questCategoryKeys = {
     CLASS = 7,
     PROFESSIONS = 8,
     EVENTS = 9,
+    RAIDS = 10,
 }
 
 
@@ -60,6 +62,16 @@ end
 function QuestieJourney:RefreshQuestZoneData(yield)
     self.zoneMap = ZoneDB:RebuildZonesWithQuests(yield)
     self.zones = ZoneDB:GetRelevantZones()
+    local keys = self.questCategoryKeys
+    local dungeons, raids = self.zones[keys.DUNGEONS] or {}, {}
+    for id, name in pairs(dungeons) do
+        if InstanceLocations.IsRaidArea(id) then
+            raids[id], dungeons[id] = name, nil
+        end
+    end
+    self.zones[keys.RAIDS] = raids
+    self.continents[keys.DUNGEONS] = next(dungeons) and l10n("Dungeons")
+    self.continents[keys.RAIDS] = next(raids) and l10n("Raids")
 end
 
 function QuestieJourney:BuildMainFrame(initialSource)

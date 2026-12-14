@@ -202,9 +202,34 @@ do
 end
 local journey = modules.QuestieJourney
 journey.zoneMap = {[12] = {[60] = true}, [40] = {[9] = true, [117] = true, [6281] = true}}
-journey.zones = {[1] = {[12] = "Elwynn Forest", [40] = "Westfall"},
-    [5] = {[206] = "Utgarde Keep", [4812] = "Icecrown Citadel"}}
-journey.continents = {[1] = "Eastern Kingdoms", [6] = "Battlegrounds", [7] = "Mage", [8] = "Professions", [9] = "Events"}
+journey.continents = {[1] = "Eastern Kingdoms", [2] = "Kalimdor", [6] = "Battlegrounds", [7] = "Mage", [8] = "Professions", [9] = "Events"}
+do
+    assert(loadfile("Localization/lookups/lookupZones.lua", "t", env))()
+    local instances = modules.l10n.zoneCategoryLookup[5]
+    local raids = {1977, 2717, 3607, 3805, 3836, 3923, 4603, 4722, 4812}
+    local zones = modules.ZoneDB
+    local rebuild, relevant = zones.RebuildZonesWithQuests, zones.GetRelevantZones
+    zones.RebuildZonesWithQuests = function() return journey.zoneMap end
+    local includeRaids = true
+    zones.GetRelevantZones = function()
+        local group = {[206] = instances[206]}
+        if includeRaids then
+            for _, id in ipairs(raids) do group[id] = assert(instances[id]) end
+        end
+        return {[1] = {[12] = "Elwynn Forest", [40] = "Westfall"}, [5] = group}
+    end
+    journey:RefreshQuestZoneData()
+    for _, id in ipairs(raids) do
+        equal(journey.zones[10][id], instances[id], "Wrath raid belongs to Raids")
+        equal(journey.zones[5][id], nil, "raid removed from Dungeons")
+    end
+    includeRaids = false
+    journey:RefreshQuestZoneData()
+    equal(journey.continents[10], nil, "empty raid directory disappears after refresh")
+    includeRaids = true
+    journey:RefreshQuestZoneData()
+    zones.RebuildZonesWithQuests, zones.GetRelevantZones = rebuild, relevant
+end
 journey.private.questsByZone.CategorizeQuests = function(_, ids)
     local group = {value = "a", text = "Available Quests", children = {}}
     local repeatable = {value = "r", text = "Repeatable Quests", children = {}}
@@ -219,7 +244,15 @@ journey.private.GetEntryText = function(_, entry) return entry.Title end
 
 do
     local entries = {}
-    for _, row in ipairs(modules.JourneyBrowser.Build({kind = "overview"}, {}, noop)) do entries[row.key] = row end
+    local order = {}
+    for _, row in ipairs(modules.JourneyBrowser.Build({kind = "overview"}, {}, noop)) do
+        entries[row.key] = row
+        if row.source.kind == "group" then order[#order + 1] = row.source.id end
+    end
+    equal(table.concat(order, ","), "2,1,5,6,10,7,8,9", "overview groups follow map order")
+    equal(entries["group:5"].text, "Dungeons", "dungeons have a separate directory")
+    equal(entries["group:10"].text, "Raids", "raids have a separate directory")
+    equal(entries["group:10"].art, modules.JourneyBrowser.Art("raid"), "raid directory artwork")
     local icons = modules.QuestieLib.AddonPath .. "Icons\\"
     equal(entries["recommended:0"].icon, icons .. "available.blp", "available quests use the quest marker")
     equal(entries["all:0"].icon, icons .. "QuestBook.blp", "all quests use the quest book")
@@ -233,11 +266,12 @@ end
 
 do
     local entries = {}
-    local zoneNames = module(nil, "l10n")
-    assert(loadfile("Localization/lookups/lookupZones.lua", "t", env))()
-    journey.zones[5][2717] = assert(zoneNames.zoneCategoryLookup[5][2717], "Molten Core is in the instance directory")
     for _, row in ipairs(modules.JourneyBrowser.Build({kind = "group", id = 5}, {}, noop)) do entries[row.key] = row end
     equal(entries["zone:206"].art, modules.JourneyBrowser.Art("dungeon"), "Utgarde Keep uses dungeon art")
+    equal(entries["zone:4812"], nil, "Icecrown Citadel is absent from the dungeon list")
+    entries = {}
+    for _, row in ipairs(modules.JourneyBrowser.Build({kind = "group", id = 10}, {}, noop)) do entries[row.key] = row end
+    equal(entries["zone:206"], nil, "Utgarde Keep is absent from the raid list")
     equal(entries["zone:4812"].art, modules.JourneyBrowser.Art("raid"), "Icecrown Citadel uses raid art")
     equal(entries["zone:2717"].art, modules.JourneyBrowser.Art("raid"), "Molten Core uses raid art")
 end
@@ -400,6 +434,7 @@ env.Questie.db.char.journey = {{Title = "A note", Timestamp = 100, Event = "Note
 journey:OpenTab("journey")
 drain(window)
 assert(FindRow("entry:1"), "saved history appears in the history tab")
+equal(FindRow("entry:1").data.icon, "Interface\\Icons\\INV_Misc_Note_03", "manual notes use note artwork")
 
 local categorized = 0
 local categorize = journey.private.questsByZone.CategorizeQuests
@@ -428,6 +463,8 @@ do
     db.IsDailyQuest = function(id) return id == 118 end
     db.IsWeeklyQuest, db.IsMonthlyQuest = noop, noop
     journey.zoneMap[40][60] = true
+    journey.zoneMap[206] = {[60] = true}
+    journey.zoneMap[4812] = {[9] = true, [6281] = true}
     env.Questie.db.char.complete = {[60] = true, [117] = true, [118] = true}
     journey.private.questsByZone.CategorizeQuests = function(_, ids, forSummary)
         local groups = {
@@ -463,6 +500,8 @@ do
     FinishCount()
     equal(FindRow("group:1").completionBar.text.text, "1/3", "group counts shared quests once and excludes unobtainable quests")
     equal(FindRow("all:0").completionBar.text.text, "1/3", "global total counts a shared quest once")
+    equal(FindRow("group:5").completionBar.text.text, "1/1", "dungeons count only dungeon quests")
+    equal(FindRow("group:10").completionBar.text.text, "0/2", "raid locations count quests independently of raid tags")
     equal(FindRow("raid:0").completionBar.text.text, "0/1", "raid tally counts only eligible raid quests")
     equal(FindRow("recommended:0").data.completion, nil, "available quests does not have a completion bar")
 
