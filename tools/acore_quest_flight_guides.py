@@ -1,16 +1,22 @@
-"""Prove optional quest flight hints from bound SmartAI gossip actions.
+"""Prove optional quest flight hints from bound gossip actions.
 
 Gossip text is not destination evidence: some AC options have swapped labels.
 Only follow actual player-targeted taxi actions and quest-state conditions.
 """
 
 from collections import defaultdict
+import hashlib
+import re
 
 from acore_item_compatibility import number
+from acore_cpp_geometry import _clean
 from acore_quest_guide_labels import describe_guide
 
 
+TAXI_SOURCE = "src/server/scripts/World/npc_taxi.cpp"
+TAXI_DIGEST = "6dbf2ff9711c4c7bab0a38d21d7762f2e83aa569800e6e6e883df9dbb32f0a56"
 CORE_SOURCE_FILES = (
+    TAXI_SOURCE,
     "src/server/game/Conditions/ConditionMgr.cpp",
     "src/server/game/Conditions/ConditionMgr.h",
     "src/server/game/Quests/QuestDef.h",
@@ -38,8 +44,26 @@ def quest_state_mask(row):
     return None
 
 
+def _vehicle_trip(npc, spell_id, spells, creatures, custom):
+    # Reviewed player force-casts. Other vehicle summons can be combat objectives.
+    trips = {(25459, 45600): (11636, 45601, 25460),
+             (29428, 58061): (12862, 56859, 30477),
+             (29428, 58062): (13060, 56899, 30487),
+             (31081, 58349): (13418, 56839, 30470),
+             (31085, 58352): (13419, 57418, 30585)}
+    if (npc, spell_id) not in trips:
+        return None
+    quest, trigger, vehicle = trips[npc, spell_id]
+    spell, summon = spells[spell_id], spells.get(trigger, {})
+    if (number(spell, "Effect1") == 140 and number(spell, "EffectImplicitTargetA1") == 25
+            and not number(spell, "EffectImplicitTargetB1") and number(spell, "EffectTriggerSpell1") == trigger
+            and trigger not in custom and number(summon, "Effect1") == 28
+            and number(summon, "EffectMiscValue1") == vehicle and number(creatures.get(vehicle, {}), "VehicleId")):
+        return {"questId": quest, "triggerSpell": trigger, "vehicleId": vehicle}
+
+
 def derive(quests, creatures, spells, conditions, scripts, gossip_options,
-           spell_scripts=()):
+           spell_scripts=(), source_root=None):
     """Return generic NPC hints, proof paths and explicitly unsupported candidates.
 
     Conditions 9/28/47 identify accepted quest states. Rewarded-only
@@ -62,6 +86,28 @@ def derive(quests, creatures, spells, conditions, scripts, gossip_options,
         if number(row, "source_type") == 0:
             actions[number(row, "entryorguid")][number(row, "id")] = row
     guides, evidence, omissions = defaultdict(dict), [], []
+
+    def add_hint(quest, npc):
+        description = describe_guide("Speak with %s", ("monster", npc, creatures[npc]))
+        guides[quest][npc] = {**description, 2: 5, 4: 0, 5: [["monster", npc]]}
+
+    # npc_taxi's quest gates and corresponding OnGossipSelect actions +5 and +15.
+    if source_root and (10340 in quests or 10652 in quests):
+        source = (source_root / TAXI_SOURCE).read_text(encoding="utf-8-sig")
+        code = _clean(source)
+        digest = hashlib.sha256(re.sub(r"\s+", "", code).encode()).hexdigest()
+        for quest, npc, spell_id, path in ((10340, 19409, 35069, 612), (10652, 20162, 34905, 606)):
+            if quest not in quests:
+                continue
+            actor, spell = creatures.get(npc, {}), spells.get(spell_id, {})
+            if (digest != TAXI_DIGEST or actor.get("ScriptName") != "npc_taxi" or not number(actor, "npcflag") & 1
+                    or spell_id in custom_spells or number(spell, "Effect1") != 123
+                    or number(spell, "EffectMiscValue1") != path):
+                omissions.append({"questIds": [quest], "reason": "unprovedScriptedTaxi"})
+                continue
+            add_hint(quest, npc)
+            evidence.append({"questId": quest, "rule": "scriptedTaxi", "creatureId": npc,
+                             "spellId": spell_id, "taxiPathId": path})
 
     for npc, rows in sorted(actions.items()):
         actor = creatures.get(npc, {})
@@ -155,11 +201,15 @@ def derive(quests, creatures, spells, conditions, scripts, gossip_options,
                               if number(spell, "Effect" + str(i)) == 123
                               and number(spell, "EffectImplicitTargetA" + str(i)) == 25
                               and not number(spell, "EffectImplicitTargetB" + str(i))])
-                    if len(paths) != 1 or paths[0] <= 0:
+                    trip = _vehicle_trip(npc, spell_id, spells, creatures, custom_spells)
+                    if trip:
+                        flights.append({"actionId": identity, "actionType": action, "spellId": spell_id, **trip})
+                    elif len(paths) != 1 or paths[0] <= 0:
                         reason = "unprovedTaxiPath"
                         break
-                    flights.append({"actionId": identity, "actionType": action,
-                                    "spellId": spell_id, "taxiPathId": paths[0]})
+                    else:
+                        flights.append({"actionId": identity, "actionType": action,
+                                        "spellId": spell_id, "taxiPathId": paths[0]})
                 elif action not in (0, 1, 72):
                     # Do not assume timed lists, target handoffs or other side
                     # effects are equivalent to a direct flight interaction.
@@ -174,12 +224,13 @@ def derive(quests, creatures, spells, conditions, scripts, gossip_options,
                 omit(reason or "ambiguousOrMissingFlightAction")
                 continue
             for quest, group, kind, state_mask in candidates:
-                description = describe_guide("Speak with %s", ("monster", npc, actor))
-                guides[quest][npc] = {**description, 2: 5, 4: 0, 5: [["monster", npc]]}
+                if flights[0].get("questId", quest) != quest:
+                    continue
+                add_hint(quest, npc)
                 evidence.append({**context, "questId": quest, "elseGroup": group,
                                  "conditionType": kind, "allowedQuestStateMask": state_mask,
-                                 "rule": "questConditionedGossipTaxi",
-                                 "proofScope": "sourceTaxiInstruction; destination geometry is not inferred",
+                                 "rule": "vehicleDeparture" if "vehicleId" in flights[0] else "questConditionedGossipTaxi",
+                                 "proofScope": "departure interaction only",
                                  **flights[0]})
     return {"guides": {quest: [hints[npc] for npc in sorted(hints)]
                        for quest, hints in sorted(guides.items())},

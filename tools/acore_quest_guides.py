@@ -1,16 +1,22 @@
 """Generate bounded quest guides from current source relationships."""
 
+import hashlib
 import math
+import re
 from collections import Counter, defaultdict
 
 from acore_item_compatibility import number, object_display_source
+from acore_cpp_geometry import _clean
 from acore_quest_guide_labels import describe_guide
 from acore_scripted_geometry import typed
 import acore_quest_flight_guides as flight_guides
 import acore_quest_compatibility as compatibility
 
 
+DRAGONBLIGHT = "src/server/scripts/Northrend/zone_dragonblight.cpp"
+DEPTHS_DIGEST = "bc91b4a1967eec37a00d955c92bf09ac5e1fe1b39197c998e412e7c3503f2b4e"
 CORE_SOURCE_FILES = (
+    DRAGONBLIGHT,
     "src/server/game/Conditions/ConditionMgr.cpp",
     "src/server/game/Entities/GameObject/GameObject.cpp",
     "src/server/game/Entities/GameObject/GameObjectData.h",
@@ -61,8 +67,35 @@ def _point(value):
     return zone, list(point)
 
 
-def event_pois(quests, metadata, pois, points, covered, project):
-    """Only a single event marker is a destination. Never route to a polygon vertex or turn-in."""
+def _event_actor_point(vertices, marker, actors, placements):
+    """A diamond bounds the search. Only an actual quest credit spawn can become a pin."""
+    if len(actors) != 1 or actors[0][0] != "monster":
+        return None
+    xy = {(int(p["X"]), int(p["Y"])) for p in vertices}
+    left, right = min(xy), max(xy)
+    x, y = (left[0] + right[0]) / 2, left[1]
+    radius = right[0] - x
+    if radius <= 0 or xy != {left, (x + radius, y), (x, y - radius), (x, y + radius)}:
+        return None
+    candidates = [s for s in placements[actors[0][1]]
+                  if number(s, "map") == number(marker, "MapID")
+                  and abs(float(s["position_x"]) - x) + abs(float(s["position_y"]) - y) <= radius]
+    if len(candidates) != 1 or number(candidates[0], "phaseMask") != 1:
+        return None
+    spawn = candidates[0]
+    return {"X": float(spawn["position_x"]), "Y": float(spawn["position_y"]),
+            "guid": number(spawn, "guid"), "entry": actors[0][1]}
+
+
+def event_pois(quests, metadata, pois, points, covered, project, event_sources=None, spawns=()):
+    """Use single markers or corroborated event actors, never arbitrary polygon vertices."""
+    event_sources = event_sources or {}
+    actors = {v[0][1] for v in event_sources.values() if len(v) == 1 and v[0][0] == "monster"}
+    placements = defaultdict(list)
+    for spawn in _rows(spawns):
+        entry = number(spawn, "id") or number(spawn, "id1")
+        if entry in actors:
+            placements[entry].append(spawn)
     events, locations = defaultdict(list), defaultdict(list)
     for row in _rows(pois):
         if number(row, "ObjectiveIndex") == 16:
@@ -79,19 +112,26 @@ def event_pois(quests, metadata, pois, points, covered, project):
         index = number(marker, "id")
         coords = locations[identity, index]
         description = str(quest.get("AreaDescription") or "").strip()
-        if len(markers) != 1 or len(coords) != 1 or number(coords[0], "Idx2") != 0:
+        if len(markers) != 1 or len(coords) not in (1, 4) or {number(p, "Idx2") for p in coords} != set(range(len(coords))):
             reason = "ambiguousEventGeometry"
         elif not (number(fields, "specialFlags") & 2) or any(fields.get("objectives") or ()) or not description:
             reason = "notStandaloneEvent"
         elif number(marker, "Floor") or number(marker, "MapID") not in (0, 1, 530, 571):
             reason = "unsupportedEventMap"
         else:
-            projected = _point(project(marker, coords[0]))
+            location = coords[0] if len(coords) == 1 else _event_actor_point(
+                coords, marker, event_sources.get(str(identity), ()), placements)
+            if not location:
+                packet["omissions"].append({"questId": identity, "reason": "unresolvedEventActor"})
+                continue
+            projected = _point(project(marker, location))
             if projected:
                 zone, point = projected
                 packet["guides"][identity] = typed([description, {zone: [point]}])
-                packet["evidence"].append({"questId": identity, "rule": "singleEventPoi",
-                                           "poiId": index, "map": number(marker, "MapID")})
+                proof = {"questId": identity, "rule": "singleEventPoi", "poiId": index, "map": number(marker, "MapID")}
+                if len(coords) == 4:
+                    proof.update(rule="eventActorInsidePoi", creatureId=location["entry"], guid=location["guid"])
+                packet["evidence"].append(proof)
                 continue
             reason = "unresolvedEventZone"
         packet["omissions"].append({"questId": identity, "reason": reason})
@@ -794,35 +834,66 @@ def _summoned_quest_finishers(quests, objects, npcs, scripts, conditions, quest_
         if quest_id in quests:
             for npc in relation.get("end", {}).get("creature", ()):
                 finishers[int(npc)].add(quest_id)
-    conditional = {abs(number(row, "SourceEntry")) for row in conditions
-                   if number(row, "SourceTypeOrReferenceId") == 22 and number(row, "SourceId") == 1}
+    gates = defaultdict(list)
+    for condition in conditions:
+        if number(condition, "SourceTypeOrReferenceId") == 22 and number(condition, "SourceId") == 1:
+            gates[abs(number(condition, "SourceEntry"))].append(condition)
+
+    def allows_summon(row, quest, npc):
+        checks = gates[number(row, "entryorguid")]
+        if not checks:
+            return True
+        # The altar checks for a completed quest and prevents a second active summon.
+        if number(row, "event_type") != 64 or len(checks) != 2:
+            return False
+        predicates = set()
+        for check in checks:
+            if (number(check, "SourceGroup") != number(row, "id") + 1 or check.get("ScriptName")
+                    or any(number(check, k) for k in ("ElseGroup", "ConditionValue3"))):
+                return False
+            predicates.add(tuple(number(check, k) for k in ("ConditionTypeOrReference", "ConditionTarget",
+                                                           "ConditionValue1", "ConditionValue2", "NegativeCondition")))
+        return predicates == {(28, 0, quest, 0, 0), (29, 1, npc, 50, 1)}
     result = defaultdict(set)
     for row in scripts:
         obj, npc = number(row, "entryorguid"), number(row, "action_param1")
         template, actor = objects.get(obj, {}), npcs.get(npc, {})
-        if (number(row, "source_type") != 1 or number(row, "event_type") != 70 or
-                number(row, "event_param1") != 2 or number(row, "action_type") != 12 or
+        # Activated buttons/goobers and unfiltered questgiver gossip can summon a finisher.
+        activation = (number(template, "type"), number(row, "event_type"), number(row, "event_param1"))
+        if (number(row, "source_type") != 1 or activation not in {(1, 70, 2), (10, 70, 2), (2, 64, 0)} or
+                number(row, "action_type") != 12 or
                 number(row, "target_type") != 8 or number(row, "event_phase_mask") != 0 or
                 number(row, "event_flags") != 0 or float(row.get("event_chance", 100)) <= 0 or
-                obj in conditional or template.get("AIName") != "SmartGameObjectAI" or
-                template.get("ScriptName") or number(template, "type") not in (1, 10) or
-                not number(actor, "npcflag") & 2):
+                template.get("AIName") != "SmartGameObjectAI" or
+                template.get("ScriptName") or not number(actor, "npcflag") & 2):
             continue
-        # GameObject::SetLootState sends GO_ACTIVATED (2) to SAI event 70.
-        # Default button/goober use handlers enter that state on interaction.
         if not all(math.isfinite(float(row.get("target_" + axis, 0))) for axis in ("x", "y", "z", "o")):
             continue
         for quest_id in finishers[npc]:
+            if not allows_summon(row, quest_id, npc):
+                continue
             if number(template, "type") == 10 and number(template, "Data1") not in (0, quest_id):
                 continue
             result[quest_id].add((obj, npc))
     return result
 
 
+def _pearl_interaction(source_root, objects, creatures):
+    # The pearl starts the event through its nearby scripted credit trigger.
+    pearl = objects.get(188422, {})
+    if (not source_root or number(pearl, "type") != 10 or number(pearl, "Data1") != 12032
+            or pearl.get("ScriptName") != "go_the_pearl_of_the_depths"
+            or creatures.get(70100, {}).get("ScriptName") != "npc_conversing_with_the_depths_trigger"):
+        return False
+    code = _clean((source_root / DRAGONBLIGHT).read_text(encoding="utf-8-sig"))
+    block = re.search(r"enum DepthsMisc.*?(?=enum hourglass)", code, re.S)
+    return bool(block and hashlib.sha256(re.sub(r"\s+", "", block[0]).encode()).hexdigest() == DEPTHS_DIGEST)
+
+
 def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
                               spells, conditions, scripts, item_sources,
                               creature_templates, npc_spellclick_rows=(), quest_relations=None,
-                              gossip_options=(), spell_scripts=()):
+                              gossip_options=(), spell_scripts=(), source_root=None):
     quests = _templates(quest_templates, "ID")
     items = _templates(item_templates, "entry")
     objects = _templates(object_templates, "entry")
@@ -834,7 +905,7 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
     summoned_finishers = _summoned_quest_finishers(
         quests, objects, npcs, _rows(scripts), condition_rows, quest_relations)
     flights = flight_guides.derive(quests, npcs, spell_rows, condition_rows,
-                                   _rows(scripts), _rows(gossip_options), _rows(spell_scripts))
+                                   _rows(scripts), _rows(gossip_options), _rows(spell_scripts), source_root)
     source_items = {int(key): row for key, row in item_sources.items()}
     focuses, goobers = defaultdict(set), defaultdict(set)
     for entry, obj in objects.items():
@@ -843,6 +914,8 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
         if (number(obj, "type") == 10 and number(obj, "Data1") in quests and
                 not obj.get("ScriptName") and obj.get("AIName", "") in ("", "SmartGameObjectAI")):
             goobers[number(obj, "Data1")].add(entry)
+    if 12032 in quests and _pearl_interaction(source_root, objects, npcs):
+        goobers[12032].add(188422)
     death_containers = defaultdict(set)
     for actor, cast in _source_context(_rows(scripts), npcs, _rows(conditions)):
         spell = spell_rows.get(number(cast, "action_param1"), {})

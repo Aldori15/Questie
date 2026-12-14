@@ -131,11 +131,17 @@ coverage without copying legacy coordinates. Eligibility calculations are unchan
 
 The generator reads `WorldMapArea.dbc` beside `AreaGroup.dbc`. It uses the
 map and zone from that file to place single-point outdoor event POIs for quests
-without another guide or standard objective. Without a matching world map
+without another guide or standard objective. For a diamond-shaped event area,
+it can use the exported position of a single quest credit NPC inside the area.
+Without a matching world map
 entry, the point stays unresolved. The report records skipped POIs under
 `guideCoverage.eventPois.omissions`. The Living Flare event uses the
 Hellfire Peninsula trigger from the creature export and checks the SmartAI
 and spell chain before adding the Fel Spark hint.
+
+Optional travel hints include reviewed player vehicle summons and the two
+quest-specific departures in `npc_taxi.cpp`. Inspect `guideCoverage.extra.flights`
+for the departure NPC, spell evidence and any changed source bindings.
 
 Run `python -B tools/report_quest_guide_history.py` with `QUESTIE_TEST_LUA`
 configured and PR #166 in local Git history to compare the pre-merge, merge

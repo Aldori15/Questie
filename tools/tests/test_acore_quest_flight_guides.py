@@ -2,6 +2,7 @@
 
 import sys
 import unittest
+from unittest.mock import Mock, patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -10,6 +11,45 @@ import acore_quest_guides as guides
 
 
 class FlightGuideTests(unittest.TestCase):
+    def test_scripted_departure_requires_reviewed_cpp_binding_and_taxi_path(self):
+        source = Mock()
+        source.read_text.return_value = "abc"
+        actor = {"ScriptName": "npc_taxi", "npcflag": 3, "name": "Wing Commander Dabir'ee"}
+        spell = {"Effect1": 123, "EffectMiscValue1": 612}
+
+        def run():
+            return flights.derive({10340: {}}, {19409: actor}, {35069: spell}, [], [], [], source_root=Path("."))
+
+        with patch.object(Path, "read_text", source.read_text), patch.object(
+                flights, "TAXI_DIGEST", flights.hashlib.sha256(b"abc").hexdigest()):
+            self.assertEqual(run()["guides"][10340][0][5], [["monster", 19409]])
+            source.read_text.return_value = "changed"
+            self.assertFalse(run()["guides"])
+            source.read_text.return_value = "abc"
+            spell["EffectMiscValue1"] = 0
+            self.assertFalse(run()["guides"])
+
+    def test_vehicle_hint_requires_matching_quest_and_player_summon(self):
+        quests, creatures, spells, conditions, scripts, options, bindings = self.args()
+        creatures[29428] = creatures.pop(20235)
+        creatures[30477] = {"VehicleId": 240}
+        quests[12862] = {}
+        conditions[0]["ConditionValue1"] = 12862
+        scripts[0].update(entryorguid=29428, action_param1=58061)
+        spells[58061] = {"Effect1": 140, "EffectTriggerSpell1": 56859, "EffectImplicitTargetA1": 25}
+        spells[56859] = {"Effect1": 28, "EffectMiscValue1": 30477}
+
+        def derive():
+            return flights.derive(quests, creatures, spells, conditions, scripts[:1], options, bindings)
+
+        self.assertEqual(set(derive()["guides"]), {12862})
+        self.assertEqual(derive()["evidence"][0]["vehicleId"], 30477)
+        bindings.append({"spell_id": 56859, "ScriptName": "custom"})
+        self.assertFalse(derive()["guides"])
+        bindings.clear()
+        creatures[30477]["VehicleId"] = 0
+        self.assertFalse(derive()["guides"])
+
     def args(self):
         quests = {10163: {}, 10346: {}, 10382: {}}
         creatures = {20235: {"name": "Gryphoneer Windbellow", "AIName": "SmartAI",

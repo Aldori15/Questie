@@ -87,3 +87,26 @@ class EventGuideTests(unittest.TestCase):
         spells[44947]["EffectMiscValue1"] = 1
         with self.assertRaisesRegex(ValueError, "credit"):
             run([gateway])
+
+    def test_event_region_needs_a_unique_credit_actor_inside_the_marker(self):
+        marker = {"QuestID": 12427, "ObjectiveIndex": 16, "MapID": 571}
+        points = [{"QuestID": 12427, "Idx2": i, "X": x, "Y": y} for i, (x, y) in enumerate(
+            [(3281, -2344), (3336, -2289), (3281, -2234), (3226, -2289)])]
+        spawn = {"id": 27719, "map": 571, "position_x": 3281.3, "position_y": -2289.1,
+                 "phaseMask": 1, "guid": 102451}
+
+        def run(spawns, actors=(("monster", 27719),)):
+            return audit.guides.event_pois(
+                {12427: {"AreaDescription": "Bear Wrestling!"}}, {12427: {"specialFlags": 2}},
+                [marker], points, set(), lambda m, p: (394, [p["X"] - 3280, -p["Y"] - 2280]),
+                {"12427": actors}, spawns)
+
+        result = run([spawn])
+        self.assertEqual(result["evidence"][0]["guid"], 102451)
+        self.assertAlmostEqual(result["guides"][12427]["n:2"]["n:394"]["n:1"]["n:1"], 1.3)
+        for change in ({"id": 1}, {"map": 0}, {"phaseMask": 2}, {"position_x": 3400}):
+            self.assertFalse(run([{**spawn, **change}])["guides"])
+        self.assertFalse(run([spawn, spawn])["guides"])
+        self.assertFalse(run([spawn], [("monster", 27719), ("monster", 1)])["guides"])
+        points[0]["Y"] += 1
+        self.assertFalse(run([spawn])["guides"])

@@ -1,6 +1,7 @@
 import copy
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -812,6 +813,32 @@ class QuestGuideTests(unittest.TestCase):
         self.assertTrue(all(row["rule"] == "activatedObjectSummonsQuestFinisher" for row in packet["evidence"]))
         args[9] = {}
         self.assertFalse(guides.derive_extra_guides(*args))
+
+    def test_questgiver_gossip_summon_requires_unfiltered_hello_and_finisher(self):
+        args = self.summoned_finisher_args()
+        args[2][184383]["type"] = 2
+        args[5][0].update(event_type=64, event_param1=0)
+        self.assertEqual(set(guides.derive_extra_guides(*args)), {10339, 10384})
+        gate = {"SourceTypeOrReferenceId": 22, "SourceEntry": 184383, "SourceId": 1, "SourceGroup": 1}
+        args[4] = [dict(gate, ConditionTypeOrReference=28, ConditionValue1=10339),
+                   dict(gate, ConditionTypeOrReference=29, ConditionTarget=1, ConditionValue1=20482,
+                        ConditionValue2=50, NegativeCondition=1)]
+        self.assertEqual(set(guides.derive_extra_guides(*args)), {10339})
+        args[4][1]["NegativeCondition"] = 0
+        self.assertFalse(guides.derive_extra_guides(*args))
+        args[4] = []
+        args[5][0]["event_param1"] = 2
+        self.assertFalse(guides.derive_extra_guides(*args))
+
+    def test_pearl_requires_matching_scripts_and_quest_binding(self):
+        obj = {"type": 10, "Data1": 12032, "ScriptName": "go_the_pearl_of_the_depths"}
+        npc = {"ScriptName": "npc_conversing_with_the_depths_trigger"}
+        with patch.object(Path, "read_text", return_value="enum DepthsMisc enum hourglass") as read, patch.object(
+                guides, "DEPTHS_DIGEST", guides.hashlib.sha256(b"enumDepthsMisc").hexdigest()):
+            self.assertTrue(guides._pearl_interaction(Path("."), {188422: obj}, {70100: npc}))
+            self.assertFalse(guides._pearl_interaction(Path("."), {188422: obj}, {}))
+            read.return_value = "enum DepthsMisc changed enum hourglass"
+            self.assertFalse(guides._pearl_interaction(Path("."), {188422: obj}, {70100: npc}))
 
     def test_summoned_finisher_requires_bound_direct_activation_and_fixed_target(self):
         changes = [(5, "source_type", 9), (5, "event_type", 0), (5, "event_param1", 0),

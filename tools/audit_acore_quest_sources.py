@@ -144,7 +144,7 @@ def project_event_poi(marker, point, zone_maps, areas):
     if (zone_maps["ui_map_data"].get(ui, {}).get("instance") != map_id
             and (map_id, zone) not in coordinates.ACORE_WORLD_RECT_OVERRIDES):
         return None
-    return zone, coordinates.convert_world_to_zone(int(point["Y"]), int(point["X"]), zone, zone_maps, map_id=map_id)
+    return zone, coordinates.convert_world_to_zone(float(point["Y"]), float(point["X"]), zone, zone_maps, map_id=map_id)
 
 
 def project_escort_endpoint(node, spawn, quest, zone_maps):
@@ -643,7 +643,7 @@ def load_source(source, spell_sql, spell_table, signature, cache, refresh=False,
             eligible_templates, item_templates, object_templates, complete_spells, rows("conditions"),
             rows("smart_scripts"), container_sources, rows("creature_template"),
              npc_spellclick_rows=rows("npc_spellclick_spells"), quest_relations=relations,
-             gossip_options=rows("gossip_menu_option"), spell_scripts=rows("spell_script_names"))
+            gossip_options=rows("gossip_menu_option"), spell_scripts=rows("spell_script_names"), source_root=source)
         summon_spawns = None
         if creature_sql:
             summon_spawns, skipped = coordinates.load_rows_from_sql_file(creature_sql, "creature", ("guid",))
@@ -703,7 +703,8 @@ def load_source(source, spell_sql, spell_table, signature, cache, refresh=False,
         poi_guides = guides.event_pois(
             eligible_templates, derived, rows("quest_poi"), rows("quest_poi_points"),
             covered | set(extra_guides["guides"]),
-            lambda marker, point: project_event_poi(marker, point, zone_maps, world_areas))
+            lambda marker, point: project_event_poi(marker, point, zone_maps, world_areas),
+            event_sources, summon_spawns or ())
         tool_index = compatibility.build_required_tool_index(item_templates, complete_spells)
     quests, tool_evidence = {}, {}
     for quest_id, fields in sorted(derived.items()):
