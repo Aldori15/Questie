@@ -84,7 +84,7 @@ local function _IdOptions()
         }),
         spell = _IdRow(5, "Spell IDs", {
             tooltip = _IdToggle(1, "Tooltip", "enableTooltipsSpellID",
-                "When this is checked, spell IDs will be shown in spell, buff and debuff tooltips."),
+                "If checked, spell IDs will be shown in spell, buff and debuff tooltips."),
         }),
     })
 end
