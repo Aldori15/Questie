@@ -35,7 +35,6 @@ local WorldMapFrame = QuestieCompat.WorldMapFrame
 
 local tinsert = table.insert
 
-local categoryNameCache = {}
 local shortcutButtons = {LeftButton = "left", RightButton = "right"}
 local shortcutSettings = {
     "trackerbindOpenQuestLog", "trackerbindUntrack", "trackerbindShareQuest", "trackerbindSetTomTom",
@@ -316,21 +315,6 @@ end
 ---@return string
 function TrackerUtils:GetZoneNameByID(zoneId, fallback)
     return ZoneDB.GetZoneName(zoneId, fallback)
-end
-
----@param catId number Catagory ID number
----@return string CatagoryName Catagory Name (Localized) or "Unknown Category"
-function TrackerUtils:GetCategoryNameByID(catId)
-    if categoryNameCache[catId] then
-        return categoryNameCache[catId]
-    end
-
-    if type(catId) == "number" and catId < 0 and type(l10n.questCategoryLookup[catId]) == "string" then
-        categoryNameCache[catId] = l10n(l10n.questCategoryLookup[catId])
-        return categoryNameCache[catId]
-    end
-
-    return "Unknown Category"
 end
 
 function TrackerUtils:UnFocus()

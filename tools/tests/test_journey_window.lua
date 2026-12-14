@@ -92,6 +92,7 @@ end
 setmetatable(module(nil, "l10n"), {__call = function(_, key, ...) return key:format(...) end})
 modules.l10n.translations = {["Elwynn Forest"] = {enUS = true}, Westfall = {enUS = true}}
 modules.l10n.zoneLookup = {[0] = {[12] = "Elwynn Forest", [40] = "Westfall"}}
+modules.l10n.questCategoryLookup = {[-161] = "Mage"}
 module(nil, "QuestieOptions").HideFrame = noop
 module(nil, "QuestieOptionsEngine").StyleActionButton = function(_, action) action.frame.styled = true end
 modules.QuestieOptionsEngine.SetActionButtonSelected = function(_, action, selected) action.frame.selected = selected end
@@ -105,7 +106,9 @@ db.IsRaidQuest = function(id)
     assert(env.QuestieCompat.QuestTag[id], "raid browser only checks tagged quests")
     return env.QuestieCompat.QuestTag[id] == 62
 end
-db.QueryQuestSingle = function(id) return ({[60] = "Kobold Candles", [9] = "The Killing Fields", [160] = "Other quest",
+db.QueryQuestSingle = function(id, key)
+    if key == "zoneOrSort" then return ({[60] = 12, [9] = 40, [160] = 0, [1860] = -161, [999] = -9999})[id] end
+    return ({[60] = "Kobold Candles", [9] = "The Killing Fields", [160] = "Other quest",
     [117] = "Thunderbrew Lager", [6281] = "Continue to Stormwind"})[id] end
 db.GetQuest = function(id) return {Id = id} end
 db.IsComplete = function() return 0 end
@@ -164,6 +167,38 @@ do
     list:Fire("OnSizeChanged")
     equal(row.note:GetText(), "", "the Journey ID setting controls the row label")
     env.Questie.db.profile.showJourneyObjectID = true
+
+    local results = {}
+    for _, id in ipairs({1860, 9, 60, 160, 999}) do
+        results[#results + 1] = {kind = "quest", id = id, text = "Quest", searchResult = true}
+    end
+    list:SetSize(400, 125)
+    list:SetRows(results)
+    equal(results[1].note, "Mage", "class sort resolves to a category")
+    equal(results[2].note, "Westfall", "positive area resolves to a zone")
+    equal(results[3].note, "1/2", "progress takes priority over the zone")
+    equal(results[4].note, nil, "zero has no location")
+    equal(results[5].note, nil, "unknown sort has no location")
+    equal(row.note:GetText(), "Mage  Quest ID: 1860", "category and ID share a wide row")
+    list:SetWidth(110)
+    list:Fire("OnSizeChanged")
+    equal(row.note:GetText(), "Mage", "narrow rows drop the ID as a whole")
+end
+do
+    db.ItemPointers = {[11] = true, [12] = true}
+    db.QueryItemSingle = function(id) return id == 11 and "Localized item" or "" end
+    env.GetItemInfo = function(id)
+        assert(id == 12, "valid database names skip the client lookup")
+        return "Client item"
+    end
+    for _, query in ipairs({"12", "client item", "localized item"}) do
+        local items
+        modules.JourneyBrowser.Search(query, noop, function(kind, matches)
+            if kind == "item" then items = matches end
+        end)
+        equal(items[1].text, query == "localized item" and "Localized item" or "Client item", "item search uses displayed names")
+    end
+    db.ItemPointers, db.QueryItemSingle, env.GetItemInfo = {}, nil, nil
 end
 local journey = modules.QuestieJourney
 journey.zoneMap = {[12] = {[60] = true}, [40] = {[9] = true, [117] = true, [6281] = true}}

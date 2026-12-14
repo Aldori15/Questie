@@ -130,7 +130,7 @@ local function _GetZoneGroupName(quest)
 
     local zoneOrSort = quest.zoneOrSort or 0
     if zoneOrSort > 0 then return TrackerUtils:GetZoneNameByID(zoneOrSort, "Unknown Zone") end
-    if zoneOrSort < 0 then return TrackerUtils:GetCategoryNameByID(zoneOrSort) end
+    if zoneOrSort < 0 then return ZoneDB.GetCategoryName(zoneOrSort) or "Unknown Category" end
     Questie.Debug(Questie.DEBUG_CRITICAL, "[TrackerQuestOrder:GetQuestGroupName] Missing zone for quest", quest.Id)
     return "Unknown Zone"
 end

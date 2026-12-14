@@ -226,6 +226,13 @@ function ZoneDB.GetZoneName(areaId, fallback, allowUiMapId)
     return LocalizeZoneName(name)
 end
 
+---@param sortId number
+---@return string?
+function ZoneDB.GetCategoryName(sortId)
+    local name = l10n.questCategoryLookup[sortId]
+    if name then return l10n(name) end
+end
+
 ---@param areaId AreaId
 ---@return boolean
 function ZoneDB.IsDungeonZone(areaId)

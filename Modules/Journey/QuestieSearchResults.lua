@@ -317,7 +317,7 @@ function QuestieSearchResults:SpawnDetailsFrame(parent, id, kind)
     if #items > 0 then
         AddWidget(parent, "Heading", l10n(kind == "npc" and "Drops quest items" or "Contains quest items"))
         for _, itemId in ipairs(items) do
-            Link(parent, "item", itemId, _GetDisplayName("item", itemId, QuestieDB.QueryItemSingle(itemId, "name")))
+            Link(parent, "item", itemId, _GetDisplayName("item", itemId, EntityData.ItemName(itemId)))
         end
     end
 
@@ -425,7 +425,7 @@ local function SourceSection(parent, source, entries)
 end
 
 function QuestieSearchResults:ItemDetailsFrame(parent, id, refresh)
-    local name = _GetDisplayName("item", id, QuestieDB.QueryItemSingle(id, "name"))
+    local name = _GetDisplayName("item", id, EntityData.ItemName(id))
     local group = AceGUI:Create("SimpleGroup")
     group:SetFullWidth(true)
     group:SetLayout("Flow")

@@ -4,6 +4,7 @@ local DB = QuestieLoader:ImportModule("QuestieDB")
 local Player = QuestieLoader:ImportModule("QuestiePlayer")
 local Reputation = QuestieLoader:ImportModule("QuestieReputation")
 local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+local EntityData = QuestieLoader:ImportModule("JourneyEntityData")
 local InstanceLocations = QuestieLoader:ImportModule("InstanceLocations")
 local JourneyUtils = QuestieLoader:ImportModule("QuestieJourneyUtils")
 local Lib = QuestieLoader:ImportModule("QuestieLib")
@@ -237,17 +238,21 @@ local function CollectQuests(source, yieldWork)
     return result
 end
 
-function JourneyBrowser.UpdateSearchNotes(rows)
-    for _, row in ipairs(rows) do
-        if row.kind == "quest" then row.note = Progress(row.id) end
-    end
+function JourneyBrowser.QuestSearchNote(id)
+    local progress = Progress(id)
+    if progress then return progress end
+    local zone = DB.QueryQuestSingle(id, "zoneOrSort")
+    if not zone or zone == 0 then return end
+    if zone < 0 then return ZoneDB.GetCategoryName(zone) end
+    local name = ZoneDB.GetZoneName(zone, "")
+    if name ~= "" then return name end
 end
 
 JourneyBrowser.searchTypes = {
     {kind = "quest", label = "Quests", pointers = "QuestPointers", lookup = "QueryQuestSingle"},
     {kind = "npc", label = "NPCs", pointers = "NPCPointers", lookup = "QueryNPCSingle"},
     {kind = "object", label = "Objects", pointers = "ObjectPointers", lookup = "QueryObjectSingle"},
-    {kind = "item", label = "Items", pointers = "ItemPointers", lookup = "QueryItemSingle"},
+    {kind = "item", label = "Items", pointers = "ItemPointers"},
 }
 
 function JourneyBrowser.Search(query, yieldWork, publish)
@@ -256,7 +261,8 @@ function JourneyBrowser.Search(query, yieldWork, publish)
     if quoted then query = quoted end
     local id = query:match("^%d+$") and tonumber(query)
     for _, search in ipairs(JourneyBrowser.searchTypes) do
-        local kind, pointers, lookup = search.kind, DB[search.pointers], DB[search.lookup]
+        local kind, pointers = search.kind, DB[search.pointers]
+        local lookup = kind == "item" and EntityData.ItemName or DB[search.lookup]
         local matches = {}
         if id then
             local name = pointers[id] and lookup(id, "name")
@@ -280,7 +286,6 @@ function JourneyBrowser.Search(query, yieldWork, publish)
                 return SortByText(a, b)
             end)
         end
-        if kind == "quest" then JourneyBrowser.UpdateSearchNotes(matches) end
         publish(kind, matches)
     end
 end

@@ -320,12 +320,13 @@ do
     local reason = db.DoableStates.LEVEL_TOO_LOW
     local verifyLevel, verifyStatus = env.UnitLevel, db.IsDoableVerbose
     local hasRace, raceString = player.HasRequiredRace, lib.GetRaceString
+    local races = db.raceKeys.ALL_ALLIANCE
     db.QueryQuestSingle = function(id, key)
-        if id == 5 and key == "requiredRaces" then return db.raceKeys.ALL_ALLIANCE end
+        if id == 5 and key == "requiredRaces" then return races end
         if id == 5 and key == "parentQuest" then return 7 end
         return originalQuery(id, key)
     end
-    lib.GetRaceString = function() return "Alliance" end
+    lib.GetRaceString = function(_, mask) return mask == 1 and "Human" or "Alliance" end
     env.UnitLevel = function() return 10 end
     env.Questie.db.char.complete[6] = true
     db.IsDoableVerbose = function() return "Unavailable test reason", true, reason end
@@ -349,6 +350,11 @@ do
     assert(requirements.children[1].children[1]:GetText():find("ReadyCheck-Ready", 1, true), "completed prerequisite has a check")
     local parent = requirements.children[2].children[1]
     assert(parent:GetText():find("ReadyCheck-NotReady", 1, true) and parent:GetText():find("in your quest log", 1, true))
+    races = 1
+    assert(draw():match("ReadyCheck%-Ready[^\n]*Required Race: Human"), "matching race gets a check")
+    races = 1791
+    assert(not draw():find("Required Race", 1, true), "all playable races are unrestricted")
+    races = db.raceKeys.ALL_ALLIANCE
     player.HasRequiredRace = function() return false end
     reason = db.DoableStates.SERVER_DISABLED
     texts = draw()

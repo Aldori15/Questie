@@ -566,7 +566,7 @@ function JourneyWindow.Create(initialSource)
         search:SetFocus()
     end
     function frame:OpenEntity(kind, id)
-        local lookup = ({quest = DB.QueryQuestSingle, npc = DB.QueryNPCSingle, object = DB.QueryObjectSingle, item = DB.QueryItemSingle})[kind]
+        local lookup = ({quest = DB.QueryQuestSingle, npc = DB.QueryNPCSingle, object = DB.QueryObjectSingle, item = EntityData.ItemName})[kind]
         local name = lookup and lookup(id, "name")
         if name then
             local key = kind .. ":" .. id
@@ -582,7 +582,6 @@ function JourneyWindow.Create(initialSource)
             if job then
                 refreshAfterJob = true
             elseif active.source.kind == "search" then
-                Browser.UpdateSearchNotes(rows)
                 list:SetRows(rows, active.selected)
                 if shownRow then DrawDetails(shownRow, true) end
             else
