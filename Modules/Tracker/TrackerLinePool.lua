@@ -559,8 +559,6 @@ function TrackerLinePool.Initialize(questFrame)
             coYield()
         end
     end
-
-    TrackerQuestItemButtons.Initialize()
 end
 
 function TrackerLinePool.ResetLinesForChange()

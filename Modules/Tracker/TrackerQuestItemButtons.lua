@@ -23,8 +23,7 @@ local buttonIndex = 0
 local buttonPool = {}
 local ITEM_BUTTON_RANGE_UPDATE_INTERVAL = 0.3
 
--- Called after the tracker line frames are initialized, outside combat.
-function TrackerQuestItemButtons.Initialize()
+local function _CreateButtonPool()
     -- Each visible quest can have a primary and a secondary item.
     buttonPoolSize = 2 * C_QuestLog.GetMaxNumQuestsCanAccept()
     for i = 1, buttonPoolSize do
@@ -267,7 +266,6 @@ function TrackerQuestItemButtons.Initialize()
         btn:FakeHide()
 
         buttonPool[i] = btn
-        buttonPool[i]:Hide()
     end
 end
 
@@ -282,6 +280,9 @@ function TrackerQuestItemButtons.ResetForChange()
         return
     end
 
+    if not buttonPool[1] then
+        _CreateButtonPool()
+    end
     buttonIndex = 0
 end
 

@@ -19,6 +19,7 @@ local C_Timer = QuestieCompat.C_Timer
 -- The hidden secure button also serves players who disable the tracker.
 -- Keep its name stable because Bindings.xml and saved bindings refer to it.
 local nearestQuestItemButton
+local combatListener
 
 ---@param quest Quest
 ---@return ItemId|nil
@@ -120,6 +121,18 @@ end
 
 function TrackerNearestQuestItem.Initialize()
     if nearestQuestItemButton then
+        return
+    end
+
+    if InCombatLockdown() then
+        if not combatListener then
+            combatListener = CreateFrame("Frame")
+            combatListener:SetScript("OnEvent", function(self)
+                self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+                TrackerNearestQuestItem.Initialize()
+            end)
+        end
+        combatListener:RegisterEvent("PLAYER_REGEN_ENABLED")
         return
     end
 

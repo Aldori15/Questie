@@ -60,6 +60,19 @@ local function setup(enabled)
     end
     module("QuestieDB").QueryQuestSingle = function() end
     env.CreateFrame = function(kind, name, parent, template)
+        if kind == "Frame" then
+            assert(not s.listener, "reuse the combat listener")
+            local listener = {}
+            function listener:SetScript(script, callback) self[script] = callback end
+            function listener:RegisterEvent(event) self.event = event end
+            function listener:UnregisterEvent(event)
+                equal(event, self.event, "remove combat listener")
+                self.event = nil
+            end
+            s.listener = listener
+            return listener
+        end
+        assert(not s.inCombat, "secure binding must wait for combat to end")
         equal(kind, "Button", "secure frame type")
         equal(name, "Questie_NearestQuestItemButton", "saved binding target retained")
         equal(parent, env.UIParent, "button parent")
@@ -108,6 +121,25 @@ local function setup(enabled)
 end
 
 local tests = 0
+
+for _, enabled in ipairs({false, true}) do
+    local s = setup(enabled)
+    s.quest(11516, 34253, 10, true)
+    s.inCombat = true
+    s.start()
+    s.start()
+    equal(s.frames, 0, "combat defers the binding button")
+    equal(#s.tickers, 0, "combat defers the selection timer")
+    equal(s.listener.event, "PLAYER_REGEN_ENABLED", "wait for combat to end")
+    s.inCombat = false
+    s.listener:OnEvent("PLAYER_REGEN_ENABLED")
+    equal(s.listener.event, nil, "stop listening after combat")
+    equal(s.selected(), "item:34253", "select immediately after combat")
+    s.start()
+    equal(s.frames, 1, "reuse the deferred button")
+    equal(#s.tickers, 1, "reuse the deferred timer")
+    tests = tests + 1
+end
 
 -- Reproduce disabling the tracker and reloading with no Blizzard watches.
 do
