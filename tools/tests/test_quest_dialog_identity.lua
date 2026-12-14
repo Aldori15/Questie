@@ -73,8 +73,11 @@ local function harness()
     loadFunction("Compat/Compat.lua", "function QuestieCompat.UnitGUID(unit)",
         'local GUIDType = {[1]="GameObject", [3]="Creature", [5]="Vehicle"}\n', env)
     local db = module("QuestieDB")
-    db.questTagIds = {ESCORT = 84}
+    db.questTagIds = {ESCORT = 84, DUNGEON = 81, HEROIC = 85, RAID = 62, RAID_10 = 88, RAID_25 = 89}
     db.GetQuestTagInfo = noop
+    local dbPrefix = 'local QuestieDB = QuestieLoader:ImportModule("QuestieDB")\n'
+    loadFunction("Database/QuestieDB.lua", "function QuestieDB.IsDungeonQuest(questId)", dbPrefix, env)
+    loadFunction("Database/QuestieDB.lua", "function QuestieDB.IsRaidQuest(questId)", dbPrefix, env)
     local names = {[10] = "Offered quest", [11] = "Other daily", [12] = "Server choice",
         [13] = "Condition quest", [14] = "High level", [15] = "Active quest", [20] = "Offered quest"}
     db.QueryQuestSingle = function(id, field)
@@ -152,6 +155,43 @@ for _, list in ipairs({false, {accept = {}, turnIn = {}}, {}}) do
             equal(h.actions[case[2]], expected,
                 case[1] .. " only auto-accepts non-escort tags")
         end
+    end
+end
+-- Dungeon and raid offers use the same rule in all three dialog paths.
+for _, case in ipairs({{"GOSSIP_SHOW", "SelectGossipAvailableQuest"},
+    {"QUEST_GREETING", "SelectAvailableQuest"}, {"QUEST_DETAIL", "AcceptQuest"}}) do
+    local h = harness()
+    h.units.npc, h.units.questnpc = rawGuid(111), rawGuid(111)
+    local autoAccept = h.env.Questie.db.profile.autoAccept
+    for _, tag in ipairs({81, 85, 62, 88, 89}) do
+        h.db.GetQuestTagInfo = function() return tag end
+        autoAccept.dungeon = false
+        h.auto[case[1]]()
+        equal(h.actions[case[2]], nil, case[1] .. " skips instance quest tag " .. tag)
+    end
+    h.db.GetQuestTagInfo = noop
+    h.auto[case[1]]()
+    equal(h.actions[case[2]], 1, case[1] .. " continues to accept untagged quests")
+    autoAccept.dungeon = nil
+    h.db.GetQuestTagInfo = function() return 81 end
+    h.auto[case[1]]()
+    equal(h.actions[case[2]], 2, case[1] .. " accepts dungeon quests for older profiles")
+end
+do
+    local h = harness()
+    h.units.npc = rawGuid(111)
+    h.env.Questie.db.profile.autoAccept.dungeon = false
+    h.db.GetQuestTagInfo = function(id) if id == 10 then return 81 end end
+    h.compat.GetAvailableQuests = function()
+        return {title = "Offered quest", questID = 10}, {title = "Other daily", questID = 11}
+    end
+    h.titles[2] = "Other daily"
+    h.env.GetNumAvailableQuests = function() return 2 end
+    for _, case in ipairs({{"GOSSIP_SHOW", "SelectGossipAvailableQuest"}, {"QUEST_GREETING", "SelectAvailableQuest"}}) do
+        local selected
+        h.env[case[2]] = function(index) selected = index end
+        h.auto[case[1]]()
+        equal(selected, 2, case[1] .. " selects the next eligible offer")
     end
 end
 local h = harness(); h.auto.QUEST_DETAIL()

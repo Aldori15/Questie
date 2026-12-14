@@ -43,6 +43,7 @@ _GetAutoAcceptSettings = function()
             trivial = Questie.db.profile.acceptTrivial or false,
             repeatable = true,
             pvp = true,
+            dungeon = true,
             rejectSharedInBattleground = Questie.db.profile.autoreject_battleground or false,
             abandonBreadcrumbFollowup = false,
         }
@@ -60,6 +61,9 @@ _GetAutoAcceptSettings = function()
     end
     if autoAccept.pvp == nil then
         autoAccept.pvp = true
+    end
+    if autoAccept.dungeon == nil then
+        autoAccept.dungeon = true
     end
     if autoAccept.rejectSharedInBattleground == nil then
         autoAccept.rejectSharedInBattleground = Questie.db.profile.autoreject_battleground or false
@@ -211,6 +215,11 @@ _ShouldAutoAcceptQuest = function(questId, gossipQuest)
     end
 
     if (not autoAccept.pvp) and questId and questId > 0 and QuestieDB.IsPvPQuest(questId) then
+        return false
+    end
+
+    if (not autoAccept.dungeon) and questId and questId > 0
+        and (QuestieDB.IsDungeonQuest(questId) or QuestieDB.IsRaidQuest(questId)) then
         return false
     end
 

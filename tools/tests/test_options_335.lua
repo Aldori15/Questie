@@ -103,10 +103,11 @@ local options = loader:ImportModule("QuestieOptions")
 local initialize = options.Initialize
 -- Follow the TOC order for the tabs involved in this refactor.
 loadModule("Modules/Options/AdvancedTab/QuestieOptionsAdvanced.lua")
+loadModule("Modules/Options/AutoTab/QuestieOptionsAuto.lua")
 loadModule("Modules/Options/GeneralTab/QuestieOptionsGeneral.lua")
 loadModule("Modules/Options/IconsTab/QuestieOptionsIcons.lua")
 loadModule("Modules/Options/NameplateTab/QuestieOptionsNameplate.lua")
-for _, tab in ipairs({"map", "tracker", "auto"}) do
+for _, tab in ipairs({"map", "tracker"}) do
     options.tabs[tab] = {Initialize = function() return {type = "group", args = {}} end}
 end
 local initialization = coroutine.create(function() options:Initialize() end)
@@ -125,6 +126,20 @@ local nameplate = registered.args.nameplate_tab.args.nameplate_options_group.arg
 local unexplored = registered.args.icons_tab.args.map_settings_group.args.hideUnexploredMapIconsToggle
 local advanced = registered.args.advanced_tab.args
 local tests = 1
+do
+    local auto = registered.args.auto_tab.args
+    local npcRules = auto.npcrules_group
+    local dungeon = npcRules.args.npc_dungeonquests
+    equal(npcRules.disabled(), true, "NPC rules depend on Auto Accept")
+    auto.autoaccept.set(nil, true)
+    equal(npcRules.disabled(), false, "NPC rules are available when Auto Accept is enabled")
+    equal(dungeon.disabled, nil, "Dungeon/Raid Quests is editable")
+    equal(dungeon.get(), true, "Dungeon/Raid Quests defaults to enabled")
+    dungeon.set(nil, false)
+    equal(profile.autoAccept.dungeon, false, "Dungeon/Raid Quests saves to the active profile")
+    equal(dungeon.get(), false, "Dungeon/Raid Quests reads the saved value")
+    tests = tests + 1
+end
 do
     local journeyRefreshes, trackerRefreshes = 0, 0
     loader:ImportModule("QuestieJourney").RefreshDisplay = function() journeyRefreshes = journeyRefreshes + 1 end
