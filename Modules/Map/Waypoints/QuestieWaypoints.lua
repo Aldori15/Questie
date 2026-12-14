@@ -167,6 +167,53 @@ local function clickWorldPath(canvas, button)
     if onClick then onClick(owner, button) end
 end
 
+-- On its very first show, the newly created patrol tooltip can be laid out too narrow.
+-- It is rebuilt once, one frame later, while hidden (alpha 0) to avoid a visible flash.
+local relayoutFrame = CreateFrame("Frame")
+relayoutFrame:Hide()
+relayoutFrame:SetScript("OnUpdate", function(self)
+    self:Hide()
+    local tt = self.tooltip
+    if not tt then return end
+    if tt:IsShown() and tt._Rebuild then
+        tt:ClearLines()
+        tt:_Rebuild()
+        tt:Show()
+    end
+    tt:SetAlpha(1)
+end)
+
+-- The patrol tooltip is its own GameTooltip frame, so ElvUI doesn't skin it by itself.
+local function SkinPatrolTooltip(tt)
+    if not (IsAddOnLoaded and IsAddOnLoaded("ElvUI")) then return end
+    local E = _G.ElvUI and _G.ElvUI[1]
+    if not E then return end
+
+    local skins = E.private and E.private.skins and E.private.skins.blizzard
+    if not (skins and skins.enable and skins.tooltip) then return end
+
+    local TT = E.GetModule and E:GetModule("Tooltip", true)
+    if not (TT and TT.SetStyle) then return end
+
+    -- GameTooltip resets its backdrop every time it is shown, so re-apply on each show
+    tt:HookScript("OnShow", function(self) TT:SetStyle(self) end)
+end
+
+local firstShowDone
+local function SetupPatrolTooltip(tt)
+    -- The first layout of this newly created tooltip can come out too narrow (text running
+    -- past the edge), so rebuild it once after its first show.
+    tt:HookScript("OnShow", function(self)
+        if not firstShowDone then
+            firstShowDone = true
+            self:SetAlpha(0)
+            relayoutFrame.tooltip = self
+            relayoutFrame:Show()
+        end
+    end)
+    SkinPatrolTooltip(tt)
+end
+
 local function updateHover()
     local world, mini = layers.world, layers.mini
     local path, kind
@@ -193,7 +240,10 @@ local function updateHover()
     Waypoints.EndHover()
     if not path then return end
     hovered, hoveredKind, hoveredRoot, hoverShift = path, kind, root, shift
-    if not tooltip then tooltip = CreateFrame("GameTooltip", "QuestiePatrolTooltip", UIParent, "GameTooltipTemplate") end
+    if not tooltip then
+        tooltip = CreateFrame("GameTooltip", "QuestiePatrolTooltip", UIParent, "GameTooltipTemplate")
+        SetupPatrolTooltip(tooltip)
+    end
     local icons, seen = {}, {}
     for copy in pairs(paths) do
         if copy.entity == path.entity and alpha(copy, kind == "mini") then
