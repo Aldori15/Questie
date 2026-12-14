@@ -487,4 +487,35 @@ equal(mapped[1].type, "item", "Mapped quest retains existing objective ordering"
 local partial = env.QuestieCompat.C_QuestLog.GetQuestObjectives(5, 7)
 equal(#partial, 3, "Correction-only quest retains native instruction rows")
 equal(partial[1].type, "event", "Correction-only quest retains native objective order")
+do
+    local refreshes = 0
+    module("MapIconVisibility").RefreshQuestIconVisibility = function()
+        equal(char.TrackerFocus, nil, "Focus cleared before refreshing icons")
+        refreshes = refreshes + 1
+    end
+    known.SpecialObjectives = {}
+    char.TrackerHiddenQuests, char.TrackerHiddenObjectives = {}, {}
+    tracker.Update, tracker.ResetDurabilityFrame, tracker.ResetVoiceOverFrame = noop, noop, noop
+    env.StaticPopup_Show = noop
+
+    char.TrackerFocus = "100 1"
+    tracker:UntrackQuestId(900001)
+    equal(char.TrackerFocus, "100 1", "Untracking another quest preserves focus")
+    equal(refreshes, 0, "Unrelated untracking skips focus refresh")
+    for _, focus in ipairs({100, "100 1"}) do
+        char.TrackerFocus, known.FadeIcons = focus, true
+        tracker:UntrackQuestId(100)
+        equal(char.TrackerFocus, nil, "Untracking clears matching focus")
+        equal(known.FadeIcons, nil, "Untracking resets icon fading")
+    end
+    equal(refreshes, 2, "Quest and objective untracking refresh icons")
+
+    profile.trackerEnabled, char.TrackerFocus = true, 100
+    tracker:Toggle()
+    equal(refreshes, 3, "Toggling off restores icons")
+    tracker:Toggle()
+    char.TrackerFocus = "100 1"
+    tracker:Disable()
+    equal(refreshes, 4, "Disabling restores icons without a reload")
+end
 print("Native quest tracker regressions passed")

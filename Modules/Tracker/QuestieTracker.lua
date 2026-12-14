@@ -490,12 +490,26 @@ function QuestieTracker:Enable()
     StaticPopup_Show("QUESTIE_RELOAD")
 end
 
+local function _GetFocusedQuestId()
+    local focus = Questie.db.char.TrackerFocus
+    if type(focus) == "number" then return focus end
+    if type(focus) == "string" then return tonumber(focus:match("^(%d+)%s")) end
+end
+
+local function _ClearTrackerFocus()
+    local focus = Questie.db.char.TrackerFocus
+    if not focus then return end
+    TrackerUtils:UnFocus()
+    MapIconVisibility.RefreshQuestIconVisibility(focus)
+end
+
 function QuestieTracker:Disable()
     Questie.db.profile.trackerEnabled = false
     QuestieTracker:ResetDurabilityFrame()
     QuestieTracker:ResetVoiceOverFrame()
     Questie.db.char.TrackedQuests = {}
     Questie.db.char.AutoUntrackedQuests = {}
+    _ClearTrackerFocus()
 
     StaticPopup_Show("QUESTIE_RELOAD")
 end
@@ -505,6 +519,7 @@ function QuestieTracker:Toggle()
     if Questie.db.profile.trackerEnabled then
         Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieTracker:Toggle] - Tracker Disabled.")
         Questie.db.profile.trackerEnabled = false
+        _ClearTrackerFocus()
     else
         Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieTracker:Toggle] - Tracker Enabled.")
         Questie.db.profile.trackerEnabled = true
@@ -1873,18 +1888,9 @@ function QuestieTracker:RemoveQuest(questId)
     Questie.db.char.AutoUntrackedQuests[questId] = nil
     Questie.db.char.TrackedQuests[questId] = nil
 
-    if Questie.db.char.TrackerFocus then
-        local focusedQuestId
-        if type(Questie.db.char.TrackerFocus) == "number" then
-            focusedQuestId = Questie.db.char.TrackerFocus
-        elseif type(Questie.db.char.TrackerFocus) == "string" then
-            focusedQuestId = tonumber(Questie.db.char.TrackerFocus:match("^(%d+)%s"))
-        end
-
-        if focusedQuestId == questId then
-            TrackerUtils:UnFocus()
-            QuestieQuest:ToggleNotes(true)
-        end
+    if _GetFocusedQuestId() == questId then
+        TrackerUtils:UnFocus()
+        QuestieQuest:ToggleNotes(true)
     end
 end
 
@@ -1918,6 +1924,9 @@ function QuestieTracker:UntrackQuestId(questId)
         Questie.db.char.TrackedQuests[questId] = nil
     end
     Questie.db.char.AutoUntrackedQuests[questId] = true
+    if _GetFocusedQuestId() == questId then
+        _ClearTrackerFocus()
+    end
     AutoRoute.ScheduleUpdate()
 
     CommsVisibility:ScheduleSnapshot("UNTRACK_QUEST")
