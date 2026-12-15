@@ -400,6 +400,63 @@ do
     tests = tests + 1
 end
 
+do
+    local s = setup(false)
+    s.setTravel(1)
+    local env, modules, quest = s.env, s.modules, s.quest
+    local currentZone = 210
+    modules.QuestiePlayer.GetCurrentZoneId = function() return currentZone end
+    modules.Phasing.IsSpawnDataVisible = function(point) return not point.hidden end
+    modules.QuestieDB.QueryNPCSingle = function(_, field)
+        if field == "spawns" then return {[493] = {{36, 41}}} end
+        return "Keeper Remulos"
+    end
+    env.QuestieCompat.HBDPins, env.QuestieCompat.C_Map = {}, {}
+    env.QuestieCompat.HBD.GetPlayerWorldPosition = function() return 0, 0, 571 end
+    env.QuestieCompat.HBD.GetWorldCoordinatesFromZone = function(_, x, y) return x, y, 571 end
+    env.QuestieCompat.HBD.GetWorldDistance = function(_, _, _, _, x, y) return x + y end
+    assert(loadfile("Modules/Map/QuestieMap.lua", "t", env))()
+    local map = modules.QuestieMap
+    local npc = {87.06, 77.02}
+    local hint = quest.SpecialObjectives[1]
+    hint.spawnList = {[30630] = {Name = "Lilliandra", Type = "monster",
+        Spawns = {[210] = {npc}, [493] = {{1, 1}}, [139] = {{4, 4}}}}}
+    local point, zone, name, id, kind, distance = map:GetNearestQuestSpawn(quest)
+    equal(point[1], npc[1], "local departure wins over closer remote spawns")
+    equal(zone, 210, "Icecrown waypoint")
+    equal(name, "Lilliandra", "departure name")
+    equal(id, 30630, "departure ID")
+    equal(kind, "monster", "departure type")
+    equal(distance, npc[1] / 100 + npc[2] / 100, "sort distance matches departure")
+    local function target()
+        local _, _, label = map:GetNearestQuestSpawn(quest)
+        return label
+    end
+    currentZone = 493
+    equal(target(), "Keeper Remulos", "local turn-in wins even with a closer travel hint")
+    currentZone = 4395
+    equal(target(), "Keeper Remulos", "unrelated zone")
+    currentZone = nil
+    equal(target(), "Keeper Remulos", "unknown zone")
+    currentZone = 210
+    npc.hidden = true
+    equal(target(), "Keeper Remulos", "phased out departure")
+    npc.hidden = false
+    hint.Optional = nil
+    equal(target(), "Keeper Remulos", "ordinary special objective")
+    hint.Optional = true
+    quest.ObjectiveData = {{Type = "item"}}
+    equal(target(), "Keeper Remulos", "completed collection quest")
+    quest.ObjectiveData = {}
+    quest.HideIcons = true
+    equal(target(), "Keeper Remulos", "hidden departure")
+    quest.HideIcons = false
+    quest.SpecialObjectives[2] = {Optional = true, Type = "object", spawnList = {
+        [193053] = {Name = "Portal", Type = "object", Spawns = {[210] = {{20, 30}}}}}}
+    equal(target(), "Portal", "closest local departure can be an object")
+    tests = tests + 1
+end
+
 -- Finished bombing/collection quests keep normal cleanup; their takeoff helper
 -- must not return after completion merely because travel guidance is optional.
 do
