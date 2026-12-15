@@ -125,7 +125,7 @@ def _moonglade_portal(row, spells, creatures, bindings, clicks):
 
 
 def derive(quests, creatures, spells, conditions, scripts, gossip_options,
-           spell_scripts=(), source_root=None, objects=None, clicks=()):
+           spell_scripts=(), source_root=None, objects=None, clicks=(), linked_spells=()):
     """Return optional departure hints, proof paths and explicitly unsupported candidates.
 
     Conditions 9/28/47 identify accepted quest states. Rewarded-only
@@ -292,6 +292,15 @@ def derive(quests, creatures, spells, conditions, scripts, gossip_options,
                               and number(spell, "EffectImplicitTargetA" + str(i)) == 25
                               and not number(spell, "EffectImplicitTargetB" + str(i))])
                     trip = _vehicle_trip(npc, spell_id, spells, creatures, custom_spells)
+                    if (npc, spell_id) == (24040, 51221):
+                        taxi = spells.get(44280, {})
+                        links = [number(r, "spell_effect") for r in linked_spells
+                                 if number(r, "spell_trigger") == -51221 and not number(r, "type")]
+                        if (links == [44280] and 44280 not in custom_spells and number(spell, "Effect1") == 6
+                                and number(spell, "EffectImplicitTargetA1") == 25
+                                and number(taxi, "Effect1") == 123 and number(taxi, "EffectMiscValue1") == 760
+                                and number(taxi, "EffectImplicitTargetA1") == 25):
+                            trip = {"rule": "taxiOnAuraRemoval", "questId": 11448, "triggerSpell": 44280, "taxiPathId": 760}
                     if trip:
                         flights.append({"actionId": identity, "actionType": action, "spellId": spell_id, **trip})
                     elif len(paths) != 1 or paths[0] <= 0:

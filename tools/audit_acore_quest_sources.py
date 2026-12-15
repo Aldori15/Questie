@@ -19,6 +19,7 @@ import validate_acore_quest_metadata as metadata_reader
 import validate_acore_quest_relations as relation_reader
 import acore_quest_compatibility as compatibility
 import acore_quest_guides as guides
+import acore_quest_routes as routes
 import acore_quest_cpp_events as cpp_events
 import acore_quest_cpp_credits as cpp_credits
 import acore_quest_script_events as script_events
@@ -63,6 +64,8 @@ TABLE_KEYS = {
     "npc_spellclick_spells": ("npc_entry", "spell_id"),
     "gossip_menu_option": ("MenuID", "OptionID"),
     "spell_script_names": ("spell_id", "ScriptName"),
+    "spell_linked_spell": ("spell_trigger", "spell_effect", "type"),
+    "spell_target_position": ("ID", "EffectIndex"), "outdoorpvp_template": ("TypeId",),
     "event_scripts": ("id", "delay", "command", "datalong", "datalong2", "dataint", "x", "y", "z", "o"),
     **{table: (("eventEntry", "id", "quest") if table.startswith("game_event_") else ("id", "quest"))
        for table in relation_reader.TARGET_TABLES},
@@ -186,6 +189,7 @@ def source_signature(source, spell_sql, spell_table, tool_candidates=None, creat
     paths.add(source / "src/server/game/Handlers/MiscHandler.cpp")
     paths.add(source / "src/server/game/AI/SmartScripts/SmartAI.cpp")
     paths.update(source / path for path in script_events.CORE_SOURCE_FILES)
+    paths.update(source / path for path in routes.CORE_SOURCE_FILES)
     paths.update(source / path for path in cpp_credits.CORE_SOURCE_FILES)
     paths.update(source / path for path in getattr(guides, "CORE_SOURCE_FILES", ()))
     paths.update(source / path for path in area_scripts.CORE_SOURCE_FILES)
@@ -198,7 +202,7 @@ def source_signature(source, spell_sql, spell_table, tool_candidates=None, creat
         paths.update(p.resolve() for p in root.rglob("*.sql"))
     revision = subprocess.run(["git", "-C", str(source), "rev-parse", "HEAD"], capture_output=True, text=True)
     readers = ("audit_acore_quest_sources.py", "acore_item_source_reader.py", "validate_acore_quest_metadata.py", "validate_acore_quest_relations.py",
-                "acore_quest_compatibility.py", "acore_quest_guides.py", "acore_quest_guide_labels.py",
+                "acore_quest_compatibility.py", "acore_quest_guides.py", "acore_quest_guide_labels.py", "acore_quest_routes.py",
                 "acore_quest_flight_guides.py", "acore_quest_cpp_events.py",
                 "acore_quest_area_scripts.py",
                 "acore_quest_smart_guides.py",
@@ -644,7 +648,8 @@ def load_source(source, spell_sql, spell_table, signature, cache, refresh=False,
             eligible_templates, item_templates, object_templates, complete_spells, rows("conditions"),
             rows("smart_scripts"), container_sources, rows("creature_template"),
              npc_spellclick_rows=rows("npc_spellclick_spells"), quest_relations=relations,
-            gossip_options=rows("gossip_menu_option"), spell_scripts=rows("spell_script_names"), source_root=source)
+            gossip_options=rows("gossip_menu_option"), spell_scripts=rows("spell_script_names"), source_root=source,
+            linked_spells=rows("spell_linked_spell"))
         summon_spawns = None
         if creature_sql:
             summon_spawns, skipped = coordinates.load_rows_from_sql_file(creature_sql, "creature", ("guid",))
@@ -701,14 +706,19 @@ def load_source(source, spell_sql, spell_table, signature, cache, refresh=False,
                 hints[f"n:{len(hints) + 1}"] = hint
                 extra_guides["evidence"].append(proof)
         world_areas = load_world_map_areas(world_map_area_path(area_group_dbc))
+        npcs = {int(r["entry"]): r for r in rows("creature_template")}
+        project = lambda marker, point: project_event_poi(marker, point, zone_maps, world_areas)
         sites = guides.scripted_event_sites(
-            source, relations, event_sources, {int(r["entry"]): r for r in rows("creature_template")},
+            source, relations, event_sources, npcs,
             object_templates, rows("smart_scripts"), summon_spawns or rows("creature"), rows("gameobject"))
         poi_guides = guides.event_pois(
             eligible_templates, derived, rows("quest_poi"), rows("quest_poi_points"),
             covered | set(extra_guides["guides"]),
-            lambda marker, point: project_event_poi(marker, point, zone_maps, world_areas),
+            project,
             event_sources, summon_spawns or (), sites)
+        routes.extend(source, rows, eligible_templates, derived, relations, npcs, item_templates, complete_spells,
+                      summon_spawns or rows("creature"), project,
+                      lambda s, q: project_escort_endpoint(s, s, q, zone_maps), covered, extra_guides, poi_guides)
         tool_index = compatibility.build_required_tool_index(item_templates, complete_spells)
     quests, tool_evidence = {}, {}
     for quest_id, fields in sorted(derived.items()):

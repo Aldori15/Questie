@@ -146,6 +146,12 @@ quest-specific departures in `npc_taxi.cpp`. Temporary portals point to the NPC
 who opens them. Inspect `guideCoverage.extra.flights` for the departure NPC or
 object, spell evidence and any changed source bindings.
 
+`acore_quest_routes.py` checks additional departures, quest item sites,
+scripted encounters and PvP capture locations. Capture markers show possible
+sites regardless of live ownership. Waygates use the departure area trigger and
+check its teleport against the opposite gate. Only the Darkweb Victim spawn
+with the Kurzel summon script receives a marker.
+
 Run `python -B tools/report_quest_guide_history.py` with `QUESTIE_TEST_LUA`
 configured and PR #166 in local Git history to compare the pre-merge, merge
 and working databases. It writes `tools/reports/quest-guide-audit.json` and

@@ -1004,7 +1004,7 @@ def _pearl_interaction(source_root, objects, creatures):
 def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
                               spells, conditions, scripts, item_sources,
                               creature_templates, npc_spellclick_rows=(), quest_relations=None,
-                              gossip_options=(), spell_scripts=(), source_root=None):
+                              gossip_options=(), spell_scripts=(), source_root=None, linked_spells=()):
     quests = _templates(quest_templates, "ID")
     items = _templates(item_templates, "entry")
     objects = _templates(object_templates, "entry")
@@ -1017,7 +1017,7 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
         quests, objects, npcs, _rows(scripts), condition_rows, quest_relations)
     flights = flight_guides.derive(quests, npcs, spell_rows, condition_rows,
                                    _rows(scripts), _rows(gossip_options), _rows(spell_scripts), source_root,
-                                   objects, _rows(npc_spellclick_rows))
+                                   objects, _rows(npc_spellclick_rows), linked_spells)
     source_items = {int(key): row for key, row in item_sources.items()}
     focuses, goobers = defaultdict(set), defaultdict(set)
     for entry, obj in objects.items():

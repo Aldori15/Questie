@@ -38,6 +38,16 @@ class FlightGuideTests(unittest.TestCase):
         option = {"MenuID": menu, "OptionID": 0, "OptionType": 1, "OptionNpcFlag": 1}
         return [{quest: {}}, {npc: actor}, {}, [condition], [root], [option], []]
 
+    def test_mcgoyver_taxi_requires_the_aura_removal_link(self):
+        args = self.departure_args(24040, 8991, 11448)
+        args[4][0].update(action_type=11, action_param1=51221, target_type=7)
+        args[2].update({51221: {"Effect1": 6, "EffectImplicitTargetA1": 25},
+                        44280: {"Effect1": 123, "EffectImplicitTargetA1": 25, "EffectMiscValue1": 760}})
+        link = {"spell_trigger": -51221, "spell_effect": 44280, "type": 0}
+        self.assertIn(11448, flights.derive(*args, linked_spells=[link])["guides"])
+        for change in ({"spell_trigger": 51221}, {"spell_effect": 1}, {"type": 1}):
+            self.assertFalse(flights.derive(*args, linked_spells=[{**link, **change}])["guides"])
+
     def test_orbaz_requires_bound_portal_and_unconditional_timed_list(self):
         args = self.departure_args(28914, 9769, 12757)
         args[4][0].update(action_type=80, action_param1=2891400, action_param2=2, target_type=1)
