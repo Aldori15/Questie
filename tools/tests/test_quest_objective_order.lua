@@ -247,14 +247,15 @@ print("PASS: quest 6143 tooltips, map targets and completion agree on fresh and 
 
 -- Shared finisher IDs must prefer the player's faction without losing hostile-only turn-ins.
 do
-    local finishers, factions
+    local finishers, factions, zones
     local previousPairs = env.pairs
     env.pairs = function(value)
         if value == finishers then return ipairs(value) end
         return previousPairs(value)
     end
     db.QueryNPCSingle = function(id, field)
-        if field == "name" then return "Finisher " .. id end
+        if field == "name" then return zones and "Lady Jaina Proudmoore" or "Finisher " .. id end
+        if field == "zoneID" then return zones and zones[id] end
         if field == "friendlyToFaction" then return factions[id] end
     end
     db.QueryQuest = function(id) return rows[id] end
@@ -271,12 +272,16 @@ do
         {"Alliance", {10, 20}, {[10] = "H", [20] = "H"}, 20},
         {"Alliance", {10, 20}, {[10] = "A", [20] = "AH"}, 20},
         {false, {10, 20}, {[10] = "A", [20] = "H"}, 20},
+        {"Alliance", {36993, 37597}, {}, 36993, {[36993] = 4813, [37597] = 4809}},
+        {"Alliance", {37597, 36993}, {}, 36993, {[36993] = 4813, [37597] = 4809}},
+        {"Alliance", {36993, 37597}, {[36993] = "H"}, 37597, {[36993] = 4813, [37597] = 4809}},
+        {"Alliance", {36993, 37597}, {}, 37597, {[36993] = 4813}},
     }
     for index, case in ipairs(cases) do
         modules.QuestiePlayer.faction = case[1] or nil
-        finishers, factions = case[2], case[3]
+        finishers, factions, zones = case[2], case[3], case[5]
         local row = {}
-        for field, value in pairs({name = "Faction finisher", startedBy = {},
+        for field, value in pairs({name = "Faction finisher", startedBy = {}, zoneOrSort = 4813,
             finishedBy = {finishers}, sourceItemId = 0, specialFlags = 0, objectives = {}}) do
             row[db.questKeys[field]] = value
         end

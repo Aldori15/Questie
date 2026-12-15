@@ -2253,13 +2253,18 @@ function QuestieDB.GetQuest(questId) -- /dump QuestieDB.GetQuest(867)
         for _, id in pairs(finishedBy[1]) do
             if id then
                 local friendly = not hostileFaction or QuestieDB.QueryNPCSingle(id, "friendlyToFaction") ~= hostileFaction
-                -- Keep the existing fallback when every finisher belongs to the opposing faction.
-                if friendly or not hasFriendlyFinisher then
+                local name = QuestieDB.QueryNPCSingle(id, "name")
+                local keepLocal = false
+                if friendly and hasFriendlyFinisher and name and name == QO.Finisher.Name and (QO.zoneOrSort or 0) > 0 then
+                    local zone = QuestieDB.QueryNPCSingle(id, "zoneID") or 0
+                    keepLocal = zone > 0 and zone ~= QO.zoneOrSort and QuestieDB.QueryNPCSingle(QO.Finisher.Id, "zoneID") == QO.zoneOrSort
+                end
+                if not hasFriendlyFinisher or (friendly and not keepLocal) then
                     QO.Finisher = {
                         Type = "monster",
                         Id = id,
                         ---@type Name @We have to hard-type it here because of the function
-                        Name = QuestieDB.QueryNPCSingle(id, "name")
+                        Name = name
                     }
                     hasFriendlyFinisher = friendly
                 end
