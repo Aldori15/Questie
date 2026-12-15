@@ -101,6 +101,12 @@ require an unambiguous map projection.
 Teleporting, ambiguous, or unverified transport geometry remains unmapped.
 Explicit quest-bound escort paths are excluded from ordinary NPC patrol lines.
 
+For Magisters' Terrace, both NPC and object generation use the matching
+`Data/vmaps/585_31_32.vmtile` and `Data/vmaps/Sunwell_5Man.wmo.vmo` beside
+the `Data/dbc` directory. A unique WMO group selects the WDM floor using
+that group's elevation rules. Missing or ambiguous geometry falls back to
+the existing dungeon height thresholds.
+
 ```powershell
 Invoke-QuestiePython tools/generate_acore_npc_base.py generate `
     --acore-source $acoreSource `

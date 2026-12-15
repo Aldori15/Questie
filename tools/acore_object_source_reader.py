@@ -147,7 +147,7 @@ def build_acore_objects(
     unmapped_spawn_entries = set()
     unmapped_spawn_guids = defaultdict(set)
     map_stats = defaultdict(int)
-    zone_maps = parse_zone_maps(Path(repo_root or ".").resolve(), wdm_root)
+    zone_maps = parse_zone_maps(Path(repo_root or ".").resolve(), wdm_root, map_difficulty_dbc)
     source_zones = defaultdict(lambda: defaultdict(set))
 
     for row in gameobject_rows:

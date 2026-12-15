@@ -24,7 +24,7 @@ TABLES = ("gameobject_template", "gameobject_template_addon", "gameobject_quests
           "gameobject_loot_template")
 REPO_INPUTS = ("Database/Zones/zoneTables.lua", "Compat/UiMapData.lua", "Modules/Phasing.lua",
                "Modules/Network/QuestieServer.lua", "tools/acore_object_source_reader.py",
-               "tools/acore_npc_source_reader.py", "tools/acore_item_source_reader.py",
+               "tools/acore_npc_source_reader.py", "tools/acore_item_source_reader.py", "tools/acore_vmap_floors.py",
                "tools/validate_acore_quest_metadata.py", "tools/audit_acore_npc_sources.py",
                "tools/acore_scripted_geometry.py", "tools/acore_cpp_geometry.py", "tools/audit_acore_object_sources.py")
 
@@ -36,7 +36,7 @@ def source_signature(source, repo, gameobject, difficulty, wdm, creature=None, m
     paths = {p.resolve() for table in tables for p in sql_reader.source_sql_files(source, table)}
     paths.update(source / "data/sql/base/db_world" / f"{table}.sql" for table in tables)
     paths.update(source / name for name in acore_cpp_geometry.OBJECT_SOURCE_FILES)
-    external = [gameobject, difficulty,
+    external = [gameobject, difficulty, *coordinate_reader.acore_vmap_floors.inputs(difficulty),
                 wdm / "patch-enUS-M extracted/DBFilesClient/DungeonMap.csv",
                 wdm / "patch-enUS-M extracted/DBFilesClient/DungeonMapChunk.csv"]
     external.extend(p for p in (creature, multispawn, spell) if p is not None)

@@ -426,7 +426,7 @@ def _quest_actor_sites(root, templates, spawns, paths, instances, scripts, trigg
     check(rows, 8, 11, 44670, event_type=61, link=9)
     check(rows, 9, 36, 24848, event_type=61)
     path = _integer(header, "PATH_KALECGOS_FLIGHT")
-    yield 24848, 585, 4131, _stationary_endpoint(paths.get(path, ()), 6), f"terrace:waypoint:{path}:6"
+    yield 24848, 585, (4131, 11349), _stationary_endpoint(paths.get(path, ()), 6), f"terrace:waypoint:{path}:6"
 
     header, script = instance(ICC, "icecrown_citadel", 631)
     _require(script, "InstanceMapScript(ICCScriptName, MAP_ICECROWN_CITADEL)")
@@ -530,12 +530,21 @@ def collect(source_root, zone_maps, *, frozen_halls=None, quest_actors=None):
     for entry in (10981, 10990, 12051, 12096, 12097, 13176, 13179, 13236, 13257, 13438,
                   13442, 13577, 13617, 13797, 13798, 14185, 14186, 14188, 14282):
         packet_entry(entry, alterac_valley, entry)
+    def actor_site(data, entry, world, zone, xyz, origin):
+        if isinstance(zone, tuple):
+            actual, point = reader.resolve_wdm_instance_floor(xyz[1], xyz[0], xyz[2], world, zone_maps)
+            if actual not in zone or not point:
+                raise ValueError(f"Unmapped instance floor for {entry}")
+            zone = actual
+        else:
+            point = project(xyz, world, zone)
+        put(data, "spawns", zone, [point], [f"cpp-position:{origin}:entry:{entry}"])
+
     for sites_fn, args in ((_frozen_halls_sites, frozen_halls), (_quest_actor_sites, quest_actors)):
         if not args:
             continue
         for entry, world, zone, xyz, origin in sites_fn(source_root, *args):
-            packet_entry(entry, lambda data: put(data, "spawns", zone, [project(xyz, world, zone)],
-                                                [f"cpp-position:{origin}:entry:{entry}"]))
+            packet_entry(entry, actor_site, entry, world, zone, xyz, origin)
     return {"version": 1, "entries": entries}
 
 

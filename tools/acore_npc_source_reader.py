@@ -9,6 +9,7 @@ import sys
 import acore_npc_health
 import acore_quest_compatibility
 import acore_transport_geometry
+import acore_vmap_floors
 from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
@@ -496,7 +497,7 @@ def parse_ui_map_tables(text, assignment_pattern):
     return rows
 
 
-def load_wdm_floor_thresholds(wdm_root):
+def load_wdm_floor_thresholds(wdm_root, group_rules=None):
     if not wdm_root:
         return {}
 
@@ -515,9 +516,13 @@ def load_wdm_floor_thresholds(wdm_root):
     with chunk_path.open(newline="", encoding="utf-8-sig") as handle:
         for row in csv.DictReader(handle):
             minimum_z = float(row["MinZ"])
+            dungeon_map_id = int(row["DungeonMapID"])
+            if group_rules is not None and row.get("WmoGroupID") and dungeon_map_id in dungeon_maps:
+                instance, floor = dungeon_maps[dungeon_map_id]
+                if instance == 585 and int(row["MapID"]) == instance:
+                    group_rules[int(row["WmoGroupID"])].append((minimum_z, floor))
             if minimum_z <= -9999:
                 continue
-            dungeon_map_id = int(row["DungeonMapID"])
             thresholds_by_dungeon_map[dungeon_map_id] = max(
                 minimum_z,
                 thresholds_by_dungeon_map.get(dungeon_map_id, minimum_z),
@@ -529,7 +534,7 @@ def load_wdm_floor_thresholds(wdm_root):
     }
 
 
-def parse_zone_maps(repo_root, wdm_root=None):
+def parse_zone_maps(repo_root, wdm_root=None, map_difficulty_dbc=None):
     text = strip_lua_comments((repo_root / "Database/Zones/zoneTables.lua").read_text(encoding="utf-8"))
     constants = parse_zone_id_constants(repo_root)
     constants.setdefault("ZoneDB.private.zoneIDs.BLACKROCK_SPIRE", constants.get("ZoneDB.private.zoneIDs.LOWER_BLACKROCK_SPIRE", 1583))
@@ -603,7 +608,10 @@ def parse_zone_maps(repo_root, wdm_root=None):
     for zone_id, ui_id in wdm_floor_zone_to_ui.items():
         ui_to_zone.setdefault(ui_id, zone_id)
 
-    source_floor_thresholds = load_wdm_floor_thresholds(wdm_root)
+    group_rules = defaultdict(list)
+    source_floor_thresholds = load_wdm_floor_thresholds(wdm_root, group_rules)
+    groups = acore_vmap_floors.terrace_groups(map_difficulty_dbc) if group_rules else ()
+    terrace_zones = {}
     floor_threshold_by_ui = {}
     for ui_id, data in wdm_instance_map_data.items():
         source_map_id = data.get("mapID")
@@ -613,6 +621,8 @@ def parse_zone_maps(repo_root, wdm_root=None):
         floor = int(round((float(source_map_id) - int(float(source_map_id))) * 10))
         if floor and instance in instance_to_zone and ui_id in ui_to_zone:
             floor_threshold_by_ui[ui_id] = source_floor_thresholds.get((instance, floor))
+            if instance == 585:
+                terrace_zones[floor] = ui_to_zone[ui_id]
 
     ui_by_instance = defaultdict(list)
     for ui_id, data in ui_map_data.items():
@@ -646,6 +656,7 @@ def parse_zone_maps(repo_root, wdm_root=None):
         "ui_by_instance": ui_by_instance,
         "wdm_floor_zone_id_offset": wdm_floor_zone_id_offset,
         "floor_threshold_by_ui": floor_threshold_by_ui,
+        "wmo_floors": {585: (groups, group_rules, terrace_zones)} if groups else {},
         "world_rect_overrides": ACORE_WORLD_RECT_OVERRIDES,
     }
 
@@ -706,6 +717,14 @@ def resolve_wdm_instance_floor(x, y, z, map_id, zone_maps):
     if map_id not in zone_maps["instance_to_zone"]:
         return None, None
 
+    wmo = zone_maps.get("wmo_floors", {}).get(map_id)
+    if wmo:
+        groups, rules, zones = wmo
+        zone = zones.get(acore_vmap_floors.floor(groups, rules, x, y, z))
+        if zone:
+            point = convert_world_to_zone(x, y, zone, zone_maps, map_id=map_id)
+            if point:
+                return zone, point
     matches = []
     for ui_id in zone_maps["ui_by_instance"].get(map_id, []):
         data = zone_maps["wdm_instance_map_data"].get(ui_id)
@@ -1262,7 +1281,7 @@ def build_acore_npcs(
     source_zone_origins = defaultdict(lambda: defaultdict(set))
     path_origins = defaultdict(lambda: defaultdict(list))
     map_stats = defaultdict(int)
-    zone_maps = parse_zone_maps(Path(repo_root or ".").resolve(), wdm_root)
+    zone_maps = parse_zone_maps(Path(repo_root or ".").resolve(), wdm_root, map_difficulty_dbc)
     multispawns_by_guid = defaultdict(set)
 
     for row in creature_multispawn_rows:
