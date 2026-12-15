@@ -62,6 +62,19 @@ function _QuestieTooltips.InitializeSpellIdTooltip(tooltip)
     end
 end
 
+-- UpdateEntry can change the displayed NPC while preserving its original GUID.
+local function GetTooltipNpcId(entry, name)
+    local candidates = QuestieDB.npcTransformations and QuestieDB.npcTransformations[entry]
+    if candidates and QuestieDB.QueryNPCSingle then
+        for _, id in ipairs(candidates) do
+            if QuestieDB.QueryNPCSingle(id, "name") == name then
+                return id
+            end
+        end
+    end
+    return entry
+end
+
 function _QuestieTooltips:AddUnitDataToTooltip()
     if (self.IsForbidden and self:IsForbidden()) or (not _AreQuestieTooltipsEnabled()) then
         return
@@ -86,13 +99,15 @@ function _QuestieTooltips:AddUnitDataToTooltip()
         lastGuid ~= rawGuid
     ) then
         QuestieTooltips.lastGametooltipUnit = name
+        local guidEntry = tonumber(npcId)
+        npcId = GetTooltipNpcId(guidEntry, name)
         if Questie.db.profile.enableTooltipsNPCID then
             GameTooltip:AddDoubleLine(l10n("NPC ID"), "|cFFFFFFFF" .. npcId .. "|r")
         end
 
         local server = QuestieLoader:ImportModule("QuestieServer")
         local starterState = server.GetNPCQuestgiverUnitState
-            and server:GetNPCQuestgiverUnitState(tonumber(npcId), rawGuid)
+            and server:GetNPCQuestgiverUnitState(guidEntry, rawGuid)
         local tooltipData = QuestieTooltips:GetTooltip("m_" .. npcId, nil, starterState);
         if tooltipData then
             GameTooltip:AddLine(" ")

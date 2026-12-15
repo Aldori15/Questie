@@ -254,6 +254,44 @@ def collect_source_zones(source_root):
     return packet
 
 
+FROZEN_HALLS = (
+    (FOS, "forge_of_souls", "MAP_THE_FORGE_OF_SOULS", 632, 4809, 37596, 37597, "npc_fos_leader"),
+    (POS, "pit_of_saron", "MAP_PIT_OF_SARON", 658, 4813, 36990, 36993, "npc_pos_leader"),
+    (HOR, "halls_of_reflection", "MAP_HALLS_OF_REFLECTION", 668, 4820, 37223, 37221, "npc_hor_leader"),
+)
+
+
+def _alliance_swaps(instance, header):
+    body = _function(instance, "OnCreatureCreate")
+    switch = re.search(r"switch\s*\(\s*creature->GetEntry\(\)\s*\)\s*\{", body)
+    if not switch:
+        raise ValueError("Missing Frozen Halls creature entry switch")
+    cases = body[switch.end():]
+    labels = list(re.finditer(r"\b(?:case\s+(\w+)|default)\s*:", cases))
+    for index, label in enumerate(labels):
+        block = _compact(cases[label.end():labels[index + 1].start() if index + 1 < len(labels) else None])
+        if "creature->UpdateEntry" not in block:
+            continue
+        prefix = cases[:label.start()]
+        targets = re.findall(r"if\(GetTeamIdInInstance\(\)==TEAM_ALLIANCE\)creature->UpdateEntry\((NPC_\w+)\);", block)
+        if (prefix.count("{") != prefix.count("}") or not (label[1] or "").startswith("NPC_")
+                or len(targets) != 1 or block.count("creature->UpdateEntry") != 1):
+            raise ValueError("Unsupported Frozen Halls creature replacement")
+        yield _integer(header, label[1]), _integer(header, targets[0])
+
+
+def npc_transformations(root, templates):
+    result = {}
+    for folder, name, *_ in FROZEN_HALLS:
+        instance = (root / (folder + "instance_" + name + ".cpp")).read_text(encoding="utf-8")
+        header = (root / (folder + name + ".h")).read_text(encoding="utf-8")
+        for source, target in _alliance_swaps(instance, header):
+            if source not in templates or target not in templates or source == target:
+                raise ValueError(f"Invalid {name} creature replacement {source} -> {target}")
+            result.setdefault(str(source), set()).add(target)
+    return {key: sorted(values) for key, values in result.items()}
+
+
 def _frozen_halls_sites(root, templates, spawns, paths, instances, accessories):
     areas = (root / SOURCE_FILES[-1]).read_text(encoding="utf-8")
 
@@ -271,10 +309,7 @@ def _frozen_halls_sites(root, templates, spawns, paths, instances, accessories):
             raise ValueError(f"Expected one unphased Frozen Halls spawn for {entry}")
         return sites[0]
 
-    for folder, name, map_name, world, zone, horde, alliance, script in (
-            (FOS, "forge_of_souls", "MAP_THE_FORGE_OF_SOULS", 632, 4809, 37596, 37597, "npc_fos_leader"),
-            (POS, "pit_of_saron", "MAP_PIT_OF_SARON", 658, 4813, 36990, 36993, "npc_pos_leader"),
-            (HOR, "halls_of_reflection", "MAP_HALLS_OF_REFLECTION", 668, 4820, 37223, 37221, "npc_hor_leader")):
+    for folder, name, map_name, world, zone, horde, alliance, script in FROZEN_HALLS:
         instance = read(folder + "instance_" + name + ".cpp")
         header = read(folder + name + ".h")
         if (_integer(areas, map_name) != world or instances.get(world, {}).get("script") != "instance_" + name

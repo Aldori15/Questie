@@ -127,6 +127,33 @@ class CppGeometryTests(unittest.TestCase):
         self.assertTrue(entries["36955"]["failures"]["waypoints"])
         self.assertFalse(entries["36955"]["waypoints"])
 
+    def test_transformations_follow_entry_cases_and_each_instances_header(self):
+        script = """
+            void OnCreatureCreate(Creature* creature) override {
+                switch (creature->GetEntry()) {
+                    case NPC_ORIGINAL:
+                        creature->SetVisible(false);
+                        if (GetTeamIdInInstance() == TEAM_ALLIANCE)
+                            creature->UpdateEntry(NPC_REPLACEMENT);
+                        break;
+                    case NPC_OTHER:
+                        // creature->UpdateEntry(NPC_UNUSED);
+                        break;
+                }
+            }
+            void Reset() { creature->UpdateEntry(NPC_UNUSED); }
+        """
+        with temporary_directory(ADDON_ROOT / "tools/reports") as root:
+            for (folder, name, *_), target in zip(cpp.FROZEN_HALLS, [30, 30, 20]):
+                (root / folder).mkdir(parents=True)
+                (root / folder / (name + ".h")).write_text(f"NPC_ORIGINAL = 10, NPC_REPLACEMENT = {target},")
+                (root / folder / ("instance_" + name + ".cpp")).write_text(script)
+            self.assertEqual(cpp.npc_transformations(root, {10, 20, 30}), {"10": [20, 30]})
+            with self.assertRaisesRegex(ValueError, "Invalid .* replacement"):
+                cpp.npc_transformations(root, {10, 30})
+        with self.assertRaisesRegex(ValueError, "Unsupported"):
+            list(cpp._alliance_swaps(script.replace("TEAM_ALLIANCE", "TEAM_HORDE"), ""))
+
     def test_frozen_halls_uses_alliance_swaps_fight_and_questgiver_positions(self):
         files = {cpp.SOURCE_FILES[-1]: "MAP_THE_FORGE_OF_SOULS=632, MAP_PIT_OF_SARON=658, MAP_HALLS_OF_REFLECTION=668,"}
         templates, spawns, instances = {}, {}, {}

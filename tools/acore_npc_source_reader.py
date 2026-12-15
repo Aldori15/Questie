@@ -1600,6 +1600,8 @@ def build_acore_npcs(
 
             provenance["runtimeGeometry"] = acore_runtime_geometry.collect(
                 event_rows, selected, memberships, zone_maps, project_runtime_point)
+            if frozen_halls:
+                provenance["runtimeGeometry"]["npcTransformations"] = acore_cpp_geometry.npc_transformations(source_root, template_rows)
             provenance["runtimeGeometry"]["seasonalVendors"] = acore_runtime_geometry.seasonal_vendor_events(
                 {entry: guids for entry, guids in vendor_guids.items() if guids.isdisjoint(skipped_membership_guids)},
                 memberships)

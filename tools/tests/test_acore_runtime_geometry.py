@@ -60,6 +60,16 @@ class RuntimeGeometryTests(unittest.TestCase):
         self.assertIn("QuestieDB.seasonalVendorEvents = {[13418]={[1]=2},[14480]={[1]=10},"
                       "[14844]={[1]=3,[2]=4,[3]=5}}", stream.getvalue())
 
+    def test_transformation_lookup_requires_distinguishable_npcs(self):
+        packet = dict(self.collect(), npcTransformations={"10": [20, 30]})
+        records = {i: {"s:name": str(i)} for i in (10, 20, 30)}
+        output = StringIO()
+        exporter.write_stream(output, records, runtime_geometry=packet)
+        self.assertIn("QuestieDB.npcTransformations = {[10]={[1]=20,[2]=30}}", output.getvalue())
+        records[30]["s:name"] = "20"
+        with self.assertRaisesRegex(ValueError, "ambiguous NPC names"):
+            exporter.write_stream(StringIO(), records, runtime_geometry=packet)
+
     def test_source_relocations_and_new_active_spawns_refresh_without_old_coordinates(self):
         row = self.creatures[0]
         row["position_x"] = 7
