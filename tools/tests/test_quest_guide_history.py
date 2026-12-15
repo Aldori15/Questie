@@ -23,6 +23,71 @@ class GuideHistoryTests(unittest.TestCase):
 
 
 class EventGuideTests(unittest.TestCase):
+    def test_alterac_generals_require_the_valley_map_and_one_event_point(self):
+        zones = audit.coordinates.parse_zone_maps(ADDON_ROOT)
+        for quest, x, y, expected in ((7141, -1387, -208, [46.94, 87.52]), (7142, 705, -2, [42.08, 13.47])):
+            marker = {"QuestID": quest, "ObjectiveIndex": 16, "MapID": 30, "WorldMapAreaId": 401}
+            points = [{"QuestID": quest, "X": x, "Y": y}]
+
+            def run(**changes):
+                return audit.guides.event_pois(
+                    {quest: {"AreaDescription": "Defeat general", "QuestSortID": 2597}}, {quest: {"specialFlags": 2}},
+                    [{**marker, **changes}], points, set(),
+                    lambda m, p: audit.project_event_poi(m, p, zones, {401: (30, 2597)}))["guides"]
+
+            self.assertEqual(run()[quest], audit.typed(["Defeat general", {2597: [expected]}]))
+            self.assertFalse(run(Floor=1))
+            self.assertFalse(run(MapID=530))
+            self.assertFalse(run(WorldMapAreaId=0))
+            points.append(dict(points[0], Idx2=1))
+            self.assertFalse(run())
+
+    def test_linked_summon_needs_matching_credit_and_an_interior_point(self):
+        accept = dict(entryorguid=164954, source_type=1, event_type=19, event_param1=4265,
+                      event_chance=100, action_type=64, link=1)
+        summon = dict(entryorguid=164954, source_type=1, event_type=61, id=1, event_chance=100,
+                      action_type=12, action_param1=9546, target_type=8, target_x=-5314.81, target_y=430.89)
+        pod = dict(id=164954, map=1, phaseMask=1)
+        actors = {"4265": [["monster", 9546]]}
+        marker = dict(QuestID=4265, ObjectiveIndex=16, MapID=1)
+        points = [dict(QuestID=4265, Idx2=i, X=x, Y=y) for i, (x, y) in enumerate(
+            [(-5323, 360), (-5319, 361), (-5247, 433), (-5319, 505), (-5323, 504), (-5395, 432)])]
+
+        def run():
+            sites = audit.guides.scripted_event_sites(
+                None, {4265: {"start": {"object": {164954}}}}, actors, {9546: {"AIName": "SmartAI"}},
+                {164954: {"AIName": "SmartGameObjectAI"}}, [accept, summon], [], [pod])
+            return audit.guides.event_pois(
+                {4265: {"AreaDescription": "Free Raschal."}}, {4265: {"specialFlags": 2}},
+                [marker], points, set(), lambda m, p: (357, [72.1, 63.63]), sites=sites)["guides"]
+
+        self.assertIn(4265, run())
+        for row, field, value in ((accept, "link", 2), (summon, "target_type", 1), (summon, "target_x", -6000),
+                                  (pod, "map", 0), (pod, "phaseMask", 2), (actors, "4265", [["monster", 1]])):
+            old, row[field] = row[field], value
+            self.assertFalse(run())
+            row[field] = old
+
+    def test_skettis_uses_the_avatars_move_destination_only_after_a_proved_summon(self):
+        accept = dict(entryorguid=22373, event_type=19, event_param1=10879, event_chance=100,
+                      action_type=80, action_param1=2237300, target_type=1)
+        summon = dict(entryorguid=2237300, source_type=9, id=11, event_chance=100, action_type=12,
+                      action_param1=22375, target_type=8, target_x=-1626.12, target_y=5402.47)
+        move = dict(entryorguid=22375, event_type=54, event_chance=100, action_type=69,
+                    target_type=8, target_x=-1641.12, target_y=5436.65)
+
+        def run(*rows):
+            return audit.guides.scripted_event_sites(
+                None, {10879: {"start": {"creature": {22373}}}}, {"10879": [["monster", 22375]]},
+                {entry: {"AIName": "SmartAI"} for entry in (22373, 22375)}, {}, rows,
+                [dict(id1=22373, map=530, phaseMask=1)], [])
+
+        self.assertEqual(run(accept, summon, move)[10879]["X"], move["target_x"])
+        self.assertFalse(run(accept, summon))
+        self.assertFalse(run(accept, summon, move, move))
+        self.assertFalse(run(accept, dict(summon, action_param1=22376), move))
+        self.assertFalse(run(dict(accept, action_param1=1), summon, move))
+
     def test_world_map_area_uses_server_map_and_zone(self):
         path = Mock()
         data = struct.pack("<4s4I11I", b"WDBC", 1, 11, 44, 1, 465, 530, 3483, *([0] * 8)) + b"\0"

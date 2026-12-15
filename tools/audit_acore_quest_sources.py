@@ -701,11 +701,14 @@ def load_source(source, spell_sql, spell_table, signature, cache, refresh=False,
                 hints[f"n:{len(hints) + 1}"] = hint
                 extra_guides["evidence"].append(proof)
         world_areas = load_world_map_areas(world_map_area_path(area_group_dbc))
+        sites = guides.scripted_event_sites(
+            source, relations, event_sources, {int(r["entry"]): r for r in rows("creature_template")},
+            object_templates, rows("smart_scripts"), summon_spawns or rows("creature"), rows("gameobject"))
         poi_guides = guides.event_pois(
             eligible_templates, derived, rows("quest_poi"), rows("quest_poi_points"),
             covered | set(extra_guides["guides"]),
             lambda marker, point: project_event_poi(marker, point, zone_maps, world_areas),
-            event_sources, summon_spawns or ())
+            event_sources, summon_spawns or (), sites)
         tool_index = compatibility.build_required_tool_index(item_templates, complete_spells)
     quests, tool_evidence = {}, {}
     for quest_id, fields in sorted(derived.items()):

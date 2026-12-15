@@ -14,9 +14,12 @@ import acore_quest_compatibility as compatibility
 
 
 DRAGONBLIGHT = "src/server/scripts/Northrend/zone_dragonblight.cpp"
+SHADOWMOON = "src/server/scripts/Outland/zone_shadowmoon_valley.cpp"
+CRIMSON_WATCH_DIGEST = "c292a241b37722ab76658e9dc602848532ad429fd71f4cf4ce29cd8d16c0c4c5"
 DEPTHS_DIGEST = "bc91b4a1967eec37a00d955c92bf09ac5e1fe1b39197c998e412e7c3503f2b4e"
 CORE_SOURCE_FILES = (
     DRAGONBLIGHT,
+    SHADOWMOON,
     "src/server/game/Conditions/ConditionMgr.cpp",
     "src/server/game/Entities/GameObject/GameObject.cpp",
     "src/server/game/Entities/GameObject/GameObjectData.h",
@@ -87,7 +90,107 @@ def _event_actor_point(vertices, marker, actors, placements):
             "guid": number(spawn, "guid"), "entry": actors[0][1]}
 
 
-def event_pois(quests, metadata, pois, points, covered, project, event_sources=None, spawns=()):
+def scripted_event_sites(source, relations, event_sources, creatures, objects, scripts, spawns, gameobjects):
+    """Recover fixed event sites where the credit NPC has no permanent spawn."""
+    sites = {}
+    # Quest, SmartAI source type, starter, credit NPC, timed action list (0 for a direct link).
+    summons = ((2954, 1, 142343, 7918, 14234300),
+               (4265, 1, 164954, 9546, 0),
+               (10879, 0, 22373, 22375, 2237300))
+    starters = {(kind, entry) for _, kind, entry, _, _ in summons}
+    placements = defaultdict(list)
+    for kind, rows in ((0, spawns), (1, gameobjects)):
+        for row in rows:
+            key = kind, number(row, "id") or number(row, "id1")
+            if key in starters or key in ((1, 185126), (0, 22083)):
+                placements[key].append(row)
+
+    def starter(quest, kind, entry):
+        owners = relations.get(quest, {}).get("start", {})
+        rows = placements[kind, entry]
+        if (set(owners.get("object" if kind else "creature", ())) == {entry}
+                and len(rows) == 1 and number(rows[0], "phaseMask") == 1):
+            return rows[0]
+
+    sources = starters | {(9, timed) for *_, timed in summons if timed} | {(0, 22375)}
+    actions = defaultdict(list)
+    for row in scripts:
+        key = number(row, "source_type"), number(row, "entryorguid")
+        if key in sources:
+            actions[key].append(row)
+
+    def unique(rows, **fields):
+        matches = [r for r in rows if all(number(r, k) == v for k, v in fields.items())]
+        if (len(matches) == 1 and number(matches[0], "event_chance") == 100
+                and not number(matches[0], "event_phase_mask") and not number(matches[0], "event_flags") & ~512):
+            return matches[0]
+
+    for quest, kind, entry, actor, timed in summons:
+        start = starter(quest, kind, entry)
+        template = (objects if kind else creatures).get(entry, {})
+        npc = creatures.get(actor, {})
+        if (not start or template.get("AIName") != ("SmartGameObjectAI" if kind else "SmartAI")
+                or template.get("ScriptName") or npc.get("AIName") != "SmartAI" or npc.get("ScriptName")
+                or event_sources.get(str(quest)) != [["monster", actor]]):
+            continue
+        rows = actions[kind, entry]
+        accept = unique(rows, event_type=19, event_param1=quest)
+        if not accept:
+            continue
+        if timed:
+            if (number(accept, "action_type") != 80 or number(accept, "action_param1") != timed
+                    or number(accept, "target_type") != 1):
+                continue
+            rows = actions[9, timed]
+        elif number(accept, "action_type") != 64 or not number(accept, "link"):
+            continue
+        summon = unique(rows, action_type=12, action_param1=actor, target_type=8, event_type=0 if timed else 61)
+        if not summon or (not timed and number(accept, "link") != number(summon, "id")):
+            continue
+        # The Avatar of Terokk moves into the defense area immediately after spawning.
+        target = unique(actions[0, actor], event_type=54, action_type=69, target_type=8) if quest == 10879 else summon
+        if target and target.get("target_x") is not None and target.get("target_y") is not None:
+            sites[quest] = {"X": float(target["target_x"]), "Y": float(target["target_y"]),
+                            "map": number(start, "map"), "rule": "summonedActorMove" if target != summon else "summonedActor",
+                            "starterId": entry, "creatureId": actor, "summonAction": number(summon, "id")}
+
+    def position(row):
+        return tuple(float(row["position_" + axis]) for axis in "xyz")
+
+    prison = starter(10781, 1, 185126)
+    controllers = placements[0, 22083]
+    if (prison and objects.get(185126, {}).get("ScriptName") == "go_crystal_prison"
+            and creatures.get(22083, {}).get("ScriptName") == "npc_lord_illidan_stormrage"
+            and len(controllers) == 1 and number(controllers[0], "map") == number(prison, "map")
+            and number(controllers[0], "phaseMask") == 1
+            and math.dist(position(prison), position(controllers[0])) <= 50):
+        code = _clean((source / SHADOWMOON).read_text(encoding="utf-8-sig"))
+        block = re.search(r"#define QUEST_BATTLE_OF_THE_CRIMSON_WATCH.*?(?=enum Enraged_Dpirits)", code, re.S)
+        if block and hashlib.sha256(re.sub(r"\s+", "", block[0]).encode()).hexdigest() == CRIMSON_WATCH_DIGEST:
+            sites[10781] = {"X": float(prison["position_x"]), "Y": float(prison["position_y"]),
+                            "map": number(prison, "map"), "rule": "crimsonWatch", "starterId": 185126,
+                            "creatureId": 22083, "guid": number(prison, "guid")}
+    return sites
+
+
+def _inside_event(coords, site):
+    vertices = [(int(p["X"]), int(p["Y"])) for p in sorted(coords, key=lambda p: number(p, "Idx2"))]
+    if len(set(vertices)) != len(vertices) or (site["X"], site["Y"]) in vertices:
+        return False
+    # Require a convex boundary and a strictly interior site, in either winding order.
+    signs = set()
+    for (x, y), (u, v) in zip(vertices, vertices[1:] + vertices[:1]):
+        for a, b in vertices + [(site["X"], site["Y"])]:
+            if (a, b) in ((x, y), (u, v)):
+                continue
+            cross = (u - x) * (b - y) - (v - y) * (a - x)
+            if not cross:
+                return False
+            signs.add(cross > 0)
+    return len(signs) == 1
+
+
+def event_pois(quests, metadata, pois, points, covered, project, event_sources=None, spawns=(), sites=None):
     """Use single markers or corroborated event actors, never arbitrary polygon vertices."""
     event_sources = event_sources or {}
     actors = {v[0][1] for v in event_sources.values() if len(v) == 1 and v[0][0] == "monster"}
@@ -112,14 +215,20 @@ def event_pois(quests, metadata, pois, points, covered, project, event_sources=N
         index = number(marker, "id")
         coords = locations[identity, index]
         description = str(quest.get("AreaDescription") or "").strip()
-        if len(markers) != 1 or len(coords) not in (1, 4) or {number(p, "Idx2") for p in coords} != set(range(len(coords))):
+        site = (sites or {}).get(identity)
+        valley = (identity in (7141, 7142) and number(quest, "QuestSortID") == 2597 and len(coords) == 1
+                  and number(marker, "MapID") == 30 and number(marker, "WorldMapAreaId") == 401)
+        if (len(markers) != 1 or len(coords) not in ((4, 6) if site else (1, 4))
+                or {number(p, "Idx2") for p in coords} != set(range(len(coords)))):
             reason = "ambiguousEventGeometry"
         elif not (number(fields, "specialFlags") & 2) or any(fields.get("objectives") or ()) or not description:
             reason = "notStandaloneEvent"
-        elif number(marker, "Floor") or number(marker, "MapID") not in (0, 1, 530, 571):
+        elif number(marker, "Floor") or (not valley and number(marker, "MapID") not in (0, 1, 530, 571)):
             reason = "unsupportedEventMap"
+        elif site and (site["map"] != number(marker, "MapID") or not _inside_event(coords, site)):
+            reason = "unconfirmedScriptedSite"
         else:
-            location = coords[0] if len(coords) == 1 else _event_actor_point(
+            location = coords[0] if len(coords) == 1 else site or _event_actor_point(
                 coords, marker, event_sources.get(str(identity), ()), placements)
             if not location:
                 packet["omissions"].append({"questId": identity, "reason": "unresolvedEventActor"})
@@ -129,7 +238,9 @@ def event_pois(quests, metadata, pois, points, covered, project, event_sources=N
                 zone, point = projected
                 packet["guides"][identity] = typed([description, {zone: [point]}])
                 proof = {"questId": identity, "rule": "singleEventPoi", "poiId": index, "map": number(marker, "MapID")}
-                if len(coords) == 4:
+                if site:
+                    proof.update(site)
+                elif len(coords) == 4:
                     proof.update(rule="eventActorInsidePoi", creatureId=location["entry"], guid=location["guid"])
                 packet["evidence"].append(proof)
                 continue

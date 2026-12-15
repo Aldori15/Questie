@@ -133,7 +133,9 @@ The generator reads `WorldMapArea.dbc` beside `AreaGroup.dbc`. It uses the
 map and zone from that file to place single-point outdoor event POIs for quests
 without another guide or standard objective. For a diamond-shaped event area,
 it can use the exported position of a single quest credit NPC inside the area.
-Without a matching world map
+Reviewed scripted events use the summon, movement destination or event starter
+only when it falls inside the event boundary. Alterac Valley quests 7141 and
+7142 use their single event POIs on map 30. Without a matching world map
 entry, the point stays unresolved. The report records skipped POIs under
 `guideCoverage.eventPois.omissions`. The Living Flare event uses the
 Hellfire Peninsula trigger from the creature export and checks the SmartAI
