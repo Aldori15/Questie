@@ -23,7 +23,8 @@ import acore_scripted_geometry
 
 
 ROOT = Path(__file__).resolve().parents[1]
-TABLES = ("creature_template", "creature_classlevelstats", "creature_queststarter", "game_event_creature_quest", "creature_questender",
+TABLES = ("instance_template", "vehicle_template_accessory",
+          "creature_template", "creature_classlevelstats", "creature_queststarter", "game_event_creature_quest", "creature_questender",
           "factiontemplate_dbc", "creature_addon", "creature_template_addon", "waypoint_data", "waypoints", "smart_scripts",
           "event_scripts", "game_event_creature", "game_event_gameobject", "gameobject", "gameobject_template")
 ANCHORS = {1, 3, 4, 115, 1629, 2, 5, 6, 116, 1610}

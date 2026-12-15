@@ -1519,7 +1519,15 @@ def build_acore_npcs(
             guid_to_object={int(row["guid"]): row for row in object_rows},
             reviewed_child_scripts=acore_scripted_geometry.reviewed_npc_scripts(source_root, template_rows))
         import acore_cpp_geometry
-        provenance["cppGeometry"] = acore_cpp_geometry.collect(source_root, zone_maps)
+        frozen_halls = None
+        if 36658 in template_rows:
+            instances, skipped_instances = load_keyed_table(source_root, "instance_template", "map", include_modules)
+            accessories, skipped_accessories = load_row_table(
+                source_root, "vehicle_template_accessory", ("entry", "seat_id"), include_modules)
+            if skipped_instances or skipped_accessories:
+                raise ValueError("Frozen Halls instance or vehicle bindings have skipped SQL mutations")
+            frozen_halls = template_rows, creatures_by_entry, waypoint_by_path, instances, accessories
+        provenance["cppGeometry"] = acore_cpp_geometry.collect(source_root, zone_maps, frozen_halls=frozen_halls)
         if all(entry in template_rows for entry in
                (*acore_cpp_geometry.SCOURGE_CAMP_DROPPERS, *acore_cpp_geometry.SCOURGE_CITY_STARTERS)):
             circles = objects_by_entry.get(acore_cpp_geometry.SCOURGE_CIRCLE, [])

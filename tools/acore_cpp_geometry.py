@@ -9,6 +9,8 @@ from pathlib import Path
 
 
 HOR = "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/"
+FOS = "src/server/scripts/Northrend/FrozenHalls/ForgeOfSouls/"
+POS = "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/"
 AV = "src/server/game/Battlegrounds/Zones/"
 CULLING = "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/"
 ULDUAR = "src/server/scripts/Northrend/Ulduar/Ulduar/"
@@ -26,6 +28,9 @@ SCOURGE_ZONE_EVENTS = {121: 618, 122: 440, 123: 16, 124: 4, 125: 139, 126: 46}
 SOURCE_FILES = (HOR + "halls_of_reflection.h", HOR + "halls_of_reflection.cpp",
                 HOR + "instance_halls_of_reflection.cpp", AV + "BattlegroundAV.h",
                 AV + "BattlegroundAV.cpp", SCOURGE_WORLD_STATE, SCOURGE_SCRIPT, SCOURGE_HEADER,
+                FOS + "forge_of_souls.h", FOS + "instance_forge_of_souls.cpp",
+                POS + "pit_of_saron.h", POS + "instance_pit_of_saron.cpp",
+                POS + "pit_of_saron.cpp", POS + "boss_scourgelord_tyrannus.cpp",
                 "src/server/game/Maps/AreaDefines.h")
 OBJECT_SOURCE_FILES = (CULLING + "culling_of_stratholme.h", CULLING + "boss_mal_ganis.cpp",
                        ULDUAR + "ulduar.h", ULDUAR + "boss_thorim.cpp", ULDUAR + "boss_mimiron.cpp",
@@ -197,64 +202,145 @@ def collect_scourge(source_root, zone_maps, circle_rows, circle_events, waypoint
     return entries
 
 
+def _av_sites(root):
+    header = (root / (AV + "BattlegroundAV.h")).read_text(encoding="utf-8")
+    script = (root / (AV + "BattlegroundAV.cpp")).read_text(encoding="utf-8")
+    areas = (root / SOURCE_FILES[-1]).read_text(encoding="utf-8")
+    map_id = _integer(areas, "MAP_ALTERAC_VALLEY")
+    zone = _integer(areas, "AREA_ALTERAC_VALLEY")
+    if (map_id, zone) != (30, 2597):
+        raise ValueError("Alterac Valley map or area identity changed")
+    _require(script, "Creature* BattlegroundAV::AddAVCreature(uint16 cinfoid, uint16 type)")
+    _require(script, """if (type >= AV_CPLACE_MAX) {
+        type -= AV_CPLACE_MAX;
+        cinfoid = uint16(BG_AV_StaticCreaturePos[type][4]);
+        creature = AddCreature(BG_AV_StaticCreatureInfo[cinfoid],
+            type + AV_CPLACE_MAX, BG_AV_StaticCreaturePos[type][0],
+            BG_AV_StaticCreaturePos[type][1], BG_AV_StaticCreaturePos[type][2],
+            BG_AV_StaticCreaturePos[type][3]);
+        isStatic = true;
+    }""")
+    _require(script, "for (i = 0; i < AV_STATICCPLACE_MAX; i++) AddAVCreature(0, i + AV_CPLACE_MAX);")
+    infos = _numbers(_body(header, "BG_AV_StaticCreatureInfo"))
+    rows = _rows(header, "BG_AV_StaticCreaturePos", 5)
+    declared = re.search(r"\bBG_AV_StaticCreatureInfo\s*\[\s*(\d+)\s*\]", _clean(header))
+    if not declared or len(infos) != int(declared[1]) or len(rows) != _integer(header, "AV_STATICCPLACE_MAX"):
+        raise ValueError("AV static creature array counts changed incompatibly")
+    if any(entry != int(entry) or entry < 1 for entry in infos):
+        raise ValueError("AV static creature template identity is invalid")
+    sites = {}
+    for index, row in enumerate(rows):
+        entry_index = int(row[4])
+        if row[4] != entry_index or not 0 <= entry_index < len(infos):
+            raise ValueError("AV static creature position index is invalid")
+        entry = int(infos[entry_index])
+        sites.setdefault(entry, []).append((index, row))
+    return map_id, zone, sites
+
+
 def collect_source_zones(source_root):
     """Keep AV's proven instance zones even without projected map markers."""
     root = Path(source_root)
     packet = {"version": 1, "entries": {}, "failures": []}
     try:
-        header = (root / (AV + "BattlegroundAV.h")).read_text(encoding="utf-8")
-        script = (root / (AV + "BattlegroundAV.cpp")).read_text(encoding="utf-8")
-        areas = (root / SOURCE_FILES[-1]).read_text(encoding="utf-8")
-        map_id = _integer(areas, "MAP_ALTERAC_VALLEY")
-        zone = _integer(areas, "AREA_ALTERAC_VALLEY")
-        if (map_id, zone) != (30, 2597):
-            raise ValueError("Alterac Valley map or area identity changed")
-        _require(script, "Creature* BattlegroundAV::AddAVCreature(uint16 cinfoid, uint16 type)")
-        _require(script, """if (type >= AV_CPLACE_MAX) {
-            type -= AV_CPLACE_MAX;
-            cinfoid = uint16(BG_AV_StaticCreaturePos[type][4]);
-            creature = AddCreature(BG_AV_StaticCreatureInfo[cinfoid],
-                type + AV_CPLACE_MAX, BG_AV_StaticCreaturePos[type][0],
-                BG_AV_StaticCreaturePos[type][1], BG_AV_StaticCreaturePos[type][2],
-                BG_AV_StaticCreaturePos[type][3]);
-            isStatic = true;
-        }""")
-        _require(script, "for (i = 0; i < AV_STATICCPLACE_MAX; i++) AddAVCreature(0, i + AV_CPLACE_MAX);")
-        infos = _numbers(_body(header, "BG_AV_StaticCreatureInfo"))
-        rows = _rows(header, "BG_AV_StaticCreaturePos", 5)
-        declared = re.search(r"\bBG_AV_StaticCreatureInfo\s*\[\s*(\d+)\s*\]", _clean(header))
-        if not declared or len(infos) != int(declared[1]) or len(rows) != _integer(header, "AV_STATICCPLACE_MAX"):
-            raise ValueError("AV static creature array counts changed incompatibly")
-        if any(entry != int(entry) or entry < 1 for entry in infos):
-            raise ValueError("AV static creature template identity is invalid")
+        map_id, zone, sites = _av_sites(root)
         entries = {}
-        for index, row in enumerate(rows):
-            entry_index = int(row[4])
-            if row[4] != entry_index or not 0 <= entry_index < len(infos):
-                raise ValueError("AV static creature position index is invalid")
-            entry = str(int(infos[entry_index]))
-            data = entries.setdefault(entry, {"zones": [zone], "origins": {str(zone): []}})
-            data["origins"][str(zone)].append(
-                f"cpp-zone:av:map:{map_id}:BG_AV_StaticCreaturePos:{index}:info:{entry_index}")
+        for entry, points in sites.items():
+            origins = [f"cpp-zone:av:map:{map_id}:BG_AV_StaticCreaturePos:{i}:info:{int(row[4])}" for i, row in points]
+            entries[str(entry)] = {"zones": [zone], "origins": {str(zone): origins}}
         packet["entries"] = entries
     except (OSError, ValueError) as error:
         packet["failures"].append({"source": "cpp-zone:av", "reasons": [str(error)]})
     return packet
 
 
-def collect(source_root, zone_maps):
+def _frozen_halls_sites(root, templates, spawns, paths, instances, accessories):
+    areas = (root / SOURCE_FILES[-1]).read_text(encoding="utf-8")
+
+    def read(path):
+        return (root / path).read_text(encoding="utf-8")
+
+    def check_actor(entry, script):
+        if templates.get(entry, {}).get("ScriptName") != script:
+            raise ValueError(f"Frozen Halls creature {entry} script binding changed")
+
+    def spawn(entry, world):
+        sites = spawns.get(entry, ())
+        if (len(sites) != 1 or int(sites[0]["map"]) != world or int(sites[0]["phaseMask"]) != 1
+                or sites[0].get("ScriptName")):
+            raise ValueError(f"Expected one unphased Frozen Halls spawn for {entry}")
+        return sites[0]
+
+    for folder, name, map_name, world, zone, horde, alliance, script in (
+            (FOS, "forge_of_souls", "MAP_THE_FORGE_OF_SOULS", 632, 4809, 37596, 37597, "npc_fos_leader"),
+            (POS, "pit_of_saron", "MAP_PIT_OF_SARON", 658, 4813, 36990, 36993, "npc_pos_leader"),
+            (HOR, "halls_of_reflection", "MAP_HALLS_OF_REFLECTION", 668, 4820, 37223, 37221, "npc_hor_leader")):
+        instance = read(folder + "instance_" + name + ".cpp")
+        header = read(folder + name + ".h")
+        if (_integer(areas, map_name) != world or instances.get(world, {}).get("script") != "instance_" + name
+                or _integer(header, "NPC_SYLVANAS_PART1") != horde or _integer(header, "NPC_JAINA_PART1") != alliance):
+            raise ValueError(f"Frozen Halls instance or leader identity changed for {name}")
+        check_actor(horde, script)
+        check_actor(alliance, script)
+        marker = "case NPC_SYLVANAS_PART1:"
+        _require(instance, marker)
+        _require(_clean(instance).split(marker, 1)[1].split("break;", 1)[0],
+                 "if (GetTeamIdInInstance() == TEAM_ALLIANCE) creature->UpdateEntry(NPC_JAINA_PART1);")
+        site = spawn(horde, world)
+        if folder == HOR:
+            _require(instance, "RegisterInstanceScript(instance_halls_of_reflection, MAP_HALLS_OF_REFLECTION);")
+            intro = read(HOR + "halls_of_reflection.cpp")
+            _require(intro, "me->GetMotionMaster()->MovePoint(0, SpawnPos);")
+            _require(intro, "case EVENT_PRE_INTRO_3: me->SetNpcFlag(UNIT_NPC_FLAG_GOSSIP | UNIT_NPC_FLAG_QUESTGIVER);")
+            yield alliance, world, zone, _numbers(_body(header, "SpawnPos")), "hor:SpawnPos"
+        else:
+            _require(instance, f'InstanceMapScript("instance_{name}", {map_name})')
+            yield alliance, world, zone, _xyz(site), f"{name}:alliance:guid:{site['guid']}"
+
+    boss = read(POS + "boss_scourgelord_tyrannus.cpp")
+    header = read(POS + "pit_of_saron.h")
+    instance = read(POS + "instance_pit_of_saron.cpp")
+    check_actor(36658, "boss_tyrannus")
+    spawn(36661, 658)
+    if (_integer(header, "NPC_TYRANNUS") != 36658 or _integer(header, "NPC_RIMEFANG") != 36661
+            or not any(int(r["entry"]) == 36661 and int(r["accessory_entry"]) == 36658
+                       and int(r["seat_id"]) == 0 for r in accessories)):
+        raise ValueError("Tyrannus vehicle binding changed")
+    _require(boss, 'boss_tyrannus() : CreatureScript("boss_tyrannus")')
+    _require(boss, "me->SetHomePosition(exitPos); me->GetMotionMaster()->MoveJump(exitPos, 10.0f, 2.0f);")
+    yield 36658, 658, 4813, _numbers(_body(boss, "exitPos")), "pos:tyrannus:exitPos"
+
+    outro = read(POS + "pit_of_saron.cpp")
+    _require(instance, "if (data == DONE) instance->SummonCreature(NPC_SYLVANAS_PART2, TSLeaderSpawnPos);")
+    _require(instance, "case NPC_SYLVANAS_PART2: if (GetTeamIdInInstance() == TEAM_ALLIANCE) creature->UpdateEntry(NPC_JAINA_PART2);")
+    _require(header, "#define PATH_BEGIN_VALUE 3000200")
+    _require(outro, "me->GetMotionMaster()->MoveWaypoint(me->GetEntry() == NPC_JAINA_PART2 ? PATH_BEGIN_VALUE + 16 : PATH_BEGIN_VALUE + 17, false);")
+    _require(outro, "case 7: me->SetNpcFlag(UNIT_NPC_FLAG_QUESTGIVER);")
+    for entry, faction, path in ((38188, "JAINA", 3000216), (38189, "SYLVANAS", 3000217)):
+        check_actor(entry, "npc_pos_leader_second")
+        points = paths.get(path, ())
+        if _integer(header, f"NPC_{faction}_PART2") != entry or [int(p["point"]) for p in points] != list(range(1, 8)):
+            raise ValueError(f"Pit of Saron questgiver route changed for {entry}")
+        yield entry, 658, 4813, _xyz(points[-1]), f"pos:waypoint:{path}:7"
+
+
+def _xyz(row):
+    return [float(row["position_" + axis]) for axis in "xyz"]
+
+
+def collect(source_root, zone_maps, *, frozen_halls=None):
     import acore_npc_source_reader as reader
     from acore_scripted_geometry import typed
 
     source_root = Path(source_root)
     entries = {}
 
-    def packet_entry(entry, function):
+    def packet_entry(entry, function, *args):
         data = {"spawns": {}, "waypoints": {}, "origins": {"spawns": {}, "waypoints": {}},
                 "failures": {"spawns": [], "waypoints": []}}
         entries[str(entry)] = data
         try:
-            function(data)
+            function(data, *args)
         except (OSError, ValueError) as error:
             # A structural failure invalidates both fields. No stale fallback.
             for field in ("spawns", "waypoints"):
@@ -309,28 +395,27 @@ def collect(source_root, zone_maps):
             ["cpp-position:hor:LeaderEscapePos:entry:36955", "cpp-position:hor:PathWaypoints:last:entry:36955"])
         put(data, "waypoints", zone, [[project(row, map_id, zone) for row in rows]], ["cpp-path:hor:PathWaypoints:entry:36955"])
 
-    def legionnaire(data):
-        header, script, areas = read(AV + "BattlegroundAV.h"), read(AV + "BattlegroundAV.cpp"), read(SOURCE_FILES[-1])
-        _require(script, "cinfoid = uint16(BG_AV_StaticCreaturePos[type][4]);")
-        _require(script, "creature = AddCreature(BG_AV_StaticCreatureInfo[cinfoid], type + AV_CPLACE_MAX, BG_AV_StaticCreaturePos[type][0], BG_AV_StaticCreaturePos[type][1], BG_AV_StaticCreaturePos[type][2], BG_AV_StaticCreaturePos[type][3]);")
-        _require(script, "for (i = 0; i < AV_STATICCPLACE_MAX; i++) AddAVCreature(0, i + AV_CPLACE_MAX);")
-        infos = _numbers(_body(header, "BG_AV_StaticCreatureInfo"))
-        rows = _rows(header, "BG_AV_StaticCreaturePos", 5)
-        map_id, zone = _integer(areas, "MAP_ALTERAC_VALLEY"), _integer(areas, "AREA_ALTERAC_VALLEY")
-        positions, origins = [], []
-        for index, row in enumerate(rows):
-            entry_index = int(row[4])
-            if entry_index != row[4] or not 0 <= entry_index < len(infos):
-                raise ValueError("AV static position entry index is invalid")
-            if infos[entry_index] == 12051:
-                positions.append(project(row, map_id, zone))
-                origins.append(f"cpp-position:av:BG_AV_StaticCreaturePos:{index}:entry:12051")
-        if not positions:
-            raise ValueError("AV Legionnaire static placements removed; review source")
-        put(data, "spawns", zone, positions, origins)
+    def alterac_valley(data, entry):
+        if av_error:
+            raise ValueError(av_error)
+        if entry not in sites:
+            raise ValueError(f"AV static placements removed for {entry}")
+        put(data, "spawns", av_zone, [project(row, av_map, av_zone) for _, row in sites[entry]],
+            [f"cpp-position:av:BG_AV_StaticCreaturePos:{i}:entry:{entry}" for i, _ in sites[entry]])
 
     packet_entry(36955, jaina)
-    packet_entry(12051, legionnaire)
+    av_error = None
+    try:
+        av_map, av_zone, sites = _av_sites(source_root)
+    except (OSError, ValueError) as error:
+        av_error = str(error)
+    for entry in (10981, 10990, 12051, 12096, 12097, 13176, 13179, 13236, 13257, 13438,
+                  13442, 13577, 13617, 13797, 13798, 14185, 14186, 14188, 14282):
+        packet_entry(entry, alterac_valley, entry)
+    if frozen_halls:
+        for entry, world, zone, xyz, origin in _frozen_halls_sites(source_root, *frozen_halls):
+            packet_entry(entry, lambda data: put(data, "spawns", zone, [project(xyz, world, zone)],
+                                                [f"cpp-position:{origin}:entry:{entry}"]))
     return {"version": 1, "entries": entries}
 
 
