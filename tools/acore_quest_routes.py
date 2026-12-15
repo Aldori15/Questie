@@ -18,9 +18,11 @@ TF = "src/server/scripts/OutdoorPvP/OutdoorPvPTF"
 BG = "src/server/game/Battlegrounds/Battleground.h"
 RFD = "src/server/scripts/Kalimdor/RazorfenDowns/razorfen_downs"
 ICC = "src/server/scripts/Northrend/IcecrownCitadel/"
+TERRACE = "src/server/scripts/EasternKingdoms/MagistersTerrace/"
 QUEST_SPELLS = "src/server/scripts/Spells/spell_quest.cpp"
 UNDERCITY = "src/server/scripts/EasternKingdoms/zone_undercity.cpp"
 CORE_SOURCE_FILES = (MOONGLADE, ENCLAVE, BG, QUEST_SPELLS, UNDERCITY,
+                     TERRACE + "magisters_terrace.h", TERRACE + "instance_magisters_terrace.cpp",
                      *(path + ext for path in (AB, TF, RFD) for ext in (".h", ".cpp")),
                      *(ICC + name for name in ("icecrown_citadel.h", "icecrown_citadel.cpp",
                                                "boss_festergut.cpp", "boss_rotface.cpp")))
@@ -366,6 +368,18 @@ def _runestone(rows, quest, items, spells):
             return entry, describe_guide("Use %s at %s", ("item", item, items[item]), ("object", entry, focuses[entry]))
 
 
+def _scrying_orb(source, rows, spells):
+    header = _code(source, TERRACE + "magisters_terrace.h")
+    script = _code(source, TERRACE + "instance_magisters_terrace.cpp")
+    if (re.search(r"EVENT_SPAWN_KALECGOS=16547[,}]", header) and re.search(r"NPC_KALECGOS=24844[,}]", header)
+            and "if(eventId==EVENT_SPAWN_KALECGOS)" in script
+            and "instance->SummonCreature(NPC_KALECGOS,KalecgosSpawnPos)" in script
+            and _matches(spells.get(46307, {}), Effect1=134, EffectMiscValue1=25042)
+            and any(_matches(r, source_type=0, entryorguid=24844, event_type=59, event_param1=1,
+                             action_type=11, action_param1=46307, target_type=1) for r in rows("smart_scripts"))):
+        return next((r for r in rows("gameobject_template") if _matches(r, entry=187578, type=13, Data2=16547)), None)
+
+
 def extend(source, rows, quests, metadata, relations, npcs, items, spells, spawns, project, endpoint, covered, extra, events,
            area_groups=None):
     unavailable = covered | set(extra["guides"]) | set(events["guides"])
@@ -438,6 +452,13 @@ def extend(source, rows, quests, metadata, relations, npcs, items, spells, spawn
         elif target == 29775 and q not in unavailable:
             extra["guides"][q] = typed([{**hint, 4: 1}])
             extra["evidence"].append({"questId": q, "rule": "summonAtItemObjective", "spellId": spell})
+
+    if 11490 not in unavailable and _matches(quests.get(11490, {}), RequiredNpcOrGo1=25042, RequiredNpcOrGoCount1=1):
+        orb = _scrying_orb(source, rows, spells)
+        if orb:
+            label = describe_guide("Interact with %s", ("object", 187578, orb))
+            extra["guides"][11490] = typed([{**label, 2: 3, 4: 1, 5: [["object", 187578]]}])
+            extra["evidence"].append({"questId": 11490, "rule": "scryingOrb", "objectId": 187578})
 
     if (13010 not in unavailable and _matches(quests.get(13010, {}), RequiredNpcOrGo1=30327, RequiredNpcOrGoCount1=1)
             and _matches(spells.get(56541, {}), Effect1=28, EffectMiscValue1=30331) and _jokkum(rows, npcs, spawns)):

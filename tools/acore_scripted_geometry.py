@@ -55,6 +55,34 @@ def script_key(row):
     return ":".join(str(number(row, key)) for key in ("source_type", "entryorguid", "id", "link"))
 
 
+def _transformations(groups, actors, templates):
+    targets = defaultdict(set)
+    for node, rows in groups.items():
+        for row in rows:
+            if (number(row, "action_type") != 36 or number(row, "target_type") != 1
+                    or not number(row, "event_chance")):
+                continue
+            owners, errors = actors(node)
+            if errors or len(owners) != 1:
+                continue
+            (kind, source), = owners
+            actor = templates.get(source, {})
+            target = number(row, "action_param1")
+            if (kind == 0 and source > 0 and actor.get("AIName") == "SmartAI"
+                    and not actor.get("ScriptName") and target in templates and source != target):
+                targets[source].add(target)
+
+    result = {}
+    for source, candidates in targets.items():
+        names = [templates[i].get("name") for i in candidates]
+        original = templates[source].get("name")
+        distinct = [i for i in candidates if templates[i].get("name") != original
+                    and names.count(templates[i].get("name")) == 1]
+        if original and all(names) and distinct:
+            result[str(source)] = sorted(distinct)
+    return result
+
+
 def collect(scripts, creatures_by_entry, guid_to_creature, templates, zone_maps, escort_paths,
             object_templates=None, summon_action=12, objects_by_entry=None, guid_to_object=None,
             reviewed_child_scripts=None):
@@ -232,4 +260,7 @@ def collect(scripts, creatures_by_entry, guid_to_creature, templates, zone_maps,
         origins = reader.index_geometry_origins(raw, {entry: data["spawnOrigins"]}, {entry: data["pathOrigins"]}, {})
         result[str(entry)] = {"spawns": typed(raw[entry]["spawns"]), "waypoints": typed(raw[entry]["waypoints"]),
                               "origins": origins.get(str(entry), {}), "failures": data["failures"]}
-    return {"version": 1, "entries": result}
+    packet = {"version": 1, "entries": result}
+    if summon_action == 12:
+        packet["npcTransformations"] = _transformations(groups, actors, templates)
+    return packet

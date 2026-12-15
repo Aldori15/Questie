@@ -21,11 +21,13 @@ local env = setmetatable({
     },
 }, {__index = _G})
 modules.QuestieDB.npcTransformations = {
+    [10299] = {10296},
     [37596] = {37597}, [38161] = {38160}, [36990] = {36993}, [38189] = {38188},
     [37223] = {37221}, [37554] = {36955}, [37592] = {37591}, [36770] = {36764},
     [37779] = {37582, 37774}, [37583] = {37582},
 }
 local names = {
+    [10296] = "Vaelan",
     [37597] = "Lady Jaina Proudmoore", [38160] = "Lady Jaina Proudmoore",
     [36993] = "Lady Jaina Proudmoore", [38188] = "Lady Jaina Proudmoore",
     [37221] = "Lady Jaina Proudmoore", [36955] = "Lady Jaina Proudmoore",
@@ -65,6 +67,8 @@ local function hover(id, displayed, expected)
     end
 end
 
+hover(10299, "Scarshield Infiltrator", 10299)
+hover(10299, names[10296], 10296)
 hover(37596, "Lady Sylvanas Windrunner", 37596)
 hover(37596, names[37597], 37597)
 assert(line == "Inside the Frozen Citadel (24510)")
@@ -77,6 +81,10 @@ for id, replacement in pairs({[38161]=38160, [36990]=36993, [38189]=38188, [3722
 end
 hover(37779, names[37774], 37774)
 hover(37779, names[37582], 37582)
+names[37774], names[37582] = "Archmage", "Archmage"
+hover(37779, names[37582], 37779)
+names[10299] = names[10296]
+hover(10299, names[10296], 10299)
 hover(1234, names[37597], 1234)
 hover(37596, "Unexpected name", 37596)
 names[37597] = "Dame Jaina Prachtmeer"

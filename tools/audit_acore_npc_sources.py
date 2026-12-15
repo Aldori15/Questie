@@ -23,7 +23,7 @@ import acore_scripted_geometry
 
 
 ROOT = Path(__file__).resolve().parents[1]
-TABLES = ("instance_template", "vehicle_template_accessory",
+TABLES = ("instance_template", "vehicle_template_accessory", "areatrigger_scripts",
           "creature_template", "creature_classlevelstats", "creature_queststarter", "game_event_creature_quest", "creature_questender",
           "factiontemplate_dbc", "creature_addon", "creature_template_addon", "waypoint_data", "waypoints", "smart_scripts",
           "event_scripts", "game_event_creature", "game_event_gameobject", "gameobject", "gameobject_template")

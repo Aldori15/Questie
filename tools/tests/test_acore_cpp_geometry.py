@@ -12,6 +12,15 @@ import acore_npc_source_reader as reader
 
 
 class CppGeometryTests(unittest.TestCase):
+    def test_flight_requires_stationary_position_from_transform_trigger(self):
+        path = [dict(point=i, position_x=min(i, 6), position_y=1, position_z=2) for i in range(1, 9)]
+        self.assertEqual(cpp._stationary_endpoint(path, 6), [6, 1, 2])
+        with self.assertRaises(ValueError):
+            cpp._stationary_endpoint(path[6:], 6)
+        path[-1]["position_z"] += 1
+        with self.assertRaises(ValueError):
+            cpp._stationary_endpoint(path, 6)
+
     def fixture(self):
         return {
             cpp.HOR + "halls_of_reflection.h": """

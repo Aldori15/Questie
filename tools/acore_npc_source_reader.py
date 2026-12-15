@@ -1520,14 +1520,25 @@ def build_acore_npcs(
             reviewed_child_scripts=acore_scripted_geometry.reviewed_npc_scripts(source_root, template_rows))
         import acore_cpp_geometry
         frozen_halls = None
-        if 36658 in template_rows:
+        has_quest_actors = 10296 in template_rows and 24848 in template_rows
+        if 36658 in template_rows or has_quest_actors:
             instances, skipped_instances = load_keyed_table(source_root, "instance_template", "map", include_modules)
+            if skipped_instances:
+                raise ValueError("Incomplete instance bindings")
+        if 36658 in template_rows:
             accessories, skipped_accessories = load_row_table(
                 source_root, "vehicle_template_accessory", ("entry", "seat_id"), include_modules)
-            if skipped_instances or skipped_accessories:
-                raise ValueError("Frozen Halls instance or vehicle bindings have skipped SQL mutations")
+            if skipped_accessories:
+                raise ValueError("Frozen Halls vehicle bindings have skipped SQL mutations")
             frozen_halls = template_rows, creatures_by_entry, waypoint_by_path, instances, accessories
-        provenance["cppGeometry"] = acore_cpp_geometry.collect(source_root, zone_maps, frozen_halls=frozen_halls)
+        quest_actors = None
+        if has_quest_actors:
+            triggers, skipped_triggers = load_keyed_table(source_root, "areatrigger_scripts", "entry", include_modules)
+            if skipped_triggers or skipped_smart_scripts:
+                raise ValueError("Incomplete quest actor source bindings")
+            quest_actors = template_rows, creatures_by_entry, waypoint_by_path, instances, smart_script_rows, triggers
+        provenance["cppGeometry"] = acore_cpp_geometry.collect(
+            source_root, zone_maps, frozen_halls=frozen_halls, quest_actors=quest_actors)
         if all(entry in template_rows for entry in
                (*acore_cpp_geometry.SCOURGE_CAMP_DROPPERS, *acore_cpp_geometry.SCOURGE_CITY_STARTERS)):
             circles = objects_by_entry.get(acore_cpp_geometry.SCOURGE_CIRCLE, [])
@@ -1600,8 +1611,11 @@ def build_acore_npcs(
 
             provenance["runtimeGeometry"] = acore_runtime_geometry.collect(
                 event_rows, selected, memberships, zone_maps, project_runtime_point)
+            transformations = provenance["scriptedGeometry"].pop("npcTransformations", {})
             if frozen_halls:
-                provenance["runtimeGeometry"]["npcTransformations"] = acore_cpp_geometry.npc_transformations(source_root, template_rows)
+                for actor, targets in acore_cpp_geometry.npc_transformations(source_root, template_rows).items():
+                    transformations[actor] = sorted(set(transformations.get(actor, ())) | set(targets))
+            provenance["runtimeGeometry"]["npcTransformations"] = transformations
             provenance["runtimeGeometry"]["seasonalVendors"] = acore_runtime_geometry.seasonal_vendor_events(
                 {entry: guids for entry, guids in vendor_guids.items() if guids.isdisjoint(skipped_membership_guids)},
                 memberships)

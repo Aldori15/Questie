@@ -19,6 +19,26 @@ def action(kind, owner, index, typ, first=0, second=0, target=1, **values):
 
 
 class ScriptedGeometryTests(unittest.TestCase):
+    def test_transformations_require_unique_self_ownership_and_distinct_names(self):
+        rows, creatures, templates, paths = self.fixture()
+        for i in templates:
+            templates[i]["name"] = str(i)
+        rows += [action(9, 9000123, 1, 36, 20, event_chance=100),
+                 action(0, 10, 2, 36, 30, target=9, event_chance=100),
+                 action(0, 20, 3, 36, 30, event_chance=100)]
+
+        def swaps():
+            return self.collect(rows, creatures, templates, paths)["npcTransformations"]
+
+        self.assertEqual(swaps(), {"10": [20], "20": [30]})
+        templates[30]["name"] = "20"
+        self.assertEqual(swaps(), {"10": [20]})
+        rows.append(action(0, 10, 4, 36, 30, event_chance=100))
+        self.assertEqual(swaps(), {})
+        rows.pop()
+        rows.append(action(0, 30, 5, 80, 501))
+        self.assertEqual(swaps(), {})
+
     def fixture(self):
         rows = [action(0, 10, 0, 80, 501), action(9, 501, 0, 80, 9000123),
                 action(9, 9000123, 0, 12, 20, target=8, target_x=30, target_y=40, target_z=0),

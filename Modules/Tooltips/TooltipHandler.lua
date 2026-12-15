@@ -65,12 +65,15 @@ end
 -- UpdateEntry can change the displayed NPC while preserving its original GUID.
 local function GetTooltipNpcId(entry, name)
     local candidates = QuestieDB.npcTransformations and QuestieDB.npcTransformations[entry]
-    if candidates and QuestieDB.QueryNPCSingle then
+    if candidates and name and QuestieDB.QueryNPCSingle and QuestieDB.QueryNPCSingle(entry, "name") ~= name then
+        local match
         for _, id in ipairs(candidates) do
             if QuestieDB.QueryNPCSingle(id, "name") == name then
-                return id
+                if match then return entry end
+                match = id
             end
         end
+        return match or entry
     end
     return entry
 end

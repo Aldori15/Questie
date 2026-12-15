@@ -12,6 +12,9 @@ HOR = "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/"
 FOS = "src/server/scripts/Northrend/FrozenHalls/ForgeOfSouls/"
 POS = "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/"
 AV = "src/server/game/Battlegrounds/Zones/"
+SPIRE = "src/server/scripts/EasternKingdoms/BlackrockMountain/BlackrockSpire/"
+TERRACE = "src/server/scripts/EasternKingdoms/MagistersTerrace/"
+ICC = "src/server/scripts/Northrend/IcecrownCitadel/"
 CULLING = "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/"
 ULDUAR = "src/server/scripts/Northrend/Ulduar/Ulduar/"
 EYE = "src/server/scripts/Northrend/Nexus/EyeOfEternity/"
@@ -31,6 +34,9 @@ SOURCE_FILES = (HOR + "halls_of_reflection.h", HOR + "halls_of_reflection.cpp",
                 FOS + "forge_of_souls.h", FOS + "instance_forge_of_souls.cpp",
                 POS + "pit_of_saron.h", POS + "instance_pit_of_saron.cpp",
                 POS + "pit_of_saron.cpp", POS + "boss_scourgelord_tyrannus.cpp",
+                SPIRE + "blackrock_spire.h", SPIRE + "instance_blackrock_spire.cpp",
+                TERRACE + "magisters_terrace.h", TERRACE + "instance_magisters_terrace.cpp",
+                ICC + "icecrown_citadel.h", ICC + "instance_icecrown_citadel.cpp",
                 "src/server/game/Maps/AreaDefines.h")
 OBJECT_SOURCE_FILES = (CULLING + "culling_of_stratholme.h", CULLING + "boss_mal_ganis.cpp",
                        ULDUAR + "ulduar.h", ULDUAR + "boss_thorim.cpp", ULDUAR + "boss_mimiron.cpp",
@@ -64,7 +70,7 @@ def _require(text, fragment):
 
 
 def _integer(text, name):
-    match = re.search(r"\b" + re.escape(name) + r"\s*=\s*(\d+)\s*[,;]", _clean(text))
+    match = re.search(r"\b" + re.escape(name) + r"\s*=\s*(\d+)\s*[,;}]", _clean(text))
     if not match:
         raise ValueError("missing numeric source identity: " + name)
     return int(match[1])
@@ -363,7 +369,84 @@ def _xyz(row):
     return [float(row["position_" + axis]) for axis in "xyz"]
 
 
-def collect(source_root, zone_maps, *, frozen_halls=None):
+def _quest_actor_sites(root, templates, spawns, paths, instances, scripts, triggers):
+    areas = (root / SOURCE_FILES[-1]).read_text(encoding="utf-8")
+
+    def instance(folder, name, world):
+        if (_integer(areas, "MAP_" + name.upper()) != world
+                or instances.get(world, {}).get("script") != "instance_" + name):
+            raise ValueError(f"Instance binding changed for {name}")
+        return ((root / (folder + name + ".h")).read_text(encoding="utf-8"),
+                (root / (folder + "instance_" + name + ".cpp")).read_text(encoding="utf-8"))
+
+    def steps(actor, kind=0):
+        if kind == 0 and (templates[actor].get("AIName") != "SmartAI" or templates[actor].get("ScriptName")):
+            raise ValueError(f"Missing SmartAI binding for {actor}")
+        return {int(r["id"]): r for r in scripts
+                if int(r["source_type"]) == kind and int(r["entryorguid"]) == actor}
+
+    def check(rows, index, action, param, **fields):
+        row = rows.get(index, {})
+        if any(int(row.get(key, -1)) != value for key, value in
+               dict(action_type=action, action_param1=param, target_type=1, event_chance=100, **fields).items()):
+            raise ValueError(f"Quest actor action {action} at step {index} changed")
+
+    header, script = instance(SPIRE, "blackrock_spire", 229)
+    actor = _integer(header, "NPC_SCARSHIELD_INFILTRATOR")
+    sites = spawns.get(actor, ())
+    if (_integer(header, "ITEM_UNADORNED_SEAL") != 12219
+            or triggers.get(1946, {}).get("ScriptName") != "at_scarshield_infiltrator"
+            or len(sites) != 1 or int(sites[0]["map"]) != 229 or int(sites[0]["phaseMask"]) != 1
+            or sites[0].get("ScriptName") or int(sites[0]["MovementType"]) != 0):
+        raise ValueError("Vaelan trigger or stationary actor changed")
+    _require(script, "new at_scarshield_infiltrator();")
+    _require(script, """if (Creature* creature = player->FindNearestCreature(NPC_SCARSHIELD_INFILTRATOR, 100.0f, true))
+        { if (player->GetLevel() >= 57 && player->HasItemCount(ITEM_UNADORNED_SEAL))
+        { creature->AI()->SetData(0, 1);""")
+    rows = steps(actor)
+    check(rows, 0, 80, 1029900, event_type=38, event_param1=0, event_param2=1)
+    check(steps(1029900, 9), 2, 36, 10296)
+    check(rows, 1, 80, 1029901, event_type=62, event_param1=12039, event_param2=1)
+    check(steps(1029901, 9), 6, 82, 2)
+    yield 10296, 229, 11253, _xyz(sites[0]), f"spire:smart:1029900:2:guid:{sites[0]['guid']}"
+
+    header, script = instance(TERRACE, "magisters_terrace", 585)
+    _require(script, "if (eventId == EVENT_SPAWN_KALECGOS)")
+    _require(script, """if (Creature* kalecgos = instance->SummonCreature(NPC_KALECGOS, KalecgosSpawnPos))
+        { kalecgos->GetMotionMaster()->MoveWaypoint(PATH_KALECGOS_FLIGHT, false);""")
+    rows = steps(_integer(header, "NPC_KALECGOS"))
+    check(rows, 0, 5, 293, event_type=34, event_param2=6, link=1)
+    check(rows, 1, 207, 0, event_type=61, link=2)
+    check(rows, 2, 67, 0, event_type=61)
+    check(rows, 3, 11, 44762, event_type=59, event_param1=0, link=4)
+    check(rows, 4, 227, 1, event_type=61, link=5)
+    check(rows, 5, 67, 1, event_type=61)
+    check(rows, 6, 11, 46307, event_type=59, event_param1=1, link=7)
+    check(rows, 7, 11, 24085, event_type=61, link=8)
+    check(rows, 8, 11, 44670, event_type=61, link=9)
+    check(rows, 9, 36, 24848, event_type=61)
+    path = _integer(header, "PATH_KALECGOS_FLIGHT")
+    yield 24848, 585, 4131, _stationary_endpoint(paths.get(path, ()), 6), f"terrace:waypoint:{path}:6"
+
+    header, script = instance(ICC, "icecrown_citadel", 631)
+    _require(script, "InstanceMapScript(ICCScriptName, MAP_ICECROWN_CITADEL)")
+    summons = (("LADY_JAINA_PROUDMOORE", "Jaina"), ("MURADIN_BRONZEBEARD", "Muradin"),
+               ("UTHER_THE_LIGHTBRINGER", "Uther"), ("LADY_SYLVANAS_WINDRUNNER", "Sylvanas"))
+    _require(script, "if (GetBossState(DATA_THE_LICH_KING) == DONE) {" + "".join(
+        f"instance->SummonCreature(NPC_{npc}_QUEST, {name}SpawnPos);" for npc, name in summons))
+    for npc, name in summons:
+        entry = _integer(header, f"NPC_{npc}_QUEST")
+        yield entry, 631, 4812, _numbers(_body(script, name + "SpawnPos")), f"icc:{name}SpawnPos"
+
+
+def _stationary_endpoint(points, point):
+    landing = [r for r in points if int(r["point"]) >= point]
+    if not landing or int(landing[0]["point"]) != point or any(_xyz(r) != _xyz(landing[0]) for r in landing):
+        raise ValueError(f"Quest actor no longer stationary from point {point}")
+    return _xyz(landing[0])
+
+
+def collect(source_root, zone_maps, *, frozen_halls=None, quest_actors=None):
     import acore_npc_source_reader as reader
     from acore_scripted_geometry import typed
 
@@ -447,8 +530,10 @@ def collect(source_root, zone_maps, *, frozen_halls=None):
     for entry in (10981, 10990, 12051, 12096, 12097, 13176, 13179, 13236, 13257, 13438,
                   13442, 13577, 13617, 13797, 13798, 14185, 14186, 14188, 14282):
         packet_entry(entry, alterac_valley, entry)
-    if frozen_halls:
-        for entry, world, zone, xyz, origin in _frozen_halls_sites(source_root, *frozen_halls):
+    for sites_fn, args in ((_frozen_halls_sites, frozen_halls), (_quest_actor_sites, quest_actors)):
+        if not args:
+            continue
+        for entry, world, zone, xyz, origin in sites_fn(source_root, *args):
             packet_entry(entry, lambda data: put(data, "spawns", zone, [project(xyz, world, zone)],
                                                 [f"cpp-position:{origin}:entry:{entry}"]))
     return {"version": 1, "entries": entries}

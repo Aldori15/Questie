@@ -8,6 +8,19 @@ import acore_quest_routes as routes
 
 
 class RouteTests(unittest.TestCase):
+    def test_scrying_orb_requires_matching_event_and_credit(self):
+        self.data["smart_scripts"] = [dict(entryorguid=24844, event_type=59, event_param1=1,
+                                            action_type=11, action_param1=46307, target_type=1)]
+        orb = dict(entry=187578, type=13, Data2=16547)
+        self.data["gameobject_template"] = [orb]
+        spells = {46307: dict(Effect1=134, EffectMiscValue1=25042)}
+        with patch.object(routes, "_code", return_value="EVENT_SPAWN_KALECGOS=16547}NPC_KALECGOS=24844}"
+                          "if(eventId==EVENT_SPAWN_KALECGOS)instance->SummonCreature(NPC_KALECGOS,KalecgosSpawnPos)"):
+            self.assertIs(routes._scrying_orb(None, self.rows, spells), orb)
+            self.assertIsNone(routes._scrying_orb(None, self.rows, {}))
+            orb["Data2"] += 1
+            self.assertIsNone(routes._scrying_orb(None, self.rows, spells))
+
     def setUp(self):
         self.data = defaultdict(list)
         self.rows = self.data.__getitem__
