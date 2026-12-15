@@ -240,7 +240,134 @@ def _thrall(source, npcs, spawns):
     return actors.keys() >= {32518, 32365} and math.dist(actors[32518], actors[32365]) < 50
 
 
-def extend(source, rows, quests, metadata, relations, npcs, items, spells, spawns, project, endpoint, covered, extra, events):
+def _summoned_finishers(rows, npcs, spells, spawns):
+    scripts = rows("smart_scripts")
+    overrides = {-number(r, "entryorguid") for r in scripts if number(r, "source_type") == 0}
+    blocked = {(number(r, "SourceEntry"), number(r, "SourceGroup")) for r in rows("conditions")
+               if number(r, "SourceTypeOrReferenceId") == 22}
+    for r in scripts:
+        if not _matches(r, source_type=0, event_type=6, event_phase_mask=0, event_chance=100,
+                        action_type=11, target_type=1) or not number(r, "action_param2") & 2:
+            continue
+        npc, spell = number(r, "entryorguid"), number(r, "action_param1")
+        template, effect = npcs.get(npc, {}), spells.get(spell, {})
+        target = number(effect, "EffectMiscValue1")
+        if (npc <= 0 or target not in npcs or template.get("AIName") != "SmartAI" or template.get("ScriptName")
+                or (npc, number(r, "id") + 1) in blocked
+                or not _matches(effect, Effect1=28, EffectImplicitTargetA1=32, EffectImplicitTargetB1=0)):
+            continue
+        sites = [s for s in spawns if (number(s, "id") or number(s, "id1")) == npc]
+        if (len(sites) == 1 and number(sites[0], "phaseMask") == 1 and not sites[0].get("ScriptName")
+                and number(sites[0], "guid") not in overrides
+                and not any((number(s, "id") or number(s, "id1")) == target for s in spawns)):
+            yield target, npc, spell
+
+
+def _gossip_finishers(rows):
+    options = {(number(r, "MenuID"), number(r, "OptionID")) for r in rows("gossip_menu_option")}
+    for r in rows("smart_scripts"):
+        if not _matches(r, source_type=1, event_type=62, event_phase_mask=0, event_chance=100,
+                        action_type=50, target_type=8):
+            continue
+        entry, target = number(r, "entryorguid"), number(r, "action_param1")
+        menu, option = number(r, "event_param1"), number(r, "event_param2")
+        obj = next((o for o in rows("gameobject_template") if number(o, "entry") == entry), {})
+        if ((menu, option) not in options or obj.get("AIName") != "SmartGameObjectAI" or obj.get("ScriptName")
+                or not _matches(obj, type=2, Data3=menu)
+                or not any(_matches(s, id=entry, phaseMask=1) for s in rows("gameobject"))
+                or any(number(s, "id") == target for s in rows("gameobject"))):
+            continue
+        for c in rows("conditions"):
+            if _matches(c, SourceTypeOrReferenceId=15, SourceGroup=menu, SourceEntry=option,
+                        ConditionTypeOrReference=28, ConditionTarget=0, NegativeCondition=0):
+                yield number(c, "ConditionValue1"), target, entry, obj
+
+
+def _northrend_point(rows, q, index):
+    markers = [r for r in rows("quest_poi") if _matches(r, QuestID=q, ObjectiveIndex=index, MapID=571, Floor=0)]
+    if len(markers) != 1:
+        return
+    marker, = markers
+    points = [p for p in rows("quest_poi_points") if _matches(p, QuestID=q, Idx1=number(marker, "id"))]
+    if len(points) == 1:
+        return marker, points[0]
+
+
+def _jokkum(rows, npcs, spawns):
+    npc = npcs.get(30105, {})
+    site = _northrend_point(rows, 13010, 0)
+    if not (site and npc.get("AIName") == "SmartAI" and number(npc, "gossip_menu_id") == 9900
+            and any(_matches(r, SourceTypeOrReferenceId=15, SourceGroup=9900, SourceEntry=0,
+                             ConditionTypeOrReference=9, ConditionValue1=13010, NegativeCondition=0)
+                    for r in rows("conditions"))
+            and any(_matches(r, MenuID=9900, OptionID=0, ActionMenuID=9899) for r in rows("gossip_menu_option"))
+            and any(_matches(r, source_type=0, entryorguid=30105, event_type=62, event_param1=9899,
+                             event_param2=0, link=1) for r in rows("smart_scripts"))
+            and any(_matches(r, source_type=0, entryorguid=30105, id=1, event_type=61, action_type=134,
+                             action_param1=56541) for r in rows("smart_scripts"))):
+        return False
+    point = site[1]
+    sites = [s for s in spawns if (number(s, "id") or number(s, "id1")) == 30105]
+    return (len(sites) == 1 and _matches(sites[0], map=571, phaseMask=4)
+            and math.dist((float(sites[0]["position_x"]), float(sites[0]["position_y"])),
+                          (number(point, "X"), number(point, "Y"))) < 1)
+
+
+def _item_destinations(rows, quests, items, spells, npcs, project, area_groups):
+    for q, target in ((11248, 24060), (11256, 24130), (12872, 29775), (12928, 29775)):
+        quest = quests.get(q, {})
+        item = number(quest, "StartItem")
+        template = items.get(item, {})
+        spell = number(template, "spellid1")
+        effect = spells.get(spell, {})
+        if target not in npcs or not spell or template.get("ScriptName") or number(template, "spelltrigger1"):
+            continue
+        if target == 29775:
+            if not (_matches(quest, RequiredItemId1=41258, RequiredItemCount1=1)
+                    and _matches(effect, Effect1=61, EffectMiscValue1=19410)):
+                continue
+            index = 4
+        else:
+            if not (_matches(effect, Effect1=28, EffectMiscValue1=target, EffectImplicitTargetA1=32)
+                    and set(area_groups.get(number(effect, "AreaGroupId"), ())) == {4002}
+                    and any(number(r, "spell_id") == spell and r.get("ScriptName") == "spell_item_summon_or_dismiss"
+                            for r in rows("spell_script_names"))):
+                continue
+            index = -1
+        poi = _northrend_point(rows, q, index)
+        if not poi:
+            continue
+        marker, point = poi
+        if index == 4 and not any(_matches(e, id=19410, command=10, datalong=target) and
+                                  math.dist((float(e["x"]), float(e["y"])), (number(point, "X"), number(point, "Y"))) < 1
+                                  for e in rows("event_scripts")):
+            continue
+        site = _point(project(marker, point))
+        if site and site[0] == number(quest, "QuestSortID"):
+            label = describe_guide("Use %s to summon %s", ("item", item, template), ("monster", target, npcs[target]))
+            yield q, target, spell, {**label, 1: {site[0]: [site[1]]}, 2: 3}
+
+
+def _runestone(rows, quest, items, spells):
+    item = number(quest, "StartItem")
+    spell = number(items.get(item, {}), "spellid1")
+    if not _matches(spells.get(spell, {}), Effect2=61, EffectMiscValue2=12530, RequiresSpellFocus=1401):
+        return
+    events = [r for r in rows("event_scripts") if _matches(r, id=12530, command=10, datalong=19456)]
+    if len(events) != 1:
+        return
+    event, = events
+    focuses = {number(r, "entry"): r for r in rows("gameobject_template") if _matches(r, type=8, Data0=1401)}
+    sites = [s for s in rows("gameobject") if number(s, "id") in focuses and _matches(s, map=530, phaseMask=1)]
+    if len(sites) == 1:
+        site, = sites
+        entry = number(site, "id")
+        if math.dist([float(site["position_" + k]) for k in "xyz"], [float(event[k]) for k in "xyz"]) <= number(focuses[entry], "Data1"):
+            return entry, describe_guide("Use %s at %s", ("item", item, items[item]), ("object", entry, focuses[entry]))
+
+
+def extend(source, rows, quests, metadata, relations, npcs, items, spells, spawns, project, endpoint, covered, extra, events,
+           area_groups=None):
     unavailable = covered | set(extra["guides"]) | set(events["guides"])
     addons = {number(r, "ID"): r for r in rows("quest_template_addon")}
 
@@ -278,6 +405,45 @@ def extend(source, rows, quests, metadata, relations, npcs, items, spells, spawn
                                    ("monster", 26664, npcs[26664]))
             travel(12037, {**label, 1: {location[0]: [location[1]]}, 2: 3},
                    rule="summonedFinisher", guid=127420, spellId=49952)
+
+    def delivery(q, kind, target):
+        end = relations.get(q, {}).get("end", {})
+        fields = metadata.get(q, {})
+        return (q in quests and q not in unavailable and q not in extra["guides"]
+                and not any(fields.get("objectives") or ()) and not number(fields, "specialFlags") & 2
+                and set(end.get(kind, ())) == {target} and sum(map(len, end.values())) == 1)
+
+    for target, npc, spell in _summoned_finishers(rows, npcs, spells, spawns):
+        for q, links in relations.items():
+            if target in links.get("end", {}).get("creature", ()) and delivery(q, "creature", target):
+                label = describe_guide("Defeat %s to find %s", ("monster", npc, npcs[npc]),
+                                       ("monster", target, npcs[target]))
+                travel(q, {**label, 2: 3, 5: [["monster", npc]]},
+                       rule="summonedFinisher", creatureId=npc, spellId=spell)
+
+    for q, target, entry, obj in _gossip_finishers(rows):
+        if delivery(q, "object", target):
+            label = describe_guide("Interact with %s", ("object", entry, obj))
+            travel(q, {**label, 2: 3, 5: [["object", entry]]}, rule="gossipSummonsFinisher", objectId=entry)
+
+    if delivery(10166, "creature", 19456):
+        focus = _runestone(rows, quests[10166], items, spells)
+        if focus:
+            entry, label = focus
+            travel(10166, {**label, 2: 3, 5: [["object", entry]]}, rule="summonAtFocus", objectId=entry)
+
+    for q, target, spell, hint in _item_destinations(rows, quests, items, spells, npcs, project, area_groups or {}):
+        if delivery(q, "creature", target):
+            travel(q, hint, rule="summonAtTurnIn", spellId=spell)
+        elif target == 29775 and q not in unavailable:
+            extra["guides"][q] = typed([{**hint, 4: 1}])
+            extra["evidence"].append({"questId": q, "rule": "summonAtItemObjective", "spellId": spell})
+
+    if (13010 not in unavailable and _matches(quests.get(13010, {}), RequiredNpcOrGo1=30327, RequiredNpcOrGoCount1=1)
+            and _matches(spells.get(56541, {}), Effect1=28, EffectMiscValue1=30331) and _jokkum(rows, npcs, spawns)):
+        label = describe_guide("Speak with %s", ("monster", 30105, npcs[30105]))
+        extra["guides"][13010] = typed([{**label, 2: 5, 4: 1, 5: [["monster", 30105]]}])
+        extra["evidence"].append({"questId": 13010, "rule": "jokkumGossip", "creatureId": 30105})
 
     for q, rule, site in _scripted_locations(source, rows, npcs, items, spells, relations, spawns):
         fields = metadata.get(q, {})

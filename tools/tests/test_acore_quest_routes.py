@@ -12,6 +12,88 @@ class RouteTests(unittest.TestCase):
         self.data = defaultdict(list)
         self.rows = self.data.__getitem__
 
+    def test_summoned_finishers_require_a_single_bound_death_source(self):
+        self.data["smart_scripts"] = [dict(entryorguid=7728, id=2, event_type=6, event_chance=100,
+                                            action_type=11, action_param1=10853, action_param2=7, target_type=1)]
+        npcs = {7728: dict(AIName="SmartAI"), 7729: {}}
+        spells = {10853: dict(Effect1=28, EffectMiscValue1=7729, EffectImplicitTargetA1=32)}
+        spawn = dict(guid=3049, id1=7728, phaseMask=1)
+
+        def run(*points):
+            return list(routes._summoned_finishers(self.rows, npcs, spells, points))
+
+        self.assertEqual(run(spawn), [(7729, 7728, 10853)])
+        self.assertFalse(run(spawn, dict(spawn, id1=7729)))
+        self.assertFalse(run(spawn, dict(spawn, guid=3050)))
+        self.data["conditions"] = [dict(SourceTypeOrReferenceId=22, SourceEntry=7728, SourceGroup=3)]
+        self.assertFalse(run(spawn))
+
+    def test_gossip_summon_requires_matching_complete_quest_and_option(self):
+        self.data["smart_scripts"] = [dict(entryorguid=10, source_type=1, event_type=62, event_chance=100,
+                                           event_param1=42, action_type=50, action_param1=20, target_type=8)]
+        self.data["gameobject_template"] = [dict(entry=10, AIName="SmartGameObjectAI", type=2, Data3=42)]
+        self.data["gameobject"] = [dict(id=10, phaseMask=1)]
+        self.data["gossip_menu_option"] = [dict(MenuID=42, OptionID=0)]
+        condition = dict(SourceTypeOrReferenceId=15, SourceGroup=42, SourceEntry=0,
+                         ConditionTypeOrReference=28, ConditionValue1=5902)
+        self.data["conditions"] = [condition, dict(condition, SourceEntry=1, ConditionValue1=5904)]
+        self.assertEqual([r[:3] for r in routes._gossip_finishers(self.rows)], [(5902, 20, 10)])
+        condition["NegativeCondition"] = 1
+        self.assertFalse(list(routes._gossip_finishers(self.rows)))
+
+    def test_whitebark_requires_a_single_focus_in_range_of_the_summon(self):
+        self.data["event_scripts"] = [dict(id=12530, command=10, datalong=19456, x=12, y=0, z=0)]
+        self.data["gameobject_template"] = [dict(entry=10, type=8, Data0=1401, Data1=15)]
+        site = dict(id=10, map=530, phaseMask=1, position_x=0, position_y=0, position_z=0)
+        self.data["gameobject"] = [site]
+        args = self.rows, dict(StartItem=1), {1: dict(spellid1=2)}, {
+            2: dict(Effect2=61, EffectMiscValue2=12530, RequiresSpellFocus=1401)}
+        self.assertEqual(routes._runestone(*args)[0], 10)
+        site["position_x"] = 100
+        self.assertIsNone(routes._runestone(*args))
+        self.data["gameobject"].append(dict(site, position_x=0))
+        self.assertIsNone(routes._runestone(*args))
+
+    def test_skorn_requires_the_restricted_summon_and_single_turn_in_point(self):
+        self.data["quest_poi"] = [dict(QuestID=11248, ObjectiveIndex=-1, MapID=571)]
+        self.data["quest_poi_points"] = [dict(QuestID=11248, X=1, Y=2)]
+        self.data["spell_script_names"] = [dict(spell_id=43042, ScriptName="spell_item_summon_or_dismiss")]
+        args = (self.rows, {11248: dict(StartItem=33311, QuestSortID=495)}, {33311: dict(spellid1=43042)},
+                {43042: dict(Effect1=28, EffectMiscValue1=24060, EffectImplicitTargetA1=32, AreaGroupId=32)},
+                {24060: {}}, lambda m, p: (495, [45, 32]))
+        self.assertFalse(list(routes._item_destinations(*args, {})))
+        self.assertEqual(len(list(routes._item_destinations(*args, {32: [4002]}))), 1)
+        self.data["quest_poi_points"].append(dict(QuestID=11248, X=2, Y=3))
+        self.assertFalse(list(routes._item_destinations(*args, {32: [4002]})))
+
+    def test_mechaton_event_must_match_the_item_point(self):
+        self.data["quest_poi"] = [dict(QuestID=12872, ObjectiveIndex=4, MapID=571)]
+        self.data["quest_poi_points"] = [dict(QuestID=12872, X=7992, Y=-828)]
+        self.data["event_scripts"] = [dict(id=19410, command=10, datalong=29775, x=7991.81, y=-827.6)]
+        args = (self.rows, {12872: dict(StartItem=44704, QuestSortID=67, RequiredItemId1=41258, RequiredItemCount1=1)},
+                {44704: dict(spellid1=55197)}, {55197: dict(Effect1=61, EffectMiscValue1=19410)},
+                {29775: {}}, lambda m, p: (67, [37, 46]), {})
+        self.assertEqual(len(list(routes._item_destinations(*args))), 1)
+        self.data["event_scripts"][0]["x"] = 8000
+        self.assertFalse(list(routes._item_destinations(*args)))
+
+    def test_jokkum_requires_phased_spawn_at_objective_and_active_quest_gossip(self):
+        self.data["quest_poi"] = [dict(QuestID=13010, ObjectiveIndex=0, MapID=571)]
+        self.data["quest_poi_points"] = [dict(QuestID=13010, X=7346, Y=-2813)]
+        self.data["conditions"] = [dict(SourceTypeOrReferenceId=15, SourceGroup=9900,
+                                        ConditionTypeOrReference=9, ConditionValue1=13010)]
+        self.data["gossip_menu_option"] = [dict(MenuID=9900, ActionMenuID=9899)]
+        self.data["smart_scripts"] = [dict(entryorguid=30105, event_type=62, event_param1=9899, link=1),
+                                      dict(entryorguid=30105, id=1, event_type=61, action_type=134, action_param1=56541)]
+        spawn = dict(id1=30105, phaseMask=4, map=571, position_x=7345.9, position_y=-2812.95)
+        args = self.rows, {30105: dict(AIName="SmartAI", gossip_menu_id=9900)}, [spawn]
+        self.assertTrue(routes._jokkum(*args))
+        spawn["phaseMask"] = 1
+        self.assertFalse(routes._jokkum(*args))
+        spawn["phaseMask"] = 4
+        self.data["conditions"].clear()
+        self.assertFalse(routes._jokkum(*args))
+
     def test_waygate_uses_departure_and_checks_opposite_endpoint(self):
         self.data["areatrigger"] = [dict(entry=5046, map=571, x=10, y=20, z=0),
                                     dict(entry=5047, map=1, x=500, y=600, z=0)]

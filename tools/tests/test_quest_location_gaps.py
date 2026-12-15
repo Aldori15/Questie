@@ -18,6 +18,15 @@ class QuestLocationGapTests(unittest.TestCase):
         self.assertEqual(len(result["unlocatedObjectivesWithMappedGuide"]), 1)
         self.assertEqual([row["category"] for row in result["potentialGaps"]], ["finisher"])
 
+    def test_destination_counts_source_items_and_finishers_but_not_starters(self):
+        quests = {1: {"startedBy": {1: [10]}}, 2: {"finishedBy": {1: [10]}},
+                  3: {"requiredSourceItems": [30], "objectives": {3: [[40]]}},
+                  4: {"extraObjectives": [{1: POINTS}]}, 5: {"objectives": {5: [[[10]]]}}}
+        result = audit.analyze(quests, {10: {"spawns": POINTS}}, {}, {30: {"npcDrops": [10]}})
+        self.assertEqual(result["questIdsWithoutMappedDestination"], [1])
+        self.assertEqual(result["summary"]["questsWithoutMappedDestination"], 1)
+        self.assertEqual(result["potentialGaps"][0]["questId"], 3)
+
     def test_ref_guides_trigger_points_and_waypoints_are_usable(self):
         quests = {1: {"objectives": {1: [[10]]}, "extraObjectives": [{4: 1, 5: [["object", 20]]}]},
                   2: {"objectives": {1: [[10]]}, "triggerEnd": ["Event", POINTS]},

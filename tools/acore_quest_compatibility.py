@@ -309,7 +309,8 @@ def build_credit_sources(creature_templates, object_templates, smart_scripts, sp
                 result[first].add(actor[:2])
             elif action == 36 and first in creatures and actor[0] == "monster":
                 result[first].add(actor[:2])
-            elif action == 11 and _player_target(row, actions, known_lists, actor):
+            elif (action == 11 and _player_target(row, actions, known_lists, actor)
+                  or action == 134 and int(row.get("target_type") or 0) == 7):
                 for credit in spell_credits(first):
                     result[credit].add(actor[:2])
     return {str(credit): [list(actor) for actor in sorted(actors)] for credit, actors in sorted(result.items())}

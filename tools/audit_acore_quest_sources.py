@@ -718,7 +718,8 @@ def load_source(source, spell_sql, spell_table, signature, cache, refresh=False,
             event_sources, summon_spawns or (), sites)
         routes.extend(source, rows, eligible_templates, derived, relations, npcs, item_templates, complete_spells,
                       summon_spawns or rows("creature"), project,
-                      lambda s, q: project_escort_endpoint(s, s, q, zone_maps), covered, extra_guides, poi_guides)
+                      lambda s, q: project_escort_endpoint(s, s, q, zone_maps), covered, extra_guides, poi_guides,
+                      area_groups=area_groups)
         tool_index = compatibility.build_required_tool_index(item_templates, complete_spells)
     quests, tool_evidence = {}, {}
     for quest_id, fields in sorted(derived.items()):

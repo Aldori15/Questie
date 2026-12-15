@@ -107,6 +107,16 @@ class QuestCompatibilityTests(unittest.TestCase):
                          {"20": [["object", 100]]})
         self.assertEqual(compat.build_credit_sources({}, {100: {"AIName": "SmartAI"}}, scripts, {}), {})
 
+    def test_invoker_credit_from_random_self_action_list(self):
+        creatures = {28113: {"AIName": "SmartAI"}}
+        scripts = [dict(source_type=0, entryorguid=28113, event_type=62, action_type=87,
+                        action_param1=2811301, action_param2=2811302, target_type=1),
+                   dict(source_type=9, entryorguid=2811302, action_type=134, action_param1=52157, target_type=7)]
+        spells = {52157: dict(Effect1=134, EffectMiscValue1=28644, EffectImplicitTargetA1=25)}
+        self.assertEqual(compat.build_credit_sources(creatures, {}, scripts, spells), {"28644": [["monster", 28113]]})
+        scripts[1]["target_type"] = 1
+        self.assertFalse(compat.build_credit_sources(creatures, {}, scripts, spells))
+
     def test_credit_spell_cast_on_self_is_not_a_player_credit_proof(self):
         scripts = [{"source_type": 0, "entryorguid": 1, "action_type": 11,
                     "action_param1": 500, "target_type": 1}]
