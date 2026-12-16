@@ -6,10 +6,43 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import acore_quest_guides as guides
+from acore_quest_guide_labels import clean_guide_labels
 import generate_acore_quest_base as generator
 
 
 class QuestGuideTests(unittest.TestCase):
+    def test_helper_labels_use_only_the_matching_objective_and_keep_marker_references(self):
+        quest = {"RequiredNpcOrGo1": 23921, "ObjectiveText1": "Southwest Plague Tank Destroyed",
+                 "RequiredNpcOrGo3": 23923, "ObjectiveText3": "Northeast Plague Tank Destroyed"}
+        items = {33164: {"name": "Ever-burning Torches"}}
+        npcs = {23923: {"name": "Halgrind Torch Bunny 03"}}
+        targets = {"n:1": {"n:1": "monster", "n:2": 23923}}
+        item = {"n:1": "item", "n:2": 33164}
+        guide = {"n:2": 3, "n:3": "Original", "n:4": 0, "n:5": targets,
+                 "n:6": {"n:1": "Use %s on %s", "n:2": item, "n:3": targets["n:1"]}}
+        clean_guide_labels({"n:1": guide}, quest, items, npcs, {})
+        self.assertEqual(guide["n:3"], "Use Ever-burning Torches on Northeast Plague Tank")
+        self.assertEqual(guide["n:6"], {"n:1": "Use %s here", "n:2": item})
+        self.assertEqual(guide["n:5"]["n:1"]["n:2"], 23923)
+
+    def test_helper_fallback_and_real_target_names(self):
+        def label(name, kind="monster", text=""):
+            target = {12: {"name": name, "type": 8}}
+            quest = {"RequiredNpcOrGo1": 12, "ObjectiveText1": text}
+            guide = {"n:3": "Unchanged", "n:6": {"n:1": "Use %s at %s", "n:2": {"n:1": "item", "n:2": 1},
+                                                  "n:3": {"n:1": kind, "n:2": 12}}}
+            clean_guide_labels({"n:1": guide}, quest, {1: {"name": "Tool"}}, target, target)
+            return guide["n:3"]
+
+        for name in ("Kill Credit Bunny", "Goblin Equipment Trigger", "Invisible Helper"):
+            self.assertEqual(label(name), "Use Tool here")
+        self.assertEqual(label("Skorn Tower E Bunny", text="East Tower Targeted"), "Use Tool at East Tower")
+        self.assertEqual(label("Sprinkle", text="Scare Sprinkle"), "Unchanged")
+        self.assertEqual(label("Prairie Stalker"), "Unchanged")
+        self.assertEqual(label("Ley Line Focus", "object"), "Unchanged")
+        self.assertEqual(label("Viewing Room Spell Focus (DND)", "object"), "Use Tool at Viewing Room")
+        self.assertEqual(label("Thane Illskar's Spell Focus", "object"), "Use Tool near Thane Illskar")
+
     def test_spell_hit_icon_requires_matching_credit_to_invoker(self):
         hit = dict(source_type=0, entryorguid=25310, event_type=8, event_param1=45414,
                    action_type=33, action_param1=25310, target_type=7)

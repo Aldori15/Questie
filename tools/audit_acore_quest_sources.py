@@ -19,6 +19,7 @@ import validate_acore_quest_metadata as metadata_reader
 import validate_acore_quest_relations as relation_reader
 import acore_quest_compatibility as compatibility
 import acore_quest_guides as guides
+from acore_quest_guide_labels import clean_guide_labels
 import acore_quest_routes as routes
 import acore_quest_cpp_events as cpp_events
 import acore_quest_cpp_credits as cpp_credits
@@ -748,6 +749,7 @@ def load_source(source, spell_sql, spell_table, signature, cache, refresh=False,
             row["s:triggerEnd"] = poi_guides["guides"][quest_id]
         if quest_id in extra_guides["guides"]:
             row["s:extraObjectives"] = extra_guides["guides"][quest_id]
+            clean_guide_labels(row["s:extraObjectives"], templates.get(quest_id, {}), item_templates, npcs, object_templates)
         if quest_id in templates:
             tool_proof = compatibility.derive_required_tool_items(
                 templates[quest_id], item_templates, complete_spells,

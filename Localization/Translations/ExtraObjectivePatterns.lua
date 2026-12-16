@@ -3,6 +3,30 @@ local l10n = QuestieLoader:ImportModule("l10n")
 
 -- Numbered placeholders follow the name references emitted by the generator.
 local patterns = {
+    ["Use %s here"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Benutzt „{1}“ hier.",
+        ["esES"] = "Usa «{1}» aquí.",
+        ["esMX"] = "Usa «{1}» aquí.",
+        ["frFR"] = "Utilisez « {1} » ici.",
+        ["koKR"] = "여기서 ‘{1}’ 아이템을 사용하세요.",
+        ["ptBR"] = "Use «{1}» aqui.",
+        ["ruRU"] = "Используйте «{1}» здесь.",
+        ["zhCN"] = "在此处使用「{1}」。",
+        ["zhTW"] = "在此處使用「{1}」。",
+    },
+    ["Complete the objective here"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Erfüllt hier das Ziel.",
+        ["esES"] = "Completa el objetivo aquí.",
+        ["esMX"] = "Completa el objetivo aquí.",
+        ["frFR"] = "Accomplissez l’objectif ici.",
+        ["koKR"] = "여기서 목표를 완료하세요.",
+        ["ptBR"] = "Conclua o objetivo aqui.",
+        ["ruRU"] = "Выполните задачу здесь.",
+        ["zhCN"] = "在此处完成任务目标。",
+        ["zhTW"] = "在此處完成任務目標。",
+    },
     ["Use %s on %s"] = {
         ["enUS"] = true,
         ["deDE"] = "Benutzt „{1}“ bei „{2}“.",
