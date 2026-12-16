@@ -103,6 +103,9 @@ local EVENT_INIT_INITIAL_DELAY = 1
 local EVENT_INIT_RETRY_INTERVAL = 1
 local EVENT_INIT_MAX_ATTEMPTS = 12
 
+local WINTER_VEIL_GIFTS_EVENT_ID = 52
+local NEW_YEAR_EVENT_ID = 6
+
 -- Calendar/manual results remain independent of optional live overrides.
 local fallbackQuestStates, serverQuestStates = {}, {}
 local serverQuestRegistrations = {}
@@ -1349,17 +1352,17 @@ tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8799}) -- The Hero of the Day
 tinsert(QuestieEvent.eventQuests, {"Winter Veil", 6964}) -- The Reason for the Season
 tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8762}) -- Metzen the Reindeer
 tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8746}) -- Metzen the Reindeer
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8827}) -- Winter's Presents
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8828}) -- Winter's Presents
 
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8744, "25/12", "2/1"}) -- A Carefully Wrapped Present
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8767, "25/12", "2/1"}) -- A Gently Shaken Gift
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8768, "25/12", "2/1"}) -- A Gaily Wrapped Present
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8769, "25/12", "2/1"}) -- A Ticking Present
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8788, "25/12", "2/1"}) -- A Gently Shaken Gift
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8803, "25/12", "2/1"}) -- A Festive Gift
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8827, "25/12", "2/1"}) -- Winter's Presents
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8828, "25/12", "2/1"}) -- Winter's Presents
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8860, "31/12", "1/1"}) -- New Year Celebrations!
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8861, "31/12", "1/1"}) -- New Year Celebrations!
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8744, "25/12", "2/1", nil, WINTER_VEIL_GIFTS_EVENT_ID}) -- A Carefully Wrapped Present
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8767, "25/12", "2/1", nil, WINTER_VEIL_GIFTS_EVENT_ID}) -- A Gently Shaken Gift
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8768, "25/12", "2/1", nil, WINTER_VEIL_GIFTS_EVENT_ID}) -- A Gaily Wrapped Present
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8769, "25/12", "2/1", nil, WINTER_VEIL_GIFTS_EVENT_ID}) -- A Ticking Present
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8788, "25/12", "2/1", nil, WINTER_VEIL_GIFTS_EVENT_ID}) -- A Gently Shaken Gift
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8803, "25/12", "2/1", nil, WINTER_VEIL_GIFTS_EVENT_ID}) -- A Festive Gift
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8860, "31/12", "1/1", nil, NEW_YEAR_EVENT_ID}) -- New Year Celebrations!
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8861, "31/12", "1/1", nil, NEW_YEAR_EVENT_ID}) -- New Year Celebrations!
 
 tinsert(QuestieEvent.eventQuests, {"Darkmoon Faire", 7902}) -- Vibrant Plumes
 tinsert(QuestieEvent.eventQuests, {"Darkmoon Faire", 7903}) -- Evil Bat Eyes
@@ -1758,9 +1761,9 @@ tinsert(QuestieEvent.eventQuests, {"Midsummer", 11970}) -- The Master of Summer 
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 11971}) -- The Spinner of Summer Tales
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 12012}) -- Inform the Elder
 
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 11528, "25/12", "2/1"}) -- A Winter Veil Gift
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 13203, "25/12", "2/1"}) -- A Winter Veil Gift
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 13966, "25/12", "2/1"}) -- A Winter Veil Gift
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 11528, "25/12", "2/1", nil, WINTER_VEIL_GIFTS_EVENT_ID}) -- A Winter Veil Gift
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 13203, "25/12", "2/1", nil, WINTER_VEIL_GIFTS_EVENT_ID}) -- A Winter Veil Gift
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 13966, "25/12", "2/1", nil, WINTER_VEIL_GIFTS_EVENT_ID}) -- A Winter Veil Gift
 
 --- Wotlk event quests
 
@@ -1966,5 +1969,11 @@ tinsert(QuestieEvent.eventQuests, {"Midsummer", 13500}) -- Honor the Flame
 
 -- Retain lightweight metadata after the calendar loader releases its input list.
 for _, data in ipairs(QuestieEvent.eventQuests) do
-    serverQuestRegistrations[data[2]] = {name = data[1], expansion = data[5]}
+    serverQuestRegistrations[data[2]] = {
+        name = data[1],
+        startDate = data[3],
+        endDate = data[4],
+        expansion = data[5],
+        eventId = data[6],
+    }
 end

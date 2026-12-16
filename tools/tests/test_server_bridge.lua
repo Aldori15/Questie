@@ -834,6 +834,63 @@ do
     tests = tests + 1
 end
 
+do
+    local state = setup()
+    local registrations = {
+        [8827] = {name = "Winter Veil"},
+        [8828] = {name = "Winter Veil"},
+        [8744] = {name = "Winter Veil", startDate = "25/12", endDate = "2/1", eventId = 52},
+        [8860] = {name = "Winter Veil", startDate = "31/12", endDate = "1/1", eventId = 6},
+        [100001] = {name = "Winter Veil", startDate = "25/12", endDate = "2/1"},
+    }
+
+    state.modules.QuestieEvent.GetServerQuestRegistrations = function() return registrations end
+
+    -- Winter Veil before Christmas.
+    state.reply({"E:2:141:1:1", "E:52:0:0:0", "E:6:0:0:0"}, "EVENTS,HEARTBEAT")
+    equal(state.gate(8827), true, "Winter's Presents is active")
+    equal(state.gate(8828), true, "Winter's Presents is active")
+    equal(state.gate(8744), false, "gifts remain inactive before Christmas")
+    equal(state.gate(8860), false, "New Year remains inactive")
+    equal(state.gate(100001), nil, "custom dates retain calendar fallback")
+
+    -- Christmas gifts become available.
+    state.reply({"E:2:141:1:1", "E:52:0:0:1", "E:6:0:0:0"}, "EVENTS,HEARTBEAT")
+    equal(state.gate(8744), true, "Christmas event enables gifts")
+    equal(state.gate(8860), false, "Christmas does not enable New Year")
+
+    -- New Year begins.
+    state.reply({"E:2:141:1:1", "E:52:0:0:1", "E:6:0:0:1"}, "EVENTS,HEARTBEAT")
+    equal(state.gate(8860), true, "New Year event enables its quests")
+
+    -- New Year ends while Winter Veil remains active.
+    state.reply({"E:2:141:1:1", "E:52:0:0:1", "E:6:0:0:0"}, "EVENTS,HEARTBEAT")
+    equal(state.gate(8860), false, "New Year ending removes its quests")
+
+    -- All holiday events end.
+    state.reply({"E:2:141:1:0", "E:52:0:0:0", "E:6:0:0:0"}, "EVENTS,HEARTBEAT")
+    equal(state.gate(8827), false, "Winter Veil ending removes quests")
+    equal(state.gate(8828), false, "Winter Veil ending removes quests")
+    equal(state.gate(8744), false, "Christmas gifts are inactive")
+    equal(state.gate(8860), false, "New Year is inactive")
+    equal(state.gate(100001), false, "inactive holiday restricts custom dates")
+
+    -- Specific event metadata is unavailable.
+    state.reply({"E:2:141:1:1"}, "EVENTS,HEARTBEAT")
+    equal(state.gate(8827), true, "parent holiday remains active")
+    equal(state.gate(8744), nil, "unknown gift event retains fallback")
+    equal(state.gate(8860), nil, "unknown New Year event retains fallback")
+
+    -- Loss of server authority restores calendar fallback.
+    state.reply({}, "HEARTBEAT")
+
+    for id in pairs(registrations) do
+        equal(state.gate(id), nil, "bridge loss restores calendar fallback")
+    end
+
+    tests = tests + 1
+end
+
 -- Pool membership is explicit; nonmembers stay unknown, not inactive.
 s = setup()
 s.reply({"Q:13830:5676:1", "Q:13832:5676:0", "Q:24579:5678:1"}, "QUESTPOOLS,HEARTBEAT")

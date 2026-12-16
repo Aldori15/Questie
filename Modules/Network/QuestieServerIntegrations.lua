@@ -182,7 +182,15 @@ function Integrations:Refresh()
         for id, registration in pairs(registrations) do
             local holiday = holidays[registration.name]
             if holiday and Event.IsQuestVisibleForExpansion(registration.expansion) then
-                states[id] = holidayActive(holiday)
+                if registration.eventId then
+                    states[id] = Server:IsEventActive(registration.eventId)
+                elseif registration.startDate or registration.endDate then
+                    if holidayActive(holiday) == false then
+                        states[id] = false
+                    end
+                else
+                    states[id] = holidayActive(holiday)
+                end
             end
         end
         FishingState(states)
