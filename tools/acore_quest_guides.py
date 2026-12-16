@@ -1090,10 +1090,50 @@ def spell_credit_icons(evidence, quests, creatures, scripts, waypoints, spells=N
     return result
 
 
+def _focus_spawn_index(focuses, targets, creatures, gameobjects):
+    focus_ids = {entry for group in focuses.values() for entry in group}
+    npc_ids = {entry for group in targets.values() for kind, entry in group if kind == "monster"}
+    sites = defaultdict(list)
+    for row in _rows(gameobjects):
+        entry = number(row, "id")
+        if entry in focus_ids:
+            sites["object", entry].append(row)
+    for row in _rows(creatures):
+        entry = number(row, "id1")
+        if (entry in npc_ids and not number(row, "id2") and not number(row, "id3")
+                and not number(row, "MovementType")):
+            sites["monster", entry].append(row)
+    return sites
+
+
+def _focus_covered(obj, targets, quest, sites):
+    if ("object", obj) in targets:
+        return True
+    focus = sites.get(("object", obj))
+    if not focus:
+        return False
+    required = {number(quest, f"RequiredNpcOrGo{i}") for i in range(1, 5)}
+    spawns = [row for kind, entry in targets if kind == "monster" and entry in required
+              for row in sites.get((kind, entry), ())]
+
+    def same_site(a, b):
+        if any(a.get(k) is None or b.get(k) is None or number(a, k) != number(b, k)
+               for k in ("map", "spawnMask", "phaseMask")):
+            return False
+        # Allow small placement offsets between a focus and its stationary credit trigger.
+        axes = ("position_x", "position_y", "position_z")
+        if any(a.get(k) is None or b.get(k) is None for k in axes):
+            return False
+        return sum((float(a[k]) - float(b[k])) ** 2 for k in axes) <= 0.5 ** 2
+
+    return all(any(same_site(point, spawn) for spawn in spawns) for point in focus)
+
+
 def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
                               spells, conditions, scripts, item_sources,
                               creature_templates, npc_spellclick_rows=(), quest_relations=None,
-                              gossip_options=(), spell_scripts=(), source_root=None, linked_spells=(), waypoints=()):
+                              gossip_options=(), spell_scripts=(), source_root=None, linked_spells=(), waypoints=(),
+                              creature_spawns=(), gameobject_spawns=()):
     quests = _templates(quest_templates, "ID")
     items = _templates(item_templates, "entry")
     objects = _templates(object_templates, "entry")
@@ -1116,6 +1156,7 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
         if (number(obj, "type") == 10 and number(obj, "Data1") in quests and
                 not obj.get("ScriptName") and obj.get("AIName", "") in ("", "SmartGameObjectAI")):
             goobers[number(obj, "Data1")].add(entry)
+    focus_sites = _focus_spawn_index(focuses, target_conditions, creature_spawns, gameobject_spawns)
     if 12032 in quests and _pearl_interaction(source_root, objects, npcs):
         goobers[12032].add(188422)
     death_containers = defaultdict(set)
@@ -1152,6 +1193,10 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
                                       else "missingSpellFocusObject"})
                 # A shared focus can spawn at every sibling quest's destination.
                 for obj in sorted(focus_objects if len(focus_objects) == 1 and not scoped else ()):
+                    if _focus_covered(obj, target_conditions[spell_id], quest, focus_sites):
+                        omissions.append({"questId": quest_id, "itemId": item, "spellId": spell_id,
+                                          "objectId": obj, "reason": "spellTargetsCoverFocus"})
+                        continue
                     description = describe_guide("Use %s at %s", ("item", item, template), ("object", obj, objects[obj]))
                     hints[(3, description[3], "object", obj)] = {**description, 2: 3, 4: 0, 5: [["object", obj]]}
                     evidence.append({"questId": quest_id, "rule": "questItemSpellFocus",

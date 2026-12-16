@@ -650,7 +650,8 @@ def load_source(source, spell_sql, spell_table, signature, cache, refresh=False,
             rows("smart_scripts"), container_sources, rows("creature_template"),
              npc_spellclick_rows=rows("npc_spellclick_spells"), quest_relations=relations,
             gossip_options=rows("gossip_menu_option"), spell_scripts=rows("spell_script_names"), source_root=source,
-            linked_spells=rows("spell_linked_spell"), waypoints=rows("waypoints"))
+            linked_spells=rows("spell_linked_spell"), waypoints=rows("waypoints"),
+            creature_spawns=rows("creature"), gameobject_spawns=rows("gameobject"))
         summon_spawns = None
         if creature_sql:
             summon_spawns, skipped = coordinates.load_rows_from_sql_file(creature_sql, "creature", ("guid",))

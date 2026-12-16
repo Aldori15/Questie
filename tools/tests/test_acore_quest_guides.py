@@ -769,6 +769,42 @@ class QuestGuideTests(unittest.TestCase):
         self.assertEqual(packet["guides"][1]["n:1"]["n:5"]["n:1"], {"n:1": "object", "n:2": 4})
         self.assertEqual(packet["evidence"][0]["rule"], "questItemSpellTargetCondition")
 
+    def test_focus_is_redundant_when_the_spell_targets_the_same_object(self):
+        condition = dict(SourceTypeOrReferenceId=17, SourceEntry=3, ConditionTarget=1,
+                         ConditionTypeOrReference=31, ConditionValue1=5, ConditionValue2=4)
+        packet = guides.derive_extra_guide_packet(
+            {1: {"StartItem": 2}}, {2: {"name": "Tool", "spellid_1": 3}},
+            {4: {"name": "Anvil", "type": 8, "Data0": 10}}, {3: {"Effect1": 3, "RequiresSpellFocus": 10}},
+            [condition], [], {}, {})
+        self.assertEqual([h["n:3"] for h in packet["guides"][1].values()], ["Use Tool on Anvil"])
+        self.assertEqual(packet["omissions"][0]["reason"], "spellTargetsCoverFocus")
+
+    def test_pipeline_focus_requires_full_coverage_by_stationary_objectives(self):
+        quest = dict(StartItem=29324, RequiredNpcOrGo1=20333, RequiredNpcOrGo2=20336)
+        npcs = {20333: {"name": "North"}, 20336: {"name": "East"}}
+        conditions = [dict(SourceTypeOrReferenceId=13, SourceEntry=35113, SourceGroup=1,
+                           ConditionTypeOrReference=31, ConditionValue1=3, ConditionValue2=n) for n in npcs]
+        site = dict(map=530, spawnMask=1, phaseMask=1, position_y=10, position_z=20)
+        focuses = [dict(site, id=184288, position_x=x) for x in (100, 200)]
+        north = dict(site, id1=20333, position_x=100, position_z=20.1)
+        east = dict(site, id1=20336, position_x=200)
+
+        def labels(*creatures):
+            packet = guides.derive_extra_guide_packet(
+                {10313: quest}, {29324: {"name": "Orb", "spellid_1": 35113}},
+                {184288: {"type": 8, "Data0": 10, "name": "Focus"}},
+                {35113: {"Effect1": 3, "RequiresSpellFocus": 10}}, conditions, [], {}, npcs,
+                creature_spawns=creatures, gameobject_spawns=focuses)
+            return {h["n:3"] for h in packet["guides"][10313].values()}
+
+        self.assertEqual(labels(north, east), {"Use Orb on North", "Use Orb on East"})
+        self.assertIn("Use Orb at Focus", labels(north))
+        for change in (dict(map=1), dict(phaseMask=2), dict(spawnMask=2), dict(position_z=21),
+                       dict(position_x=201), dict(position_y=None), dict(MovementType=1), dict(id2=20)):
+            self.assertIn("Use Orb at Focus", labels(north, {**east, **change}), change)
+        quest["RequiredNpcOrGo2"] = 99
+        self.assertIn("Use Orb at Focus", labels(north, east))
+
     def test_shared_primers_keep_only_each_quests_portals(self):
         quests = {10144: {"StartItem": 28106, "RequiredNpcOrGo1": -184414, "RequiredNpcOrGo2": -184415},
                   10208: {"StartItem": 28478, "RequiredNpcOrGo1": -184290, "RequiredNpcOrGo2": -184289}}
