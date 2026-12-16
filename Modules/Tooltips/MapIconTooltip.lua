@@ -865,6 +865,18 @@ function _MapIconTooltip:GetObjectiveTooltip(icon)
         tinsert(tooltips, 1, t);
     end
 
+    if canonicalObjective and iconData.QuestData.SpecialObjectives then
+        for _, guide in pairs(iconData.QuestData.SpecialObjectives) do
+            if guide.SharedObjectiveIndex and guide.SharedObjectiveIndex == iconData.ObjectiveIndex
+                and guide.Id == iconData.ObjectiveTargetId then
+                local hint = QuestieLib:GetObjectiveDescription(guide)
+                if hint ~= "" and hint ~= description then
+                    tinsert(tooltips, 1, {["|cff99c7ff" .. hint .. "|r"] = {}})
+                end
+            end
+        end
+    end
+
     local objectiveTooltipHintData = QuestieCorrections.objectiveTooltipHints[iconData.Id]
     local objectiveTooltipHint
     if type(objectiveTooltipHintData) == "table" then

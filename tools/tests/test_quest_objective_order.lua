@@ -203,6 +203,38 @@ modules.QuestieMap.DrawWorldIcon = function(_, data)
     return frame, {}
 end
 modules.QuestieFramePool.UnloadFrame = function(_, frame) frames[frame] = nil end
+do
+    env.Questie.ICON_TYPE_EVENT = 3
+    local id = 999998
+    rows[id] = {}
+    for key, value in pairs(fixture) do rows[id][db.questKeys[key]] = value end
+    rows[id][db.questKeys.objectives] = {{{4714}, {4711}, {4712}}, {{42}}}
+    rows[id][db.questKeys.extraObjectives] = {
+        {nil, 3, "Use item", 0, {{"monster", 4714}}},
+        {nil, 3, "Different type", 0, {{"object", 4714}}},
+        {nil, 3, "Other link", 2, {{"monster", 4714}}},
+        {nil, 3, "Multiple", 0, {{"monster", 4714}, {"monster", 4711}}},
+        {nil, 3, "Use on object", 4, {{"object", 42}}},
+    }
+    local quest = db.GetQuest(id)
+    quest.IsComplete = function() return 0 end
+    modules.QuestiePlayer.currentQuestlog[id] = quest
+    questModule:PopulateQuestLogInfo(quest)
+    local guides = quest.SpecialObjectives
+    equal(guides[1].SharedObjectiveIndex, 1, "same NPC")
+    for i = 2, 4 do equal(guides[i].SharedObjectiveIndex, nil, "distinct guide") end
+    equal(guides[5].SharedObjectiveIndex, 4, "same object")
+    run(function()
+        questModule:PopulateObjective(quest, 0, guides[1], true)
+        questModule:PopulateObjective(quest, 1, quest.Objectives[1])
+    end)
+    assert(not next(guides[1].AlreadySpawned) and guides[1].hasRegisteredTooltips)
+    assert(next(quest.Objectives[1].AlreadySpawned))
+    run(function() questModule:PopulateObjective(quest, 0, guides[5], true) end)
+    assert(next(guides[5].AlreadySpawned), "absent native slot needs its fallback pin")
+    frames, tooltips = {}, {}
+    modules.QuestiePlayer.currentQuestlog[id] = nil
+end
 for _, startup in ipairs({"fresh", "cached"}) do
     local handle
     run(function()

@@ -262,6 +262,7 @@ do
     local s = setup()
     local quest, remote = s.quest(3)
     quest.SpecialObjectives = {{Id = 31, Type = "item", Description = "Linked", RealObjectiveIndex = 1},
+        {Id = 31, Type = "monster", Description = "Use item", SharedObjectiveIndex = 1},
         {Id = 32, Type = "item", Description = "Unlinked"}}
     s.update()
     equal(s.active(3), 3, "remote quest draws needed linked and unlinked extras")

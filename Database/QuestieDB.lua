@@ -2451,6 +2451,16 @@ function QuestieDB.GetQuest(questId) -- /dump QuestieDB.GetQuest(867)
             if o[5] and not fishingTarget then -- db ref
                 specialObjective.Type = o[5][1][1]
                 specialObjective.Id = o[5][1][2]
+                if not specialObjective.Optional and not o[1] and #o[5] == 1 and o[2] == Questie.ICON_TYPE_EVENT
+                    and (specialObjective.Type == "monster" or specialObjective.Type == "object") then
+                    for slot, target in ipairs(QO.ObjectiveData) do
+                        if target.Type == specialObjective.Type and target.Id == specialObjective.Id
+                            and (not o[4] or o[4] == 0 or o[4] == slot) then
+                            specialObjective.SharedObjectiveIndex = slot
+                            break
+                        end
+                    end
+                end
                 local spawnList = {}
 
                 for _, ref in pairs(o[5]) do

@@ -1404,6 +1404,14 @@ function QuestieQuest:PopulateObjective(quest, objectiveIndex, objective, blockI
     -- For completed and uncompleted objectives
     _RegisterObjectiveTooltips(objective, quest.Id, blockItemTooltips)
 
+    -- Keep the instruction registered, but let the quest-log objective own the pins.
+    if objective.SharedObjectiveIndex and quest.Objectives[objective.SharedObjectiveIndex] then
+        if next(objective.AlreadySpawned) then
+            _UnloadAlreadySpawnedIcons(objective)
+        end
+        return
+    end
+
     if completed then
         _UnloadAlreadySpawnedIcons(objective)
         if wasCompleted == false then

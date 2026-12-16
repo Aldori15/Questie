@@ -391,7 +391,8 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
 
         -- Match the local quest pipeline: linked extras disappear when every visible party member
         -- has completed that objective. Unlinked (0/nil) and invalid links remain visible.
-        if (hasValidLink and neededIndices[linkedObjectiveIndex]) or (not hasValidLink and drawSpecials) then
+        if not (special.SharedObjectiveIndex and reportedIndices[special.SharedObjectiveIndex])
+            and ((hasValidLink and neededIndices[linkedObjectiveIndex]) or (not hasValidLink and drawSpecials)) then
             visibleSpecialObjectives[#visibleSpecialObjectives + 1] = special
         end
     end

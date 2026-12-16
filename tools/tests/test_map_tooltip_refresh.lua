@@ -136,6 +136,22 @@ for _, mini in ipairs({false, true}) do
     equal(tip.owners, 2, "unlisted quests do not rebuild a tooltip")
 end
 
+for _, mini in ipairs({false, true}) do
+    local s = setup()
+    local icon = s.icon(1, mini)
+    icon.data.ObjectiveTargetId = 1200
+    icon.data.QuestData = {ObjectiveData = {{Type = "monster", Id = 1200}}, SpecialObjectives = {
+        {SharedObjectiveIndex = 1, Id = 1200, Description = "Use Morbent's Bane"},
+        {SharedObjectiveIndex = 2, Id = 1200, Description = "Wrong objective"},
+        {SharedObjectiveIndex = 1, Id = 999, Description = "Wrong target"},
+    }}
+    local tip = mini and s.env.GameTooltip or s.env.WorldMapTooltip
+    s.show(icon)
+    contains(tip, "Use Morbent's Bane")
+    contains(tip, "1/5")
+    assert(not table.concat(tip.lines, "\n"):find("Wrong"))
+end
+
 -- Event pins can be rendered from party data alone or shared with the local quest.
 for _, mini in ipairs({false, true}) do
     local s = setup()
