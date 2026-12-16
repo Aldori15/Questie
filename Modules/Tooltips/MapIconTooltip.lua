@@ -231,19 +231,12 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
                     local key = iconData.Id
                     if not questOrder[key] then
                         questOrder[key] = {};
+                        usedText[key] = {}
                     end
 
-                    local orderedTooltips = {}
                     iconData.ObjectiveData.isUpdated = false
                     iconData.ObjectiveData:Update()
-                    local tooltips = _MapIconTooltip:GetObjectiveTooltip(icon)
-                    for _, tip in ipairs(tooltips) do
-                        tinsert(orderedTooltips, 1, tip);
-                    end
-                    for _, tip in ipairs(orderedTooltips) do
-                        local quest = questOrder[key]
-                        _MapIconTooltip:AddTooltipsForQuest(icon, tip, quest, usedText)
-                    end
+                    _MapIconTooltip:GetObjectiveTooltip(icon, questOrder[key], usedText[key])
                 elseif icon.ManualTooltipData or iconData.ManualTooltipData then
                     local manualTooltipData = icon.ManualTooltipData or iconData.ManualTooltipData
                     local source = iconData.ManualTooltipData or manualTooltipData
@@ -282,6 +275,14 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
         for pin in HBDPins.worldmapProvider:GetMap():EnumeratePinsByTemplate("HereBeDragonsPinsTemplateQuestie") do
             handleMapIcon(pin.icon)
         end
+    end
+
+    for _, rows in pairs(questOrder) do
+        table.sort(rows, function(a, b)
+            if a.hint ~= b.hint then return b.hint end
+            if a.index ~= b.index then return a.index < b.index end
+            return a.text < b.text
+        end)
     end
 
     Tooltip.npcAndObjectOrder = npcAndObjectOrder
@@ -539,30 +540,18 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
             if shift then
                 local creatureLevels = QuestieDB:GetCreatureLevels(quest) -- Data for min and max level
                 local addedCreatureNames = {}
-                for _, textData in ipairs(textList) do
-                    for textLine, nameData in pairs(textData) do
-                        local dataType = type(nameData)
-                        if dataType == "table" then
-                            for name in pairs(nameData) do
-                                if (not addedCreatureNames[name]) then
-                                    addedCreatureNames[name] = true
-                                    name = _GetLevelString(creatureLevels, name)
-                                    tooltipRows:AddLine("   |cFFDDDDDD" .. name);
-                                end
-                            end
-                        elseif dataType == "string" and (not addedCreatureNames[nameData]) then
-                            addedCreatureNames[nameData] = true
-                            nameData = _GetLevelString(creatureLevels, nameData)
-                            tooltipRows:AddLine("   |cFFDDDDDD" .. nameData);
+                for _, row in ipairs(textList) do
+                    for name in pairs(row.names) do
+                        if not addedCreatureNames[name] then
+                            addedCreatureNames[name] = true
+                            tooltipRows:AddLine("   |cFFDDDDDD" .. _GetLevelString(creatureLevels, name))
                         end
-                        tooltipRows:AddLine("      " .. defaultQuestColor .. textLine);
                     end
+                    tooltipRows:AddLine("      " .. defaultQuestColor .. row.text)
                 end
             else
-                for _, textData in ipairs(textList) do
-                    for textLine, _ in pairs(textData) do
-                        tooltipRows:AddLine("   " .. defaultQuestColor .. textLine);
-                    end
+                for _, row in ipairs(textList) do
+                    tooltipRows:AddLine("   " .. defaultQuestColor .. row.text)
                 end
             end
 
@@ -769,10 +758,23 @@ function _MapIconTooltip:GetAvailableOrCompleteTooltip(icon)
     return tip
 end
 
-function _MapIconTooltip:GetObjectiveTooltip(icon)
-    local tooltips = {}
+function _MapIconTooltip:GetObjectiveTooltip(icon, rows, usedText)
     local iconData = icon.data
     local objective = iconData.ObjectiveData
+    local function addRow(text, hint, name)
+        if hint then text = "|cff99c7ff" .. text .. "|r" end
+        local index = iconData.ObjectiveIndex or 0
+        local row = usedText[text]
+        if not row then
+            row = {text = text, hint = hint, index = index, names = {}}
+            usedText[text] = row
+            tinsert(rows, row)
+        elseif index < row.index then
+            row.index = index
+        end
+        if name then row.names[name] = true end
+    end
+
     local description = QuestieLib:GetObjectiveDescription(objective)
     local text = description
     local color = QuestieLib:GetRGBForObjective(objective)
@@ -789,8 +791,8 @@ function _MapIconTooltip:GetObjectiveTooltip(icon)
             text = color .. text
         end
     end
-    if QuestieComms then
-        local anotherPlayer = false;
+    local anotherPlayer = false
+    if QuestieComms and not objective.IsSupplemental then
         local quest = QuestieComms:GetQuest(iconData.Id)
         if quest then
             for playerName, objectiveData in pairs(quest) do
@@ -830,13 +832,7 @@ function _MapIconTooltip:GetObjectiveTooltip(icon)
                     end
 
                     remoteText = remoteColor .. remoteText .. colorizedPlayerName
-                    local partyMemberTip = {
-                        [remoteText] = {},
-                    }
-                    if iconData.Name then
-                        partyMemberTip[remoteText][iconData.Name] = true;
-                    end
-                    tinsert(tooltips, partyMemberTip);
+                    addRow(remoteText, false, iconData.Name)
                     anotherPlayer = true;
                 end
             end
@@ -855,14 +851,8 @@ function _MapIconTooltip:GetObjectiveTooltip(icon)
     -- For a party member's objective the local player doesn't have, skip the unattributed
     -- objective line; the per-player lines above already cover it. Keep it as a fallback if
     -- no party lines were added, so the tooltip is never empty.
-    if not objective.IsPartyObjective or #tooltips == 0 then
-        local t = {
-            [text] = {},
-        }
-        if iconData.Name then
-            t[text][iconData.Name] = true;
-        end
-        tinsert(tooltips, 1, t);
+    if not objective.IsPartyObjective or not anotherPlayer then
+        addRow(text, objective.IsSupplemental == true, iconData.Name)
     end
 
     if canonicalObjective and iconData.QuestData.SpecialObjectives then
@@ -871,7 +861,7 @@ function _MapIconTooltip:GetObjectiveTooltip(icon)
                 and guide.Id == iconData.ObjectiveTargetId then
                 local hint = QuestieLib:GetObjectiveDescription(guide)
                 if hint ~= "" and hint ~= description then
-                    tinsert(tooltips, 1, {["|cff99c7ff" .. hint .. "|r"] = {}})
+                    addRow(hint, true)
                 end
             end
         end
@@ -886,35 +876,6 @@ function _MapIconTooltip:GetObjectiveTooltip(icon)
     end
 
     if objectiveTooltipHint then
-        tinsert(tooltips, 1, {["|cff99c7ff" .. l10n(objectiveTooltipHint) .. "|r"] = {},})
-    end
-
-    return tooltips
-end
-
-function _MapIconTooltip:AddTooltipsForQuest(icon, tip, quest, usedText)
-    for text, nameTable in pairs(tip) do
-        local data = {}
-        data[text] = nameTable
-        -- Add the data for the first time
-        if not usedText[icon.data.Id] then
-            usedText[icon.data.Id] = {
-                [text] = true
-            }
-            tinsert(quest, data)
-            -- add another line to an existing entry
-        elseif not usedText[icon.data.Id][text] then
-            tinsert(quest, data)
-            usedText[icon.data.Id][text] = true
-        else
-            --We want to add more NPCs as possible candidates when shift is pressed.
-            if icon.data.Name then
-                for dataIndex, _ in pairs(quest) do
-                    if quest[dataIndex][text] then
-                        quest[dataIndex][text][icon.data.Name] = true;
-                    end
-                end
-            end
-        end
+        addRow(l10n(objectiveTooltipHint), true)
     end
 end

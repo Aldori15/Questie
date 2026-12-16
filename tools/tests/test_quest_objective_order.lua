@@ -222,6 +222,7 @@ do
     questModule:PopulateQuestLogInfo(quest)
     local guides = quest.SpecialObjectives
     equal(guides[1].SharedObjectiveIndex, 1, "same NPC")
+    equal(guides[2].IsSupplemental, true, "standalone guide is supplemental")
     for i = 2, 4 do equal(guides[i].SharedObjectiveIndex, nil, "distinct guide") end
     equal(guides[5].SharedObjectiveIndex, 4, "same object")
     run(function()

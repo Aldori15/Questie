@@ -2423,6 +2423,7 @@ function QuestieDB.GetQuest(questId) -- /dump QuestieDB.GetQuest(867)
         local optionalObjectives = QuestieDB.questOptionalExtraObjectives and QuestieDB.questOptionalExtraObjectives[questId]
         for index, o in pairs(extraObjectives) do
             local specialObjective = {
+                IsSupplemental = true,
                 Icon = o[2],
                 Description = o[3],
                 RealObjectiveIndex = o[4],

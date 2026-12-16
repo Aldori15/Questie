@@ -152,6 +152,46 @@ for _, mini in ipairs({false, true}) do
     assert(not table.concat(tip.lines, "\n"):find("Wrong"))
 end
 
+-- Overlapping pins can arrive in any order, including two copies of a standalone guide.
+for _, mini in ipairs({false, true}) do
+    local s = setup()
+    s.modules.QuestieComms.GetQuest = noop
+    s.modules.QuestieDB.GetCreatureLevels = function() return {} end
+    local function pin(index, name, description, supplemental)
+        local icon = s.icon(10203, mini)
+        icon.data.ObjectiveIndex, icon.data.Name = index, name
+        local objective = icon.data.ObjectiveData
+        objective.Description, objective.IsSupplemental = description, supplemental
+        if supplemental then objective.Needed = nil end
+        return icon
+    end
+    local guide = pin(65, "Equipment A", "Use Zapper here", true)
+    pin(4, "Wagon", "Wagon retrieved")
+    pin(65, "Equipment B", "Use Zapper here", true)
+    local first = pin(1, "Digger", "Digger retrieved")
+    first.data.ObjectiveTargetId = 12
+    first.data.QuestData = {ObjectiveData = {{Type = "object"}}, SpecialObjectives = {
+        {SharedObjectiveIndex = 1, Id = 12, Description = "Use Zapper on Digger"},
+    }}
+    local tip = mini and s.env.GameTooltip or s.env.WorldMapTooltip
+    local function check()
+        local lines = table.concat(tip.lines, "\n")
+        local firstLine = assert(lines:find("0/5 Digger retrieved", 1, true))
+        local lastLine = assert(lines:find("0/5 Wagon retrieved", 1, true))
+        local hint = assert(lines:find("|cff99c7ffUse Zapper here|r", 1, true))
+        assert(firstLine < lastLine and lastLine < hint)
+        assert(lastLine < assert(lines:find("|cff99c7ffUse Zapper on Digger|r", 1, true)))
+        equal(select(2, lines:gsub("Use Zapper here", "")), 1, "duplicate guide")
+    end
+    s.show(guide)
+    check()
+    s.shift = true
+    s.show(first)
+    check()
+    contains(tip, "Equipment A")
+    contains(tip, "Equipment B")
+end
+
 -- Event pins can be rendered from party data alone or shared with the local quest.
 for _, mini in ipairs({false, true}) do
     local s = setup()
@@ -169,6 +209,7 @@ for _, mini in ipairs({false, true}) do
 
     s.show(icon)
     contains(tip, "Scout the mine (|cFFFFFFFFBob")
+    excludes("|cff99c7ffScout the mine")
     excludes("0/1")
     excludes("(Complete)")
 

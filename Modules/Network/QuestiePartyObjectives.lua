@@ -411,6 +411,7 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
             Index = 64 + specialCounter,
             questId = questId,
             Description = special.Description or "Special objective",
+            IsSupplemental = special.IsSupplemental,
             Icon = special.Icon,
             Coordinates = special.Coordinates,
             Completed = false,
