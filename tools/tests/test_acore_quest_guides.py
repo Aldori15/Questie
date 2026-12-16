@@ -660,6 +660,40 @@ class QuestGuideTests(unittest.TestCase):
         self.assertEqual(packet["guides"][1]["n:1"]["n:5"]["n:1"], {"n:1": "object", "n:2": 4})
         self.assertEqual(packet["evidence"][0]["rule"], "questItemSpellTargetCondition")
 
+    def test_shared_primers_keep_only_each_quests_portals(self):
+        quests = {10144: {"StartItem": 28106, "RequiredNpcOrGo1": -184414, "RequiredNpcOrGo2": -184415},
+                  10208: {"StartItem": 28478, "RequiredNpcOrGo1": -184290, "RequiredNpcOrGo2": -184289}}
+        items = {i: {"name": "Primers", "spellid_1": 34387} for i in (28106, 28478)}
+        objects = {i: {"name": str(i)} for i in (184414, 184415, 184290, 184289)}
+        conditions = [{"SourceTypeOrReferenceId": 13, "SourceEntry": 34387, "SourceGroup": 2,
+                       "ConditionTypeOrReference": 31, "ConditionValue1": 5, "ConditionValue2": i}
+                      for i in objects]
+        packet = guides.derive_extra_guide_packet(quests, items, objects, {34387: {"Effect2": 3}},
+                                                  conditions, [], {}, {})
+        for q, expected in ((10144, {184414, 184415}), (10208, {184290, 184289})):
+            self.assertEqual({r["entry"] for r in packet["evidence"] if r["questId"] == q}, expected)
+            self.assertEqual(len(packet["guides"][q]), 2)
+
+    def test_shared_anomalies_preserve_indirect_targets_until_partition_is_proven(self):
+        quests = {i: {"StartItem": 1, "RequiredNpcOrGo1": i} for i in (2, 3)}
+        items = {1: {"name": "Meter", "spellid_1": 5}}
+        objects = {6: {"name": "Shared focus", "type": 8, "Data0": 7}}
+        npcs = {i: {"name": str(i)} for i in (2, 3, 4)}
+        conditions = [{"SourceTypeOrReferenceId": 17, "SourceEntry": 5, "ConditionTarget": 1,
+                       "ConditionTypeOrReference": 31, "ConditionValue1": 3, "ConditionValue2": i}
+                      for i in npcs]
+
+        def hints():
+            return guides.derive_extra_guides(quests, items, objects, {5: {"Effect1": 3, "RequiresSpellFocus": 7}},
+                                              conditions, [], {}, npcs)[2]
+
+        self.assertEqual(len(hints()), 4)
+        quests[4] = {"StartItem": 1, "RequiredNpcOrGo1": 4}
+        self.assertEqual(len(hints()), 1)
+        self.assertEqual(hints()["n:1"]["n:5"]["n:1"], {"n:1": "monster", "n:2": 2})
+        quests[4]["RequiredNpcOrGo2"] = 3
+        self.assertEqual(len(hints()), 4)
+
     def test_1027_style_death_container_follows_actual_required_item_loot(self):
         args = self.container_args()
         result = guides.derive_extra_guides(*args)[1027]["n:1"]

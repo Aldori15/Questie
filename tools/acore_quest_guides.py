@@ -887,6 +887,38 @@ def _spell_target_conditions(conditions, spells, npcs, objects):
     return result
 
 
+def _use_spells(item):
+    for i in range(1, 6):
+        if number(item, f"spelltrigger{i}") in (0, 5):
+            yield number(item, f"spellid{i}")
+
+
+def _shared_spell_targets(quests, items, conditions):
+    """Narrow only when sibling quests account for every target without overlap."""
+    groups = defaultdict(dict)
+    for quest_id, quest in quests.items():
+        item = items.get(number(quest, "StartItem"))
+        if not item:
+            continue
+        for spell_id in _use_spells(item):
+            pool = conditions.get(spell_id)
+            if not pool or len(pool) < 2:
+                continue
+            required = {number(quest, f"RequiredNpcOrGo{i}") for i in range(1, 5)} - {0}
+            targets = {("object" if entry < 0 else "monster", abs(entry)) for entry in required}
+            if targets and targets <= pool:
+                groups[spell_id][quest_id] = targets
+
+    result = {}
+    for spell_id, group in groups.items():
+        pool = conditions[spell_id]
+        if (len(group) > 1 and sum(map(len, group.values())) == len(pool)
+                and set().union(*group.values()) == pool):
+            for quest_id, targets in group.items():
+                result[quest_id, spell_id] = targets
+    return result
+
+
 def _vehicle_spellclicks(conditions, spells, npcs, click_rows):
     """Prove quest-bound clicks that apply a player control aura to the NPC."""
     clicks = defaultdict(list)
@@ -1012,6 +1044,7 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
     spell_rows = _templates(spells, "ID")
     condition_rows = _rows(conditions)
     target_conditions = _spell_target_conditions(condition_rows, spell_rows, npcs, objects)
+    shared_targets = _shared_spell_targets(quests, items, target_conditions)
     vehicle_clicks = _vehicle_spellclicks(condition_rows, spell_rows, npcs, _rows(npc_spellclick_rows))
     summoned_finishers = _summoned_quest_finishers(
         quests, objects, npcs, _rows(scripts), condition_rows, quest_relations)
@@ -1047,10 +1080,8 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
             template = items.get(item)
             if template is None:
                 continue
-            for index in range(1, 6):
-                if number(template, "spelltrigger" + str(index)) not in (0, 5):
-                    continue
-                spell_id = number(template, "spellid" + str(index))
+            for spell_id in _use_spells(template):
+                scoped = shared_targets.get((quest_id, spell_id))
                 spell = spell_rows.get(spell_id, {})
                 focus_id = number(spell, "RequiresSpellFocus")
                 focus_objects = focuses[focus_id]
@@ -1062,12 +1093,13 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
                                       "focusId": focus_id, "candidateObjectIds": sorted(focus_objects),
                                       "reason": "sharedSpellFocusDoesNotProveQuestLocation" if focus_objects
                                       else "missingSpellFocusObject"})
-                for obj in sorted(focus_objects if len(focus_objects) == 1 else ()):
+                # A shared focus can spawn at every sibling quest's destination.
+                for obj in sorted(focus_objects if len(focus_objects) == 1 and not scoped else ()):
                     description = describe_guide("Use %s at %s", ("item", item, template), ("object", obj, objects[obj]))
                     hints[(3, description[3], "object", obj)] = {**description, 2: 3, 4: 0, 5: [["object", obj]]}
                     evidence.append({"questId": quest_id, "rule": "questItemSpellFocus",
                                      "itemId": item, "spellId": spell_id, "objectId": obj})
-                for kind, entry in sorted(target_conditions[spell_id]):
+                for kind, entry in sorted(scoped or target_conditions[spell_id]):
                     source_entry = entry
                     if kind == "object":
                         entry = object_display_source(entry, objects, quest_id)
