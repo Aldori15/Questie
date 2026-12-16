@@ -1794,12 +1794,10 @@ tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 24656}) -- Pilfering Pe
 tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 24745}) -- Something is in the Air (and it Ain't Love)
 tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 24804}) -- Uncommon Scents
 tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 24805}) -- Uncommon Scents
-
 tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 24576}) -- A Friendly Chat...
 tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 24657}) -- A Friendly Chat...
 
--- These seem to be breadcrumbs to "You've Been Served" (14488) but aren't available
--- Might either not be in game at all or guarded behind finishing one of the two "A Friendly Chat..." quests above
+-- Breadcrumb quests leading to You've Been Served (14488).
 tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 24792}) -- Man on the Inside
 tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 24793}) -- Man on the Inside
 
@@ -1808,13 +1806,8 @@ tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 24849}) -- Hot On The T
 tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 24850}) -- Snivel's Sweetheart
 tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 24851}) -- Hot On The Trail
 
--- These "Crushing the Crown" quests are dailies, handed out based on the player's current level.
--- The Durotar + Elwynn quests are available at level 5, with each successive quest being available
--- at 14, 23, 32, 41, 51, 61, and 71, respectively. They are exclusive to each other; once you hit 14,
--- you can no longer pick up the level 5 quest. However, since we have no way of filtering quests based
--- on a "maximum" level, we simply hide all of the higher level ones, which will be picked up automatically
--- instead of the level 5 one. Users can only tell the difference if they're watching quest IDs.
--- TODO: If we implement maxLevel, these hacky workarounds should be implemented properly.
+-- Crushing the Crown dailies are level-bracketed.
+-- Availability is controlled by the generated requiredLevel and requiredMaxLevel fields.
 tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 24638}) -- Crushing the Crown (Durotar)
 tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 24645}) -- Crushing the Crown (Ambermill)
 tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 24647}) -- Crushing the Crown (Hillsbrad H)
