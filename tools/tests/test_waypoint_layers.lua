@@ -595,4 +595,90 @@ do
     assert(sources[102].Waypoints[12], "vendor patrol geometry preserved")
 end
 
-print("3.3.5 waypoint regressions passed (geometry, renderer, ownership, minimap, hover, visibility, tooltips and vendors)")
+do
+    local env, mods, _, makeIcon, visible, loadFile = harness()
+    local canvas = env.WorldMapButton
+
+    env.WorldMapFrame = env.CreateFrame("Frame", nil, env.UIParent)
+    env.WorldMapFrame:SetFrameStrata("HIGH")
+    canvas:SetFrameLevel(90)
+
+    loadFile("Modules/Map/QuestieMapUtils.lua")
+
+    local w = mods.QuestieWaypoints
+    w.Add(makeIcon(1), "m_10666", {{{40, 50}, {60, 50}}}, 12, false)
+    w.Update()
+
+    local worldViews = visible(canvas)
+    equal(#worldViews, 1, "world patrol is directly parented to canvas")
+
+    local view = worldViews[1]
+
+    equal(view:GetParent(), canvas, "world patrol retains canvas parent")
+    equal(view:GetFrameLevel(), 91, "world patrol uses canvas level plus one")
+    equal(view:GetFrameStrata(), "HIGH", "world patrol uses map strata")
+    equal(view.questieDrawLayerParent, nil, "world patrol avoids nested draw layer")
+
+    local parentChanges, levelChanges, strataChanges = 0, 0, 0
+    local setParent = view.SetParent
+    local setFrameLevel = view.SetFrameLevel
+    local setFrameStrata = view.SetFrameStrata
+
+    view.SetParent = function(self, parent)
+        parentChanges = parentChanges + 1
+        setParent(self, parent)
+    end
+
+    view.SetFrameLevel = function(self, level)
+        levelChanges = levelChanges + 1
+        setFrameLevel(self, level)
+    end
+
+    view.SetFrameStrata = function(self, strata)
+        strataChanges = strataChanges + 1
+        setFrameStrata(self, strata)
+    end
+
+    w.Refresh()
+    w.Update()
+
+    equal(parentChanges, 0, "world redraw avoids redundant reparenting")
+    equal(levelChanges, 0, "world redraw avoids redundant frame level changes")
+    equal(strataChanges, 0, "world redraw avoids redundant strata changes")
+
+    canvas:Hide()
+    w.Update()
+
+    equal(#visible(canvas), 0, "closing map hides world patrol")
+    equal(#visible(env.Minimap), 1, "closing map preserves minimap patrol")
+
+    canvas:Show()
+    w.Update()
+
+    equal(#visible(canvas), 1, "reopening map restores world patrol")
+    equal(visible(canvas)[1], view, "reopening map reuses patrol view")
+    equal(view:GetFrameLevel(), 91, "reopened patrol retains safe frame level")
+    equal(parentChanges, 0, "reopening map avoids redundant reparenting")
+    equal(levelChanges, 0, "reopening map avoids redundant frame level changes")
+    equal(strataChanges, 0, "reopening map avoids redundant strata changes")
+
+    canvas:SetFrameLevel(100)
+    env.WorldMapFrame:SetFrameStrata("FULLSCREEN")
+
+    w.Refresh()
+    w.Update()
+
+    equal(view:GetFrameLevel(), 101, "patrol adapts to canvas frame level")
+    equal(view:GetFrameStrata(), "FULLSCREEN", "patrol adapts to map strata")
+    equal(view:GetParent(), canvas, "layout changes preserve direct parent")
+    equal(parentChanges, 0, "layout changes avoid unnecessary reparenting")
+    equal(levelChanges, 1, "changed frame level is applied once")
+    equal(strataChanges, 1, "changed strata is applied once")
+
+    local miniViews = visible(env.Minimap)
+    equal(#miniViews, 1, "world layout changes preserve minimap patrol")
+    equal(miniViews[1]:GetFrameLevel(), env.Minimap:GetFrameLevel() + 1,
+        "minimap retains independent frame level")
+end
+
+print("3.3.5 waypoint regressions passed (geometry, renderer, ownership, minimap, hover, visibility, tooltips, vendors and draw order)")

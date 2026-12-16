@@ -273,8 +273,11 @@ local function draw(layer, root, mini, playerX, playerY, instance, radius, facin
         if #runs > 0 then
             local view = layer.views[route]
             if not view then view = table.remove(layer.free) or Renderer.New(root); layer.views[route] = view end
-            view:SetParent(root)
-            if not mini and Map.utils.SetLineDrawOrder then Map.utils.SetLineDrawOrder(view) end
+            if not mini and Map.utils.SetLineDrawOrder then
+                Map.utils.SetLineDrawOrder(view)
+            elseif view:GetParent() ~= root then
+                view:SetParent(root)
+            end
             view:ClearAllPoints(); view:SetAllPoints(root)
             if mini then view:SetFrameLevel(root:GetFrameLevel() + 1) end
             Renderer.Draw(view, runs, width, Waypoints.Color(path), entry.alpha)
