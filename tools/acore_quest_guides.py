@@ -1079,6 +1079,8 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
                     if source_entry != entry:
                         evidence[-1]["sourceEntry"] = source_entry
         for obj in sorted(goobers[quest_id]):
+            if any(number(quest, f"RequiredNpcOrGo{i}") == -obj for i in range(1, 5)):
+                continue
             description = describe_guide("Interact with %s", ("object", obj, objects[obj]))
             hints[(3, description[3], "object", obj)] = {**description, 2: 3, 4: 0, 5: [["object", obj]]}
             evidence.append({"questId": quest_id, "rule": "sourceGooberQuestInteraction", "objectId": obj})

@@ -619,6 +619,21 @@ class QuestGuideTests(unittest.TestCase):
                 {5519: {"objectDrops": [19021]}},
                 {3928: {"name": "Rotting Slime", "AIName": "SmartAI", "ScriptName": ""}}]
 
+    def test_sarkhoff_remains_already_have_object_objectives(self):
+        quests = {5382: {"RequiredNpcOrGo1": 11261, "RequiredNpcOrGo2": -176544, "RequiredNpcOrGo3": -176545}}
+        objects = {entry: {"type": 10, "Data1": 5382, "name": name}
+                   for entry, name in ((176544, "Remains of Eva Sarkhoff"), (176545, "Remains of Lucien Sarkhoff"))}
+        packet = guides.derive_extra_guide_packet(quests, {}, objects, {}, [], [], {}, {})
+        self.assertEqual(packet["guides"], {})
+        self.assertEqual(packet["evidence"], [])
+
+    def test_only_matching_object_hints_are_skipped(self):
+        quests = {1: {"RequiredNpcOrGo1": 10, "RequiredNpcOrGo4": -20}, 2: {"RequiredNpcOrGo1": -30}}
+        objects = {entry: {"type": 10, "Data1": 1, "name": str(entry)} for entry in (10, 20, 30)}
+        packet = guides.derive_extra_guide_packet(quests, {}, objects, {}, [], [], {}, {})
+        self.assertEqual([r["objectId"] for r in packet["evidence"]], [10, 30])
+        self.assertEqual([h["n:5"]["n:1"]["n:2"] for h in packet["guides"][1].values()], [10, 30])
+
     def test_shared_focus_reports_requirement_without_expanding_global_map_targets(self):
         quests = {11377: {"StartItem": 33837}}
         items = {33837: {"name": "Cooking Pot", "spellid_1": 43718}}
