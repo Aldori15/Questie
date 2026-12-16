@@ -497,7 +497,7 @@ def parse_ui_map_tables(text, assignment_pattern):
     return rows
 
 
-def load_wdm_floor_thresholds(wdm_root, group_rules=None):
+def load_wdm_floor_thresholds(wdm_root, group_rules=None, rectangles=None):
     if not wdm_root:
         return {}
 
@@ -510,7 +510,10 @@ def load_wdm_floor_thresholds(wdm_root, group_rules=None):
     dungeon_maps = {}
     with dungeon_map_path.open(newline="", encoding="utf-8-sig") as handle:
         for row in csv.DictReader(handle):
-            dungeon_maps[int(row["ID"])] = (int(row["MapID"]), int(row["FloorIndex"]))
+            key = int(row["MapID"]), int(row["FloorIndex"])
+            dungeon_maps[int(row["ID"])] = key
+            if rectangles is not None and "MinX" in row:
+                rectangles[key] = tuple(float(row[k]) for k in ("MinX", "MaxX", "MinY", "MaxY"))
 
     thresholds_by_dungeon_map = {}
     with chunk_path.open(newline="", encoding="utf-8-sig") as handle:
@@ -519,8 +522,9 @@ def load_wdm_floor_thresholds(wdm_root, group_rules=None):
             dungeon_map_id = int(row["DungeonMapID"])
             if group_rules is not None and row.get("WmoGroupID") and dungeon_map_id in dungeon_maps:
                 instance, floor = dungeon_maps[dungeon_map_id]
-                if instance == 585 and int(row["MapID"]) == instance:
-                    group_rules[int(row["WmoGroupID"])].append((minimum_z, floor))
+                if int(row["MapID"]) == instance:
+                    groups = group_rules.setdefault(instance, defaultdict(list))
+                    groups[int(row["WmoGroupID"])].append((minimum_z, floor))
             if minimum_z <= -9999:
                 continue
             thresholds_by_dungeon_map[dungeon_map_id] = max(
@@ -532,6 +536,17 @@ def load_wdm_floor_thresholds(wdm_root, group_rules=None):
         instance_floor: thresholds_by_dungeon_map.get(dungeon_map_id)
         for dungeon_map_id, instance_floor in dungeon_maps.items()
     }
+
+
+def _multi_floor_instances(group_rules):
+    return {i for i, groups in group_rules.items() if i not in (0, 1, 530, 571)
+            and len({f for rules in groups.values() for _, f in rules}) > 1}
+
+
+def vmap_inputs(wdm_root, difficulty):
+    rules = {}
+    load_wdm_floor_thresholds(wdm_root, rules)
+    return acore_vmap_floors.load(difficulty, _multi_floor_instances(rules), files_only=True)
 
 
 def parse_zone_maps(repo_root, wdm_root=None, map_difficulty_dbc=None):
@@ -608,10 +623,8 @@ def parse_zone_maps(repo_root, wdm_root=None, map_difficulty_dbc=None):
     for zone_id, ui_id in wdm_floor_zone_to_ui.items():
         ui_to_zone.setdefault(ui_id, zone_id)
 
-    group_rules = defaultdict(list)
-    source_floor_thresholds = load_wdm_floor_thresholds(wdm_root, group_rules)
-    groups = acore_vmap_floors.terrace_groups(map_difficulty_dbc) if group_rules else ()
-    terrace_zones = {}
+    group_rules, rectangles = {}, {}
+    source_floor_thresholds = load_wdm_floor_thresholds(wdm_root, group_rules, rectangles)
     floor_threshold_by_ui = {}
     for ui_id, data in wdm_instance_map_data.items():
         source_map_id = data.get("mapID")
@@ -621,14 +634,18 @@ def parse_zone_maps(repo_root, wdm_root=None, map_difficulty_dbc=None):
         floor = int(round((float(source_map_id) - int(float(source_map_id))) * 10))
         if floor and instance in instance_to_zone and ui_id in ui_to_zone:
             floor_threshold_by_ui[ui_id] = source_floor_thresholds.get((instance, floor))
-            if instance == 585:
-                terrace_zones[floor] = ui_to_zone[ui_id]
 
     ui_by_instance = defaultdict(list)
     for ui_id, data in ui_map_data.items():
         instance = data.get("instance")
         if isinstance(instance, int):
             ui_by_instance[instance].append(ui_id)
+
+    floor_instances = _multi_floor_instances(group_rules).intersection(instance_to_zone)
+    wmo_floors = {}
+    for instance, models in acore_vmap_floors.load(map_difficulty_dbc, floor_instances).items():
+        zones = acore_vmap_floors.floor_zones(instance, rectangles, ui_by_instance[instance], ui_map_data, ui_to_zone)
+        wmo_floors[instance] = models, group_rules[instance], zones
 
     # The client packs the blood elf and draenei zones onto maps 0/1, while
     # AzerothCore stores their world positions on map 530. Their native AC
@@ -656,7 +673,7 @@ def parse_zone_maps(repo_root, wdm_root=None, map_difficulty_dbc=None):
         "ui_by_instance": ui_by_instance,
         "wdm_floor_zone_id_offset": wdm_floor_zone_id_offset,
         "floor_threshold_by_ui": floor_threshold_by_ui,
-        "wmo_floors": {585: (groups, group_rules, terrace_zones)} if groups else {},
+        "wmo_floors": wmo_floors,
         "world_rect_overrides": ACORE_WORLD_RECT_OVERRIDES,
     }
 
@@ -713,12 +730,12 @@ def convert_near_world_to_zone(x, y, zone_id, zone_maps, map_id=None):
     return clamp_zone_edge_point(point)
 
 
-def resolve_wdm_instance_floor(x, y, z, map_id, zone_maps):
+def resolve_wdm_instance_floor(x, y, z, map_id, zone_maps, *, use_vmap=True):
     if map_id not in zone_maps["instance_to_zone"]:
         return None, None
 
     wmo = zone_maps.get("wmo_floors", {}).get(map_id)
-    if wmo:
+    if use_vmap and wmo:
         groups, rules, zones = wmo
         zone = zones.get(acore_vmap_floors.floor(groups, rules, x, y, z))
         if zone:
@@ -811,13 +828,14 @@ def resolve_coordinate_zone(row, zone_maps):
     if instance_zone and instance_zone not in candidates:
         candidates.append(instance_zone)
 
-    for x, y in axis_pairs:
+    for axis_index, (x, y) in enumerate(axis_pairs):
         floor_zone_id, floor_point = resolve_wdm_instance_floor(
             x,
             y,
             position_z,
             map_id,
             zone_maps,
+            use_vmap=axis_index == 0 and row.get("position_z") is not None,
         )
         if floor_zone_id:
             return floor_zone_id, floor_point

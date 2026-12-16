@@ -101,11 +101,11 @@ require an unambiguous map projection.
 Teleporting, ambiguous, or unverified transport geometry remains unmapped.
 Explicit quest-bound escort paths are excluded from ordinary NPC patrol lines.
 
-For Magisters' Terrace, both NPC and object generation use the matching
-`Data/vmaps/585_31_32.vmtile` and `Data/vmaps/Sunwell_5Man.wmo.vmo` beside
-the `Data/dbc` directory. A unique WMO group selects the WDM floor using
-that group's elevation rules. Missing or ambiguous geometry falls back to
-the existing dungeon height thresholds.
+For multi-floor instances, keep matching AzerothCore `Data/vmaps` files
+beside `Data/dbc`. NPC and object generation read the instance trees, tiles
+and WMO models. Each matching group uses its own WDM elevation rules.
+Groups must agree on a single floor with a matching client map rectangle.
+Missing or ambiguous geometry falls back to the existing map resolver.
 
 ```powershell
 Invoke-QuestiePython tools/generate_acore_npc_base.py generate `

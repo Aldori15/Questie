@@ -57,7 +57,7 @@ def source_signature(source, repo, creature, multispawn, difficulty, wdm, gameob
     paths.update(source / name for name in acore_cpp_geometry.SOURCE_FILES)
     paths.update(source / name for name in acore_scripted_geometry.NPC_SCRIPT_SOURCE_FILES)
     paths.update(source / name for name in acore_npc_health.SOURCE_FILES)
-    external = [creature, multispawn, difficulty, *reader.acore_vmap_floors.inputs(difficulty),
+    external = [creature, multispawn, difficulty, *reader.vmap_inputs(wdm, difficulty),
                 wdm / "patch-enUS-M extracted/DBFilesClient/DungeonMap.csv",
                 wdm / "patch-enUS-M extracted/DBFilesClient/DungeonMapChunk.csv"]
     if gameobject_sql:

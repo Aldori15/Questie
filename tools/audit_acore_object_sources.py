@@ -36,7 +36,7 @@ def source_signature(source, repo, gameobject, difficulty, wdm, creature=None, m
     paths = {p.resolve() for table in tables for p in sql_reader.source_sql_files(source, table)}
     paths.update(source / "data/sql/base/db_world" / f"{table}.sql" for table in tables)
     paths.update(source / name for name in acore_cpp_geometry.OBJECT_SOURCE_FILES)
-    external = [gameobject, difficulty, *coordinate_reader.acore_vmap_floors.inputs(difficulty),
+    external = [gameobject, difficulty, *coordinate_reader.vmap_inputs(wdm, difficulty),
                 wdm / "patch-enUS-M extracted/DBFilesClient/DungeonMap.csv",
                 wdm / "patch-enUS-M extracted/DBFilesClient/DungeonMapChunk.csv"]
     external.extend(p for p in (creature, multispawn, spell) if p is not None)
