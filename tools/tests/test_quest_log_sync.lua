@@ -354,6 +354,76 @@ do
     assert(h.modules.QuestiePlayer.currentQuestlog[12633], "GM reward leaves other live quests alone")
 end
 
+-- Server removal bypasses AbandonQuest and can race another accept or a reward.
+for _, scenario in ipairs({"removed", "collapsed", "reappeared", "reaccepted", "rewarded", "partial", "timeout", "abandoned"}) do
+    local h = harness()
+    local compat = h.env.QuestieCompat
+    local rewarded, queries, cleared = {}, 0, 0
+    h.env.ERR_QUEST_COMPLETE_S = "%s completed."
+    h.env.QuestieLoader.StampLoadBoundary = noop
+    h.env.GetNumQuestLogEntries = function()
+        return scenario == "collapsed" and 0 or #h.order, scenario == "partial" and 1 or #h.order
+    end
+    h.env.QueryQuestsCompleted = function() queries = queries + 1 end
+    compat.HasRawServerQuestCompletion = function(id) return rewarded[id] == true end
+    compat.RecordServerQuestCompletion = function(id) rewarded[id] = true end
+    h.modules.QuestieDB.IsDailyQuest = function() return false end
+    h.modules.QuestieDB.IsRepeatable = function() return false end
+    h.loadModule("Compat/QuestRewardCompletion.lua")
+    h:add(11576, {objective("Reading", 0, 1)}, nil, true)
+    if scenario == "collapsed" then h:add(11582, {objective("Chasm", 0, 1)}, nil, true) end
+    h.events:UpdateAllQuests()
+    h.removed[11576] = nil
+    h.modules.TrackerUtils.ClearTomTomTargetForQuest = function(_, id)
+        if id == 11576 then cleared = cleared + 1 end
+    end
+    h.order, h.records[11576].present = {}, false
+    if scenario == "collapsed" then h.order = {11582} end
+    local before = #h.timers
+    h.events:QuestLogUpdate()
+    h.events:QuestLogUpdate()
+    for i = before + 1, #h.timers do h.timers[i].callback() end
+    equal(queries, 1, "one query for repeated missing scans")
+    if scenario == "timeout" then
+        h.timers[#h.timers].callback()
+    else
+        before = #h.timers
+        compat.ProcessPendingRewardCompletions()
+        equal(h.removed[11576], nil, "negative reply waits for the log to settle")
+        if scenario == "reappeared" or scenario == "reaccepted" then
+            h.order, h.records[11576].present = {11576}, true
+            if scenario == "reaccepted" then
+                h.modules.QuestieTooltips.RemoveQuest = noop
+                h.modules.QuestieAnnounce.AcceptedQuest = noop
+                h.events:QuestAccepted(1, 11576)
+            end
+        elseif scenario == "rewarded" then
+            h.events:QuestTurnedIn(11576)
+        elseif scenario == "abandoned" then
+            h.events:QuestRemoved(11576, true)
+        end
+        for i = before + 1, #h.timers do h.timers[i].callback() end
+    end
+    equal(h.abandons, scenario == "abandoned" and 1 or 0, "only explicit abandon enters Journey")
+    if scenario == "collapsed" then
+        equal(h.removed[11576], true, "server removal clears pins with a collapsed header")
+        assert(h.modules.QuestiePlayer.currentQuestlog[11582], "other quest remains mapped")
+    elseif scenario == "removed" then
+        equal(h.removed[11576], true, "server removal clears pins")
+        equal(h.cache.TryGetQuest(11576), nil, "server removal clears log cache")
+        equal(h.modules.QuestiePlayer.currentQuestlog[11576], nil, "server removal clears mapped quest")
+        equal(h.env.Questie.db.char.complete[11576], nil, "server removal is not a turn-in")
+        equal(cleared, 1, "clears waypoint once")
+        h.order, h.records[11576].present = {11576}, true
+        h.events:UpdateAllQuests()
+        assert(h.modules.QuestiePlayer.currentQuestlog[11576], "reacceptance restores markers")
+    elseif scenario == "rewarded" or scenario == "abandoned" then
+        equal(cleared, 1, "late removal does not double-clean " .. scenario)
+    else
+        assert(h.modules.QuestiePlayer.currentQuestlog[11576], "preserve quest after " .. scenario)
+    end
+end
+
 -- A scan can observe absence between turn-in and removal notifications.
 -- Keep turn-in state until removal arrives so it cannot become an abandonment.
 do

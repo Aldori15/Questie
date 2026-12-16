@@ -466,6 +466,17 @@ function _QuestEventHandler:QuestRemoved(questId, isImmediateAbandon)
     end
 end
 
+local function ClearRemovedQuest(questId)
+    TrackerUtils:ClearTomTomTargetForQuest(questId)
+    QuestLogCache.RemoveQuest(questId)
+    QuestieQuest:SetObjectivesDirty(questId)
+    QuestLifecycle:AbandonQuest(questId)
+    AutoRoute.RemoveFromRoute(questId)
+    AvailableQuests.ResetLastNpcGuid()
+    -- A party member may still need the quest.
+    QuestiePartyObjectives:ScheduleUpdate(questId)
+end
+
 ---@param questId number
 function _QuestEventHandler:MarkQuestAsAbandoned(questId)
     Questie.Debug(Questie.DEBUG_DEVELOP, "QuestEventHandler:MarkQuestAsAbandoned")
@@ -475,23 +486,29 @@ function _QuestEventHandler:MarkQuestAsAbandoned(questId)
         data.removalSeen, data.timer = true, nil
         Questie.Debug(Questie.DEBUG_INFO, "Quest:", questId, "was abandoned")
 
-        TrackerUtils:ClearTomTomTargetForQuest(questId)
-
-        QuestLogCache.RemoveQuest(questId)
-        QuestieQuest:SetObjectivesDirty(questId) -- is this necessary? should whole quest.Objectives be cleared at some point of quest removal?
-
-        QuestLifecycle:AbandonQuest(questId)
-        AutoRoute.RemoveFromRoute(questId)
-        AvailableQuests.ResetLastNpcGuid()
+        ClearRemovedQuest(questId)
         QuestieJourney:AbandonQuest(questId)
         QuestieAnnounce:AbandonedQuest(questId)
-        -- The local player no longer has this quest; a party member may still need it.
-        QuestiePartyObjectives:ScheduleUpdate(questId)
         local index = GetQuestLogIndexByID(questId)
         if questLog[questId] == data and (not index or index <= 0) then
             questLog[questId] = nil
         end
     end
+end
+
+local function HasCompleteQuestLog()
+    local _, total = GetNumQuestLogEntries()
+    local count = 0
+    -- Quests under collapsed headers can appear past the visible entry count.
+    for index = 1, 75 do
+        local title, _, _, header, _, _, _, id = GetQuestLogTitle(index)
+        if not title then break end
+        if not header then
+            if not id or id <= 0 then return false end
+            count = count + 1
+        end
+    end
+    return count == total
 end
 
 ---Fires when the quest log changed in any way. This event fires very often!
@@ -552,15 +569,28 @@ function _QuestEventHandler:UpdateAllQuests(confirmItemRegressions)
             elseif not data.missingRewardCheck then
                 local check = {}
                 data.missingRewardCheck = check
-                QuestieCompat.CheckMissingQuestReward(questId, function()
+                local function stillMissing()
                     if questLog[questId] ~= data or data.missingRewardCheck ~= check
                         or data.state ~= QUEST_LOG_STATES.QUEST_ACCEPTED then
                         return false
                     end
                     local index = GetQuestLogIndexByID(questId)
                     return not index or index <= 0
-                end, function()
+                end
+                local function resetCheck()
                     if data.missingRewardCheck == check then data.missingRewardCheck = nil end
+                end
+                QuestieCompat.CheckMissingQuestReward(questId, stillMissing, resetCheck, function()
+                    -- Server removals bypass AbandonQuest. Let the native log settle before clearing pins.
+                    C_Timer.After(1, function()
+                        if stillMissing() and not QuestieCompat.HasRawServerQuestCompletion(questId)
+                            and HasCompleteQuestLog() then
+                            questLog[questId] = nil
+                            Questie:SendMessage("QC_ID_BROADCAST_QUEST_REMOVE", questId)
+                            ClearRemovedQuest(questId)
+                        end
+                        resetCheck()
+                    end)
                 end)
             end
         end
