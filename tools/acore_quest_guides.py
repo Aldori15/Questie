@@ -1033,10 +1033,62 @@ def _pearl_interaction(source_root, objects, creatures):
     return bool(block and hashlib.sha256(re.sub(r"\s+", "", block[0]).encode()).hexdigest() == DEPTHS_DIGEST)
 
 
+def spell_credit_icons(evidence, quests, creatures, scripts, waypoints):
+    """Trace item spell hits to SmartAI credit for the same creature and player."""
+    actors, lists = defaultdict(list), defaultdict(list)
+    for row in _rows(scripts):
+        source = number(row, "source_type")
+        if source in (0, 9):
+            (actors if source == 0 else lists)[number(row, "entryorguid")].append(row)
+    points = {(number(row, "entry"), number(row, "pointid")) for row in _rows(waypoints)}
+
+    def actions(event):
+        if number(event, "action_type") == 80 and number(event, "target_type") in (0, 1):
+            return lists[number(event, "action_param1")]
+        return [event]
+
+    def credit(entry, spell):
+        for hit in actors[entry]:
+            if number(hit, "event_type") != 8 or number(hit, "event_param1") != spell:
+                continue
+            steps = actions(hit)
+            if any(number(s, "action_type") == 33 and number(s, "action_param1") == entry
+                   and number(s, "target_type") == 7 for s in steps):
+                return "spellHit"
+            # A spell can start an escort that credits its stored invoker at a waypoint.
+            paths = {number(s, "action_param2") for s in steps if number(s, "action_type") == 53}
+            stored = {number(s, "action_param1") for s in steps
+                      if number(s, "action_type") == 64 and number(s, "target_type") == 7}
+            if not paths or not stored:
+                continue
+            for event in actors[entry]:
+                path = number(event, "event_param2")
+                if (number(event, "event_type") == 40 and path in paths
+                        and (path, number(event, "event_param1")) in points
+                        and any(number(s, "action_type") == 33 and number(s, "action_param1") == entry
+                                and number(s, "target_type") == 12 and number(s, "target_param1") in stored
+                                for s in actions(event))):
+                    return "spellHitEscort"
+
+    result = []
+    for hint in evidence:
+        if hint.get("rule") != "questItemSpellTargetCondition" or hint["kind"] != "monster":
+            continue
+        quest_id, entry, spell = hint["questId"], hint["entry"], hint["spellId"]
+        npc = creatures.get(entry, {})
+        if (npc.get("AIName") != "SmartAI" or npc.get("ScriptName")
+                or not any(number(quests[quest_id], f"RequiredNpcOrGo{i}") == entry for i in range(1, 5))):
+            continue
+        rule = credit(entry, spell)
+        if rule:
+            result.append({"questId": quest_id, "entry": entry, "spellId": spell, "rule": rule})
+    return result
+
+
 def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
                               spells, conditions, scripts, item_sources,
                               creature_templates, npc_spellclick_rows=(), quest_relations=None,
-                              gossip_options=(), spell_scripts=(), source_root=None, linked_spells=()):
+                              gossip_options=(), spell_scripts=(), source_root=None, linked_spells=(), waypoints=()):
     quests = _templates(quest_templates, "ID")
     items = _templates(item_templates, "entry")
     objects = _templates(object_templates, "entry")
@@ -1147,6 +1199,7 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
             if indices:
                 optional[str(quest_id)] = indices
     return {"guides": guides, "optional": optional, "evidence": evidence,
+            "spellCreditIcons": spell_credit_icons(evidence, quests, npcs, scripts, waypoints),
             "omissions": omissions, "flights": flights}
 
 

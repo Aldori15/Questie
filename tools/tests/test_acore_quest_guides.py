@@ -6,9 +6,59 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import acore_quest_guides as guides
+import generate_acore_quest_base as generator
 
 
 class QuestGuideTests(unittest.TestCase):
+    def test_spell_hit_icon_requires_matching_credit_to_invoker(self):
+        hit = dict(source_type=0, entryorguid=25310, event_type=8, event_param1=45414,
+                   action_type=33, action_param1=25310, target_type=7)
+        hint = dict(rule="questItemSpellTargetCondition", questId=11576, kind="monster",
+                    entry=25310, spellId=45414)
+        quests = {11576: {"RequiredNpcOrGo1": 25310}}
+        npcs = {25310: {"AIName": "SmartAI"}}
+
+        def classify(**changes):
+            return guides.spell_credit_icons([hint], quests, npcs, [{**hit, **changes}], [])
+
+        self.assertEqual(classify()[0]["rule"], "spellHit")
+        for change in (dict(event_type=6), dict(event_param1=99), dict(action_param1=99),
+                       dict(action_type=11), dict(target_type=1)):
+            self.assertFalse(classify(**change))
+        quests[11576]["RequiredNpcOrGo1"] = 99
+        self.assertFalse(classify())
+
+    def test_yeti_escort_requires_matching_path_point_and_stored_player(self):
+        hint = dict(rule="questItemSpellTargetCondition", questId=5163, kind="monster",
+                    entry=7583, spellId=17166)
+        scripts = [
+            dict(entryorguid=7583, event_type=8, event_param1=17166, action_type=80, action_param1=10),
+            dict(source_type=9, entryorguid=10, action_type=53, action_param2=7583),
+            dict(source_type=9, entryorguid=10, action_type=64, action_param1=1, target_type=7),
+            dict(entryorguid=7583, event_type=40, event_param1=7, event_param2=7583,
+                 action_type=80, action_param1=11),
+            dict(source_type=9, entryorguid=11, action_type=33, action_param1=7583, target_type=12, target_param1=1)]
+
+        def classify(point=7):
+            return guides.spell_credit_icons([hint], {5163: {"RequiredNpcOrGo1": 7583}},
+                                             {7583: {"AIName": "SmartAI"}}, scripts,
+                                             [{"entry": 7583, "pointid": point}])
+
+        self.assertEqual(classify()[0]["rule"], "spellHitEscort")
+        self.assertFalse(classify(8))
+        scripts[-1]["target_param1"] = 2
+        self.assertFalse(classify())
+
+    def test_spell_icon_preserves_explicit_icons_and_other_objectives(self):
+        objectives = {"n:1": {"n:1": 1, "n:2": "Reading"}, "n:2": {"n:1": 2, "n:3": 17},
+                      "n:3": {"n:1": 3}}
+        records = {4: {"s:objectives": {"n:1": objectives}}}
+        generator.apply_spell_credit_icons(records, {"spellCreditIcons": [
+            {"questId": 4, "entry": 1}, {"questId": 4, "entry": 2}]})
+        self.assertEqual(objectives["n:1"], {"n:1": 1, "n:2": "Reading", "n:3": 3})
+        self.assertEqual(objectives["n:2"]["n:3"], 17)
+        self.assertNotIn("n:3", objectives["n:3"])
+
     def fishing_args(self):
         quests, items, fishing = {}, {}, []
         for (quest_id, item), (catch, locations) in guides.FISHING_GUIDES.items():

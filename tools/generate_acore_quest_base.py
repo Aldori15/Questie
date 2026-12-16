@@ -422,6 +422,14 @@ def build_prev_quest_handoffs(source, records, candidates, excluded=()):
     return result
 
 
+def apply_spell_credit_icons(records, packet):
+    for proof in packet.get("spellCreditIcons", ()):
+        row = records.get(proof["questId"], {})
+        for objective in row.get("s:objectives", {}).get("n:1", {}).values():
+            if objective["n:1"] == proof["entry"] and not objective.get("n:3"):
+                objective["n:3"] = 3  # Questie.ICON_TYPE_EVENT
+
+
 def build_optional_extra_objectives(records, packet):
     """Mark only exact, source-proved travel guides as optional at runtime."""
     result = {}
@@ -590,7 +598,9 @@ def main(argv=None):
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     records = build_records(model, manifest, saved.get("objectiveCreditSources"), saved.get("objectiveEventSources"),
                             saved.get("objectiveSpellSources"))
-    optional_objectives = build_optional_extra_objectives(records, saved.get("questGuides", {}).get("extra", {}))
+    extra = saved.get("questGuides", {}).get("extra", {})
+    apply_spell_credit_icons(records, extra)
+    optional_objectives = build_optional_extra_objectives(records, extra)
     event_tooltips = {int(key): actors for key, actors in saved.get("objectiveEventSources", {}).items()}
     starter_selections = build_starter_selections(model, records, saved.get("starterTeams", {}),
                                                 saved.get("scriptQuestStarters", {}))
