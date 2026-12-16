@@ -256,22 +256,9 @@ def build_event_sources(creature_templates, object_templates, smart_scripts, cre
     return {str(quest): [list(actor) for actor in sorted(actors)] for quest, actors in sorted(result.items())}
 
 
-def build_credit_sources(creature_templates, object_templates, smart_scripts, spells, creature_spawns=(), *, escort_paths=None):
-    """Map actual credit IDs to their emitting entities, never unrelated spawns.
-
-    Creature KillCredit1/2, bound SmartAI actions, and credit spell effects are
-    explicit source links. Cross-actor action-list calls are excluded because
-    their actions run on another entity. C++ relationships need separate proofs.
-    """
-    creatures = _templates(creature_templates)
+def spell_credit_resolver(spells):
+    """Resolve player-targeted credit effects, including triggered spells."""
     spell_rows = {int(key): row for key, row in spells.items()}
-    result = defaultdict(set)
-    for creature, template in creatures.items():
-        for field in ("KillCredit1", "KillCredit2"):
-            credit = int(template.get(field) or 0)
-            if credit:
-                result[credit].add(("monster", creature))
-
     spell_cache = {}
 
     def spell_credits(spell_id, visiting=frozenset()):
@@ -298,6 +285,26 @@ def build_credit_sources(creature_templates, object_templates, smart_scripts, sp
         if not visiting:
             spell_cache[spell_id] = credits
         return credits
+
+    return spell_credits
+
+
+def build_credit_sources(creature_templates, object_templates, smart_scripts, spells, creature_spawns=(), *, escort_paths=None):
+    """Map actual credit IDs to their emitting entities, never unrelated spawns.
+
+    Creature KillCredit1/2, bound SmartAI actions, and credit spell effects are
+    explicit source links. Cross-actor action-list calls are excluded because
+    their actions run on another entity. C++ relationships need separate proofs.
+    """
+    creatures = _templates(creature_templates)
+    result = defaultdict(set)
+    for creature, template in creatures.items():
+        for field in ("KillCredit1", "KillCredit2"):
+            credit = int(template.get(field) or 0)
+            if credit:
+                result[credit].add(("monster", creature))
+
+    spell_credits = spell_credit_resolver(spells)
 
     contexts = {actor: list(actions) for actor, actions in _source_context(creature_templates, object_templates, smart_scripts, creature_spawns)}
     known_lists = _known_player_lists(creature_templates, object_templates, smart_scripts, contexts, creature_spawns, escort_paths)

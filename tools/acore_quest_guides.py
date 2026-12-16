@@ -1033,8 +1033,9 @@ def _pearl_interaction(source_root, objects, creatures):
     return bool(block and hashlib.sha256(re.sub(r"\s+", "", block[0]).encode()).hexdigest() == DEPTHS_DIGEST)
 
 
-def spell_credit_icons(evidence, quests, creatures, scripts, waypoints):
+def spell_credit_icons(evidence, quests, creatures, scripts, waypoints, spells=None):
     """Trace item spell hits to SmartAI credit for the same creature and player."""
+    spell_credits = compatibility.spell_credit_resolver(spells or {})
     actors, lists = defaultdict(list), defaultdict(list)
     for row in _rows(scripts):
         source = number(row, "source_type")
@@ -1055,6 +1056,10 @@ def spell_credit_icons(evidence, quests, creatures, scripts, waypoints):
             if any(number(s, "action_type") == 33 and number(s, "action_param1") == entry
                    and number(s, "target_type") == 7 for s in steps):
                 return "spellHit"
+            for step in steps:
+                if (number(step, "action_type") in (11, 134) and number(step, "target_type") == 7
+                        and entry in spell_credits(number(step, "action_param1"))):
+                    return "spellHitCreditSpell"
             # A spell can start an escort that credits its stored invoker at a waypoint.
             paths = {number(s, "action_param2") for s in steps if number(s, "action_type") == 53}
             stored = {number(s, "action_param1") for s in steps
@@ -1199,7 +1204,7 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
             if indices:
                 optional[str(quest_id)] = indices
     return {"guides": guides, "optional": optional, "evidence": evidence,
-            "spellCreditIcons": spell_credit_icons(evidence, quests, npcs, scripts, waypoints),
+            "spellCreditIcons": spell_credit_icons(evidence, quests, npcs, scripts, waypoints, spell_rows),
             "omissions": omissions, "flights": flights}
 
 

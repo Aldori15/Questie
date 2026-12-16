@@ -28,6 +28,32 @@ class QuestGuideTests(unittest.TestCase):
         quests[11576]["RequiredNpcOrGo1"] = 99
         self.assertFalse(classify())
 
+    def test_torch_spell_must_credit_the_same_objective_and_invoker(self):
+        hint = dict(rule="questItemSpellTargetCondition", questId=11202, kind="monster",
+                    entry=23921, spellId=42564)
+        hit = dict(source_type=0, entryorguid=23921, event_type=8, event_param1=42564,
+                   action_type=11, action_param1=42632, target_type=7)
+        credit = dict(Effect1=134, EffectMiscValue1=23921, EffectImplicitTargetA1=25)
+        spells = {42632: credit}
+
+        def classify(**changes):
+            return guides.spell_credit_icons([hint], {11202: {"RequiredNpcOrGo1": 23921}},
+                                             {23921: {"AIName": "SmartAI"}}, [{**hit, **changes}], [], spells)
+
+        self.assertEqual(classify()[0]["rule"], "spellHitCreditSpell")
+        self.assertFalse(classify(target_type=1))
+        self.assertFalse(classify(action_param1=999))
+        self.assertFalse(classify(event_param1=999))
+        for change in (dict(EffectMiscValue1=23922), dict(EffectImplicitTargetA1=1), dict(Effect1=3)):
+            spells[42632] = {**credit, **change}
+            self.assertFalse(classify())
+
+        spells[42632] = dict(Effect1=64, EffectTriggerSpell1=123, EffectImplicitTargetA1=25)
+        spells[123] = {**credit, "Effect1": 90}
+        self.assertTrue(classify(action_type=134))
+        spells[123] = spells[42632]
+        self.assertFalse(classify())
+
     def test_yeti_escort_requires_matching_path_point_and_stored_player(self):
         hint = dict(rule="questItemSpellTargetCondition", questId=5163, kind="monster",
                     entry=7583, spellId=17166)
