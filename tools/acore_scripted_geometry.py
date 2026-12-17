@@ -164,7 +164,12 @@ def collect(scripts, creatures_by_entry, guid_to_creature, templates, zone_maps,
         data = entry_data(entry)
         roots, errors = actors((number(row, "source_type"), number(row, "entryorguid")))
         errors = set(errors)
-        if number(row, "target_type") != 8 or (summon_action == 12 and number(row, "action_param6")):
+        at_respawn = (summon_action == 50 and number(row, "source_type") == 0
+                      and number(row, "event_type") == 11 and number(row, "event_chance") == 100
+                      and not number(row, "event_phase_mask") and not number(row, "event_param1")
+                      and number(row, "target_type") == 1
+                      and all(row.get("target_" + axis) == 0 for axis in "xyz"))
+        if not at_respawn and (number(row, "target_type") != 8 or (summon_action == 12 and number(row, "action_param6"))):
             errors.add("summon is not an absolute position with ordinary ownership")
         if any(row.get("target_" + axis) is None for axis in ("x", "y", "z")):
             errors.add("missing summon XYZ")
@@ -175,6 +180,7 @@ def collect(scripts, creatures_by_entry, guid_to_creature, templates, zone_maps,
                 script and reviewed_child_scripts.get(entry) != script):
             errors.add("summoned template has a phase/map mutator or custom script")
         maps, zones = set(), set()
+        sources = []
         for actor in roots:
             owner = actor[1]
             is_object = actor[0] == 1
@@ -193,6 +199,12 @@ def collect(scripts, creatures_by_entry, guid_to_creature, templates, zone_maps,
             if actor in context_mutators:
                 errors.add(f"actor changes phase/map: {actor}")
             for spawn in candidates:
+                if at_respawn:
+                    if (spawn.get("MovementType") != 0 or spawn.get("wander_distance") != 0
+                            or not spawn.get("guid") or any(spawn.get("position_" + a) is None for a in "xyz")):
+                        errors.add("self summon requires a stationary actor with a known position")
+                    else:
+                        sources.append((spawn, identity + f":creature:{spawn['guid']}"))
                 if spawn.get("ScriptName"):
                     errors.add("actor placement has a custom script")
                 if spawn.get("map") is None or number(spawn, "phaseMask") != 1:
@@ -211,19 +223,23 @@ def collect(scripts, creatures_by_entry, guid_to_creature, templates, zone_maps,
             data["failures"]["spawns"].append({"source": identity, "reasons": sorted(errors)})
             continue
         map_id = next(iter(maps))
-        point_source = {"map": map_id, "zoneId": next(iter(zones), 0),
-                        "position_x": row["target_x"], "position_y": row["target_y"],
-                        "position_z": row["target_z"], "phaseMask": 1}
-        if any(actor[0] == 1 for actor in roots):
-            point_source["require_zone_context"] = True
-        zone, point = reader.resolve_coordinate_zone(point_source, zone_maps)
-        if zone is None or point is None:
-            data["failures"]["spawns"].append({"source": identity, "reasons": ["unmappable summon position"]})
-            continue
-        point_source["zoneId"] = zone
-        data["spawns"][zone].append(point)
-        data["spawnOrigins"][zone].append((point, identity + f":map:{map_id}"))
-        placements[entry].append((point_source, identity))
+        if not at_respawn:
+            point_source = {"map": map_id, "zoneId": next(iter(zones)),
+                            "position_x": row["target_x"], "position_y": row["target_y"],
+                            "position_z": row["target_z"], "phaseMask": 1}
+            if any(actor[0] == 1 for actor in roots):
+                point_source["require_zone_context"] = True
+            sources.append((point_source, identity))
+        for point_source, origin in sources:
+            zone, point = reader.resolve_coordinate_zone(point_source, zone_maps)
+            if zone is None or point is None:
+                data["failures"]["spawns"].append({"source": origin, "reasons": ["unmappable summon position"]})
+                continue
+            data["spawns"][zone].append(point)
+            data["spawnOrigins"][zone].append((point, origin + f":map:{map_id}"))
+            if summon_action == 12:
+                point_source["zoneId"] = zone
+                placements[entry].append((point_source, origin))
 
     for row in scripts:
         if summon_action != 12 or number(row, "action_type") != 53:

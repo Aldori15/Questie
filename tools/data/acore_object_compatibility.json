@@ -20104,7 +20104,7 @@
     "186559": {"slots":{"n:495":{"n:1":"gameobject:60259"}}},
     "186560": {"slots":{"n:3703":{"n:1":"gameobject:29849"}}},
     "186562": {"slots":{"n:495":{"n:1":"gameobject:60306"}}},
-    "186565": {"slots":{}},
+    "186565": {"slots":{},"sourceScripted":true},
     "186577": {"slots":{"n:495":{"n:1":"gameobject:60538"}}},
     "186578": {"slots":{"n:495":{"n:1":"gameobject:60547"}}},
     "186579": {"slots":{"n:495":{"n:1":"gameobject:60556"}}},

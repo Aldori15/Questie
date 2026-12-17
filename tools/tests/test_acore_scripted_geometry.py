@@ -186,6 +186,29 @@ class ScriptedGeometryTests(unittest.TestCase):
             return scripts.collect(rows, creatures, {11: creatures[10][0]}, templates,
                                    {"instance_to_zone": {}}, {}, object_templates=objects, summon_action=50)
 
+    def test_respawn_self_summons_follow_each_stationary_creature(self):
+        rows, creatures, templates, objects = self.object_fixture()
+        rows[:] = [action(0, 10, 0, 50, 20, event_type=11, event_chance=100,
+                          target_x=0, target_y=0, target_z=0)]
+        actor = creatures[10][0]
+        actor.update(MovementType=0, wander_distance=0)
+        creatures[10].append(dict(actor, guid=12, position_x=3))
+
+        def child():
+            return self.collect_objects(rows, creatures, templates, objects)["entries"]["20"]
+
+        self.assertEqual(child()["spawns"], audit.typed({12: [[1, 2], [3, 2]]}))
+        self.assertEqual(child()["origins"]["spawns"]["n:12"]["n:2"], ["smart-summon:0:10:0:0:creature:12:map:0"])
+        creatures[10].pop()
+        actor["position_y"] = 4
+        self.assertEqual(child()["spawns"], audit.typed({12: [[1, 4]]}))
+        for obj, key, value in ((actor, "MovementType", 1), (actor, "position_z", None),
+                                (rows[0], "event_type", 8), (rows[0], "target_x", 0.5),
+                                (rows[0], "event_chance", 50)):
+            with self.subTest(key=key), patch.dict(obj, {key: value}):
+                self.assertTrue(child()["failures"]["spawns"])
+                self.assertFalse(child()["spawns"])
+
     def test_object_child_namespace_does_not_borrow_npc_phase_rules_or_paths(self):
         fixture = self.object_fixture()
         rows, creatures, templates, objects = fixture
