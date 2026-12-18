@@ -13,8 +13,6 @@ local AvailableQuests = QuestieLoader:ImportModule("AvailableQuests")
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
 ---@type QuestieTracker
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
----@type QuestieCombatQueue
-local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 ---@type CommsVisibility
 local CommsVisibility = QuestieLoader:ImportModule("CommsVisibility")
 ---@type AutoRoute
@@ -161,9 +159,7 @@ function QuestLifecycle:AcceptQuest(questId)
                 -- Run a delayed refresh so newly accepted quests are
                 -- guaranteed visible without manual collapse/expand.
                 C_Timer.After(0.20, function()
-                    QuestieCombatQueue:Queue(function()
-                        QuestieTracker:Update()
-                    end)
+                    QuestieTracker.QueueUpdate()
                 end)
 
                 AvailableQuests.CalculateAndDrawAll(nil, true)
@@ -241,9 +237,7 @@ function QuestLifecycle:CompleteQuest(questId)
     -- Turn-in flow can update tracker before quest log header counters settle.
     -- Run a short delayed refresh to keep the header/count in sync.
     C_Timer.After(0.20, function()
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate()
     end)
 
     _RemoveQuestsThen(questIdsToRemove, function()
@@ -294,9 +288,7 @@ function QuestLifecycle:AbandonQuest(questId)
         -- Abandon flow can update tracker before quest log header counters settle.
         -- Run a short delayed refresh to keep the header/count in sync.
         C_Timer.After(0.20, function()
-            QuestieCombatQueue:Queue(function()
-                QuestieTracker:Update()
-            end)
+            QuestieTracker.QueueUpdate()
         end)
 
         _RemoveQuestsThen(questIdsToRemove, function()

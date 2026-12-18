@@ -87,7 +87,7 @@ local function setup(ids, completed, isRepeatable)
         RemoveQuest = function(id, callback) ui[id] = nil; callback() end}
     local tracker = {}
     for _, id in ipairs(log) do tracker[id] = true end
-    modules.QuestieTracker = {RemoveQuest = function(_, id) tracker[id] = nil end, Update = noop}
+    modules.QuestieTracker = {RemoveQuest = function(_, id) tracker[id] = nil end, QueueUpdate = noop}
     modules.QuestieCombatQueue = {Queue = function(_, callback) callback() end}
     modules.CommsVisibility = {ScheduleSnapshot = noop}
     loadModule("Compat/QuestLog.lua", env)

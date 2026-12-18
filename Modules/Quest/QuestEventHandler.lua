@@ -105,25 +105,6 @@ local function ResetQuestLogRetryBackoff()
     end
 end
 
-local trackerUpdateQueued = false
-local trackerUpdateForced = false
--- Coalesce log checks and forced acceptance/native redraws. A forced request wins
--- even when a no-change check already occupies the combat queue slot.
-local function QueueTrackerUpdate(force)
-    trackerUpdateForced = trackerUpdateForced or force == true
-    if trackerUpdateQueued then return end
-    trackerUpdateQueued = true
-    QuestieCombatQueue:Queue(function()
-        local forced = trackerUpdateForced
-        trackerUpdateQueued, trackerUpdateForced = false, false
-        if forced then
-            QuestieTracker:Update(true)
-        else
-            QuestieTracker:UpdateFromQuestLog()
-        end
-    end)
-end
-
 local function CacheRequiredItemConditionStates()
     QuestieDB:InitializeAzerothCoreAvailabilityConditionIndexes()
     for questId in pairs(QuestieDB.requiredItemConditionQuestIds) do
@@ -382,7 +363,7 @@ function _QuestEventHandler:HandleQuestAccepted(questId, expectedData)
     -- The local player now has this quest, so stop drawing it as a party member's objective.
     QuestiePartyObjectives:ScheduleUpdate(questId)
 
-    QueueTrackerUpdate(true)
+    QuestieTracker.QueueUpdate("force")
 
     return true
 end
@@ -524,7 +505,7 @@ function _QuestEventHandler:QuestLogUpdate()
 
     _QuestEventHandler:UpdateAllQuests()
 
-    QueueTrackerUpdate(false)
+    QuestieTracker.QueueUpdate("log")
 end
 
 --- Fires whenever a quest objective progressed
@@ -664,7 +645,7 @@ function _QuestEventHandler:UpdateAllQuests(confirmItemRegressions)
             end
             if questLog[questId] then questLog[questId].adopting = nil end
         end
-        if nativeChanged then QueueTrackerUpdate(true) end
+        if nativeChanged then QuestieTracker.QueueUpdate("force") end
         if mappedChanged then
             QuestieCombatQueue:Queue(function()
                 if confirmItemRegressions then

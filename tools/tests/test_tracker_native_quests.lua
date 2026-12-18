@@ -378,7 +378,7 @@ names[5] = nil
 -- must survive a preceding title-only render at the same timestamp.
 local queue, delayed, ready, progress = {}, {}, false, 0
 local renderedObjectives, renderedProgress, lastRender, forcedRenders = nil, nil, nil, 0
-module("QuestieCombatQueue").Queue = function(_, callback) queue[#queue + 1] = callback end
+module("QuestieCombatQueue").Queue = function(_, callback) queue[#queue + 1] = callback; return true end
 env.QuestieCompat.C_Timer.After = function(_, callback) delayed[#delayed + 1] = callback end
 env.QuestieCompat.C_Timer.NewTimer = function() return {Cancel = noop} end
 env.Questie.Error = function(...) error("Unexpected native-quest error: " .. tostring(select(1, ...))) end

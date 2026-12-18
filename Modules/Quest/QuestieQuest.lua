@@ -845,9 +845,7 @@ function QuestieQuest:GetAllQuestIds()
         end
     end
 
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 
     -- This function is yieldable and must not be wrapped with hooksecurefunc on Lua 5.1.
     if Questie.db.profile.nameplateEnabled then
@@ -997,19 +995,14 @@ end
 ---@param quest Quest
 function QuestieQuest:UpdateObjectiveNotes(quest)
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest] UpdateObjectiveNotes:", quest.Id)
-    local function updateTracker()
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
-    end
 
     for objectiveIndex, objective in pairs(quest.Objectives) do
-        _RunPopulateObjective(quest, objectiveIndex, objective, false, updateTracker)
+        _RunPopulateObjective(quest, objectiveIndex, objective, false, QuestieTracker.QueueUpdate)
     end
 
     if next(quest.SpecialObjectives) then
         for _, objective in pairs(quest.SpecialObjectives) do
-            _RunPopulateObjective(quest, 0, objective, true, updateTracker)
+            _RunPopulateObjective(quest, 0, objective, true, QuestieTracker.QueueUpdate)
         end
     end
 end

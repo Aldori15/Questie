@@ -63,7 +63,7 @@ local function harness()
     module("QuestieCombatQueue").Queue = function(_, callback)
         if h.deferCombat then h.jobs[#h.jobs + 1] = callback else callback() end
     end
-    module("QuestieTracker").Update, module("QuestieTracker").UpdateFromQuestLog = noop, noop
+    module("QuestieTracker").Update, module("QuestieTracker").QueueUpdate = noop, noop
     module("QuestieTracker").RemoveQuest = noop
     module("QuestieNameplate").UpdateNameplate = noop
     module("QuestiePartyObjectives").ScheduleUpdate = function(_, id) h.party[id] = true end

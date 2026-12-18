@@ -465,9 +465,7 @@ function QuestieTracker:QuestItemLooted(text, isOwnLoot)
                     if GetItemCount(itemId) > 0 then
                         -- API recognizes the item is in the bag now
                         Questie:UnregisterEvent("BAG_UPDATE_DELAYED")
-                        QuestieCombatQueue:Queue(function()
-                            QuestieTracker:Update()
-                        end)
+                        QuestieTracker.QueueUpdate()
                     end
                 end)
             else
@@ -564,9 +562,7 @@ function QuestieTracker:Show()
             trackerBaseFrame:Show()
         end
 
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate()
     end
 end
 
@@ -1550,6 +1546,30 @@ function QuestieTracker:UpdateFromQuestLog()
     _Update(self, false, true)
 end
 
+local pendingUpdate
+
+local function RunQueuedUpdate()
+    local mode = pendingUpdate
+    pendingUpdate = nil
+    if mode == "log" then
+        QuestieTracker:UpdateFromQuestLog()
+    else
+        QuestieTracker:Update(mode == "force")
+    end
+end
+
+---A full refresh supersedes a log check, and a forced refresh bypasses throttling.
+---@param mode "log"|"force"|nil
+function QuestieTracker.QueueUpdate(mode)
+    if pendingUpdate then
+        if pendingUpdate == "log" or mode == "force" then
+            pendingUpdate = mode or "full"
+        end
+    elseif QuestieCombatQueue:Queue(RunQueuedUpdate) then
+        pendingUpdate = mode or "full"
+    end
+end
+
 function QuestieTracker:UpdateFormatting()
     if not allowFormattingUpdate then
         return
@@ -1869,9 +1889,7 @@ function QuestieTracker:HookBaseTracker()
     TrackerQuestTimers:HideBlizzardTimer()
 
     QuestieTracker.alreadyHooked = true
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end
 
 function QuestieTracker:RemoveQuest(questId)
@@ -1940,9 +1958,7 @@ function QuestieTracker:UntrackQuestId(questId)
         end)
     end
 
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end
 
 ---@param keepCollapsed boolean? Preserve saved collapse state when importing native watches.
@@ -2035,9 +2051,7 @@ function QuestieTracker:AQW_Insert(index, expire, keepCollapsed)
             end
         end
     end
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end
 
 -- Preserve the entry points used by tracker menus, pooled rows, and events.

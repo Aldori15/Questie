@@ -278,7 +278,7 @@ loadModule("Libs/AceBucket-3.0/AceBucket-3.0.lua")
 env.Questie.RegisterBucketEvent = env.LibStub("AceBucket-3.0").RegisterBucketEvent
 env.ERR_QUEST_ACCEPTED_S, env.ERR_QUEST_COMPLETE_S = "Quest accepted: %s", "Quest complete: %s"
 local trackerUpdates = 0
-module("QuestieTracker").Update = function() trackerUpdates = trackerUpdates + 1 end
+module("QuestieTracker").QueueUpdate = function() trackerUpdates = trackerUpdates + 1 end
 module("QuestieCombatQueue").Queue = function(_, callback) callback() end
 loadModule("Modules/QuestieEventHandler.lua")
 env._EventHandler = module("QuestieEventHandler").private

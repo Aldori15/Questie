@@ -168,21 +168,40 @@ assert(data.GetLayoutRevision(data.Refresh()) ~= revision, "abandonment changes 
 
 -- Real event coalescing must retain force priority and allow the next update to queue.
 local queue, requests = {}, {}
-env.QuestieCombatQueue.Queue = function(_, fn) queue[#queue + 1] = fn end
+env.QuestieCombatQueue.Queue = function(_, fn) queue[#queue + 1] = fn; return true end
 local oldUpdate, oldCheck = tracker.Update, tracker.UpdateFromQuestLog
 tracker.Update = function(_, force) requests[#requests + 1] = force and "forced" or "explicit" end
 tracker.UpdateFromQuestLog = function() requests[#requests + 1] = "check" end
-local eventSource = read("Modules/Quest/QuestEventHandler.lua")
-local queueUpdate = run(assert(eventSource:match("(local trackerUpdateQueued.-)\nlocal function CacheRequiredItemConditionStates"))
-    .. "\nreturn QueueTrackerUpdate")
-for _ = 1, 8 do queueUpdate(false) end
-equal(#queue, 1, "ordinary log checks coalesce during combat")
-queueUpdate(true)
+local queueUpdate = tracker.QueueUpdate
+local enqueue = env.QuestieCombatQueue.Queue
+env.QuestieCombatQueue.Queue = function() return false end
+queueUpdate("force")
+env.QuestieCombatQueue.Queue = enqueue
+for _ = 1, 8 do queueUpdate("log") end
+equal(#queue, 1, "rejected startup request leaves the slot free")
+table.remove(queue, 1)()
+equal(requests[1], "check", "rejected force does not leak")
+queueUpdate("log")
+for _ = 1, 8 do queueUpdate() end
+queueUpdate("log")
+equal(#queue, 1, "event and log requests share one slot")
+table.remove(queue, 1)()
+equal(requests[2], "explicit", "full refresh supersedes log checks")
+queueUpdate()
+queueUpdate("force")
+queueUpdate("log")
+queueUpdate()
 equal(#queue, 1, "acceptance upgrades the pending slot")
 table.remove(queue, 1)()
-equal(requests[1], "forced", "forced update wins")
-queueUpdate(false); table.remove(queue, 1)()
-equal(requests[2], "check", "queue resets for later log checks")
+equal(requests[3], "forced", "forced update wins")
+local record = tracker.Update
+tracker.Update = function() queueUpdate("log") end
+queueUpdate()
+table.remove(queue, 1)()
+tracker.Update = record
+equal(#queue, 1, "refresh can queue a follow-up")
+table.remove(queue, 1)()
+equal(requests[4], "check", "queue resets for later log checks")
 
 -- Execute the production display/CVar registrations with original 3.3.5 event names.
 local events, delayed = {}, {}
