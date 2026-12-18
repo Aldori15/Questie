@@ -21,6 +21,7 @@ import acore_quest_compatibility as compatibility
 import acore_quest_guides as guides
 from acore_quest_guide_labels import clean_guide_labels
 import acore_quest_routes as routes
+import acore_quest_acquisition as acquisition
 import acore_quest_cpp_events as cpp_events
 import acore_quest_cpp_credits as cpp_credits
 import acore_quest_script_events as script_events
@@ -58,6 +59,8 @@ TABLE_KEYS = {
     "areatrigger_scripts": ("entry",),
     "reference_loot_template": ("Entry", "Item"), "gameobject_loot_template": ("Entry", "Item"),
     "fishing_loot_template": ("Entry", "Item"), "item_loot_template": ("Entry", "Item"),
+    "skinning_loot_template": ("Entry", "Item"), "pickpocketing_loot_template": ("Entry", "Item"),
+    "creature_loot_template": ("Entry", "Item"),
     "waypoints": ("entry", "pointid"),
     "script_waypoint": ("entry", "pointid"),
     "creature": ("guid",),
@@ -191,6 +194,7 @@ def source_signature(source, spell_sql, spell_table, tool_candidates=None, creat
     paths.add(source / "src/server/game/AI/SmartScripts/SmartAI.cpp")
     paths.update(source / path for path in script_events.CORE_SOURCE_FILES)
     paths.update(source / path for path in routes.CORE_SOURCE_FILES)
+    paths.update(source / path for path in acquisition.CORE_SOURCE_FILES)
     paths.update(source / path for path in cpp_credits.CORE_SOURCE_FILES)
     paths.update(source / path for path in getattr(guides, "CORE_SOURCE_FILES", ()))
     paths.update(source / path for path in area_scripts.CORE_SOURCE_FILES)
@@ -204,7 +208,7 @@ def source_signature(source, spell_sql, spell_table, tool_candidates=None, creat
     revision = subprocess.run(["git", "-C", str(source), "rev-parse", "HEAD"], capture_output=True, text=True)
     readers = ("audit_acore_quest_sources.py", "acore_item_source_reader.py", "validate_acore_quest_metadata.py", "validate_acore_quest_relations.py",
                 "acore_quest_compatibility.py", "acore_quest_guides.py", "acore_quest_guide_labels.py", "acore_quest_routes.py",
-                "acore_quest_flight_guides.py", "acore_quest_cpp_events.py",
+                "acore_quest_flight_guides.py", "acore_quest_cpp_events.py", "acore_quest_acquisition.py",
                 "acore_quest_area_scripts.py",
                 "acore_quest_smart_guides.py",
                "acore_quest_script_events.py",
@@ -722,6 +726,10 @@ def load_source(source, spell_sql, spell_table, signature, cache, refresh=False,
                       summon_spawns or rows("creature"), project,
                       lambda s, q: project_escort_endpoint(s, s, q, zone_maps), covered, extra_guides, poi_guides,
                       area_groups=area_groups)
+        acquisition.extend(source, rows, eligible_templates, derived, relations, npcs, object_templates,
+                           item_templates, complete_spells, summon_spawns or (),
+                           lambda s, q: project_escort_endpoint(s, s, q, zone_maps),
+                           covered | set(poi_guides["guides"]), extra_guides)
         tool_index = compatibility.build_required_tool_index(item_templates, complete_spells)
     quests, tool_evidence = {}, {}
     for quest_id, fields in sorted(derived.items()):
