@@ -43,9 +43,13 @@ loadFile("Libs/AceGUI-3.0/widgets/AceGUIWidget-DropDown.lua")
 source = source:sub(1, first - 1) .. nativeDropdowns .. source:sub(first)
 local initialize = assert(source:find("engine:Initialize(schema)", 1, true))
 source = source:sub(1, initialize - 1) .. [[
-local options = {}
-for index = 1, 36 do options[index] = "Choice " .. index end
+local options, sorting = {}, {}
+for index = 1, 36 do
+    options[index] = "Choice " .. index
+    sorting[index] = 37 - index
+end
 schema.args.controls.args.choice = {type = "select", name = "Choice", order = 1.5, values = options,
+    sorting = sorting,
     get = function() return db.profile.lazyChoice or 2 end,
     set = function(_, value) db.profile.lazyChoice = value end}
 schema.args.controls.args.radio = {type = "select", name = "Radio", style = "radio", hidden = true,
@@ -85,6 +89,7 @@ equal(#choice.pullout.items, 0, "closed dropdown holds no menu item frames")
 equal(choice.text:GetText(), "Choice 2", "selected text is available before opening")
 click(choice)
 equal(#choice.pullout.items, 36, "first opening builds all choices")
+equal(choice.pullout.items[1]:GetUserData("value"), 36, "dropdown honors the declared option order")
 assert(choice.open, "first opening still opens the real pullout")
 assert(findItem(choice, 2):GetValue(), "opening marks the current selection")
 click(choice)

@@ -455,9 +455,9 @@ function QuestieOptions.tabs.tracker:Initialize()
                         name = function() return l10n("Zone Sorting") end,
                         desc = function() return l10n('How the zones are ordered in the Questie Tracker.\n\n"None" lists all Quests under one header.') end,
                         values = function()
-                            return {none = l10n("None"), alphabetical = l10n("By Name"), proximity = l10n("By Proximity")}
+                            return {none = l10n("None"), alphabetical = l10n("By Name"), level = l10n("By Level"), proximity = l10n("By Proximity")}
                         end,
-                        sorting = {"none", "alphabetical", "proximity"},
+                        sorting = {"none", "alphabetical", "level", "proximity"},
                         get = function() return Questie.db.profile.trackerZoneSort end,
                         set = function(_, value)
                             Questie.db.profile.trackerZoneSort = value

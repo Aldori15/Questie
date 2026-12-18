@@ -222,6 +222,29 @@ for _, mode in ipairs({"byProximity", "byProximityReversed", "byZonePlayerProxim
     tests = tests + 1
 end
 
+do
+    local s = setup("byZone")
+    local profile = s.env.Questie.db.profile
+    profile.trackerZoneSort, profile.trackerQuestSort = "level", "level"
+    s.quest(1, 12, 100)
+    local native = s.quest(2, 20, 100)
+    native.NativeOnly, native.zoneName = true, "Localized Alpha"
+    s.quest(3, 15, 200)
+    order(s.sort(), {1, 2, 3}, "lowest visible level ranks the zone")
+    profile.trackerZoneSortReversed = true
+    order(s.sort(), {1, 2, 3}, "highest level ranks the zone without reversing its quests")
+    profile.trackerQuestSortReversed = true
+    order(s.sort(), {2, 1, 3}, "quest direction is independent of zone direction")
+    s.env.Questie.db.char.AutoUntrackedQuests[2] = true
+    order(s.sort(), {3, 1}, "hidden highest level cannot rank its zone")
+    s.quests[1].level = 15
+    order(s.sort(), {3, 1}, "reverse level ties use alphabetical zone names")
+    profile.trackerZoneSortReversed = false
+    order(s.sort(), {3, 1}, "forward level ties use alphabetical zone names")
+    equal(s.nearestReads, 0, "level sorting does not query proximity")
+    tests = tests + 1
+end
+
 -- Zone proximity ranks whole groups by the nearest eligible destination.
 do
     local s = setup("byZonePlayerProximity")
