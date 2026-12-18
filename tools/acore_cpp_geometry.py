@@ -13,6 +13,9 @@ FOS = "src/server/scripts/Northrend/FrozenHalls/ForgeOfSouls/"
 POS = "src/server/scripts/Northrend/FrozenHalls/PitOfSaron/"
 AV = "src/server/game/Battlegrounds/Zones/"
 SPIRE = "src/server/scripts/EasternKingdoms/BlackrockMountain/BlackrockSpire/"
+MC = "src/server/scripts/EasternKingdoms/BlackrockMountain/MoltenCore/"
+BWL = "src/server/scripts/EasternKingdoms/BlackrockMountain/BlackwingLair/"
+AQ = "src/server/scripts/Kalimdor/TempleOfAhnQiraj/"
 TERRACE = "src/server/scripts/EasternKingdoms/MagistersTerrace/"
 ICC = "src/server/scripts/Northrend/IcecrownCitadel/"
 CULLING = "src/server/scripts/Kalimdor/CavernsOfTime/CullingOfStratholme/"
@@ -37,6 +40,9 @@ SOURCE_FILES = (HOR + "halls_of_reflection.h", HOR + "halls_of_reflection.cpp",
                 SPIRE + "blackrock_spire.h", SPIRE + "instance_blackrock_spire.cpp",
                 TERRACE + "magisters_terrace.h", TERRACE + "instance_magisters_terrace.cpp",
                 ICC + "icecrown_citadel.h", ICC + "instance_icecrown_citadel.cpp",
+                MC + "molten_core.h", MC + "boss_majordomo_executus.cpp",
+                BWL + "blackwing_lair.h", BWL + "boss_nefarian.cpp",
+                AQ + "temple_of_ahnqiraj.h", AQ + "boss_ouro.cpp",
                 "src/server/game/Maps/AreaDefines.h")
 OBJECT_SOURCE_FILES = (CULLING + "culling_of_stratholme.h", CULLING + "boss_mal_ganis.cpp",
                        ULDUAR + "ulduar.h", ULDUAR + "boss_thorim.cpp", ULDUAR + "boss_mimiron.cpp",
@@ -437,6 +443,51 @@ def _quest_actor_sites(root, templates, spawns, paths, instances, scripts, trigg
     for npc, name in summons:
         entry = _integer(header, f"NPC_{npc}_QUEST")
         yield entry, 631, 4812, _numbers(_body(script, name + "SpawnPos")), f"icc:{name}SpawnPos"
+
+
+    yield from _raid_boss_sites(root, templates, spawns, paths, instances, areas)
+
+
+def _raid_boss_sites(root, templates, spawns, paths, instances, areas):
+    def read(path):
+        return (root / path).read_text(encoding="utf-8-sig")
+
+    def boss(folder, name, world, symbol, entry):
+        header = read(folder + name + ".h")
+        map_name = "AHN_QIRAJ_TEMPLE" if world == 531 else name.upper()
+        if (_integer(areas, "MAP_" + map_name) != world or instances.get(world, {}).get("script") != "instance_" + name
+                or _integer(header, "NPC_" + symbol) != entry
+                or templates.get(entry, {}).get("ScriptName") != "boss_" + symbol.lower()
+                or spawns.get(entry)):
+            raise ValueError(f"Raid boss binding or static placement changed for {entry}")
+        return header
+
+    boss(MC, "molten_core", 409, "RAGNAROS", 11502)
+    script = read(MC + "boss_majordomo_executus.cpp")
+    _require(script, "caster->SummonCreature(NPC_RAGNAROS, RagnarosSummonPos,")
+    yield 11502, 409, 2717, _numbers(_body(script, "RagnarosSummonPos")), "molten_core:RagnarosSummonPos"
+
+    boss(BWL, "blackwing_lair", 469, "NEFARIAN", 11583)
+    script = read(BWL + "boss_nefarian.cpp")
+    _require(script, "me->SummonCreature(NPC_NEFARIAN, NefarianSpawn)")
+    _require(script, "nefarian->GetMotionMaster()->MoveWaypoint(NEFARIAN_PATH, false)")
+    _require(script, "Position land = me->GetPosition(); me->GetMotionMaster()->MoveLand(0, land, 8.5f)")
+    path = _integer(script, "NEFARIAN_PATH")
+    points = paths.get(path, ())
+    if [int(row["point"]) for row in points] != list(range(1, 10)):
+        raise ValueError("Nefarian flight path changed")
+    yield 11583, 469, (11290,), _xyz(points[-1]), f"blackwing_lair:waypoint:{path}:9"
+
+    header = boss(AQ, "temple_of_ahnqiraj", 531, "OURO", 15517)
+    script = read(AQ + "boss_ouro.cpp")
+    actor = _integer(header, "NPC_OURO_SPAWNER")
+    sites = spawns.get(actor, ())
+    if (templates.get(actor, {}).get("ScriptName") != "npc_ouro_spawner" or _integer(script, "SPELL_SUMMON_OURO") != 26061
+            or len(sites) != 1 or int(sites[0]["map"]) != 531 or int(sites[0]["phaseMask"]) != 1 or sites[0].get("ScriptName")):
+        raise ValueError("Ouro summoning site changed")
+    _require(script, "DoCastSelf(SPELL_SUMMON_OURO); hasSummoned = true;")
+    _require(script, "if (creature->GetEntry() == NPC_OURO) { creature->SetInCombatWithZone();")
+    yield 15517, 531, (3428,), _xyz(sites[0]), f"ahnqiraj:ouro-spawner:{sites[0]['guid']}"
 
 
 def _stationary_endpoint(points, point):

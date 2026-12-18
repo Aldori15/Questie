@@ -2,7 +2,7 @@
 import math
 import re
 
-from acore_cpp_geometry import _integer
+from acore_cpp_geometry import _compact, _integer
 from acore_item_compatibility import number
 from acore_quest_guide_labels import describe_guide
 from acore_quest_guides import _point
@@ -12,13 +12,48 @@ from acore_scripted_geometry import typed
 
 PLAGUELANDS = "src/server/scripts/EasternKingdoms/zone_western_plaguelands.cpp"
 AREAS = "src/server/game/Maps/AreaDefines.h"
-CORE_SOURCE_FILES = (PLAGUELANDS, AREAS)
+SILITHUS = "src/server/scripts/Kalimdor/zone_silithus.cpp"
+CORE_SOURCE_FILES = (PLAGUELANDS, AREAS, SILITHUS)
 
 
 def _direct_loot(rows, table, wanted):
     return {(number(r, "Entry"), number(r, "Item")) for r in rows(table)
             if number(r, "Item") in wanted and not number(r, "Reference")
             and number(r, "LootMode") & 1 and float(r.get("Chance") or 0) > 0}
+
+
+def _wind_stones(source, rows, npcs, objects, spells, loot):
+    if not (source / SILITHUS).is_file():
+        return
+    script = (source / SILITHUS).read_text(encoding="utf-8-sig")
+    code = _compact(script)
+    if "go->SummonCreature(npc,go->GetPositionX(),go->GetPositionY(),go->GetPositionZ()," not in code:
+        return
+    placed = {number(r, "id") for r in rows("gameobject") if _matches(r, map=1, phaseMask=1)}
+    for tier, menu, item in (("TEMPLAR", "LESSER_WS", 20513), ("DUKE", "WS", 20514), ("ROYAL", "GREATER_WS", 20515)):
+        branch = code.partition(f"if(sender==GOSSIPID_{menu})")[2].split("elseif(sender==", 1)[0]
+        names = [f"NPC_{tier}_{element}" for element in ("WATER", "FIRE", "EARTH", "AIR")]
+        if f"SummonNPC(me,player,RAND({','.join(names)}),SPELL_{tier}_RANDOM)" not in branch:
+            continue
+        spell = _integer(script, f"SPELL_{tier}_RANDOM")
+        actors = [_integer(script, name) for name in names]
+        if (not number(spells.get(spell, {}), "EffectTriggerSpell1")
+                or not all((number(npcs.get(actor, {}), "lootid"), item) in loot for actor in actors)):
+            continue
+        gossip = _integer(script, "GOSSIPID_" + menu)
+        stones = sorted(entry for entry, obj in objects.items() if entry in placed
+                        and obj.get("ScriptName") == "go_wind_stone" and _matches(obj, type=2, Data3=gossip))
+        if not stones:
+            continue
+        stone = ("object", stones[0], objects[stones[0]])
+        refs = [["object", entry] for entry in stones]
+        yield item, {**describe_guide("Interact with %s", stone), 2: 3, 5: refs}
+        if tier == "DUKE" and "SummonNPC(me,player,NPC_DUKE_FIRE,SPELL_DUKE_FIRE)" in branch:
+            duke = _integer(script, "NPC_DUKE_FIRE")
+            if ((number(npcs[duke], "lootid"), 21989) in loot
+                    and number(spells.get(_integer(script, "SPELL_DUKE_FIRE"), {}), "EffectTriggerSpell1")):
+                label = describe_guide("Use %s to summon %s", stone, ("monster", duke, npcs[duke]))
+                yield 21989, {**label, 2: 3, 5: refs}
 
 
 def _cauldrons(source, rows, npcs, spawns):
@@ -79,6 +114,15 @@ def extend(source, rows, quests, metadata, relations, npcs, objects, items, spel
         slot = objectives[2].index((item,)) + 1
         extra["guides"][q] = typed([{**hint, 4: slot}])
         extra["evidence"].append({"questId": q, "itemId": item, "rule": rule, **proof})
+
+    loot = _direct_loot(rows, "creature_loot_template", {20513, 20514, 20515, 21989})
+    stones = dict(_wind_stones(source, rows, npcs, objects, spells, loot))
+    for q, fields in metadata.items():
+        objectives = fields.get("objectives")
+        if objectives and len(objectives) == 3:
+            for ids in objectives[2]:
+                if len(ids) == 1 and ids[0] in stones:
+                    add(q, ids[0], stones[ids[0]], "windStone")
 
     for q, item, entry, spawn in _cauldrons(source, rows, npcs, spawns):
         point = q in quests and _point(endpoint(spawn, quests[q]))

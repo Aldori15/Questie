@@ -25,6 +25,30 @@ class AcquisitionTests(unittest.TestCase):
                            {item: {"name": "Item"}}, self.spells, [], None, set(), extra)
         return extra["guides"].get(q)
 
+    def test_wind_stones_require_matching_gossip_summons_and_loot(self):
+        script = """
+            GOSSIPID_WS = 6542, SPELL_DUKE_RANDOM = 24762, SPELL_DUKE_FIRE = 24766,
+            NPC_DUKE_WATER = 15207, NPC_DUKE_FIRE = 15206, NPC_DUKE_EARTH = 15208, NPC_DUKE_AIR = 15220,
+            if (sender == GOSSIPID_WS) {
+                SummonNPC(me, player, RAND(NPC_DUKE_WATER, NPC_DUKE_FIRE, NPC_DUKE_EARTH, NPC_DUKE_AIR), SPELL_DUKE_RANDOM);
+                SummonNPC(me, player, NPC_DUKE_FIRE, SPELL_DUKE_FIRE);
+            }
+            go->SummonCreature(npc, go->GetPositionX(), go->GetPositionY(), go->GetPositionZ(), player->GetOrientation());
+        """
+        self.npcs = {i: dict(lootid=i) for i in (15206, 15207, 15208, 15220)}
+        self.spells = {24762: dict(EffectTriggerSpell1=24763), 24766: dict(EffectTriggerSpell1=24765)}
+        self.objects = {i: dict(type=2, Data3=menu, ScriptName="go_wind_stone")
+                        for i, menu in ((1, 6540), (2, 6542), (3, 6543), (4, 6542))}
+        self.tables["gameobject"] = [dict(id=i, map=1, phaseMask=1) for i in (1, 2, 3)]
+        self.tables["creature_loot_template"] = [loot(i, 20514) for i in self.npcs] + [loot(15206, 21989)]
+        with patch.object(Path, "is_file", return_value=True), patch.object(Path, "read_text", return_value=script):
+            self.assertEqual(self.generate(8363, 20514)["n:1"]["n:5"], typed([["object", 2]]))
+            self.assertEqual(self.generate(8961, 21989)["n:1"]["n:5"], typed([["object", 2]]))
+            self.tables["creature_loot_template"].pop()
+            self.assertIsNone(self.generate(8961, 21989))
+            self.tables["creature_loot_template"].pop()
+            self.assertIsNone(self.generate(8363, 20514))
+
     def test_interactions_require_matching_loot_type_and_direct_items(self):
         self.tables["skinning_loot_template"] = [loot(7125, 11512), loot(10147, 11512)]
         self.npcs = {7125: dict(skinloot=7125), 11871: dict(skinloot=10147), 6188: dict(lootid=6188)}

@@ -12,6 +12,42 @@ import acore_npc_source_reader as reader
 
 
 class CppGeometryTests(unittest.TestCase):
+    def test_raid_sites_use_summon_landing_and_unique_spawner(self):
+        files = {
+            cpp.MC + "molten_core.h": "NPC_RAGNAROS=11502,",
+            cpp.MC + "boss_majordomo_executus.cpp": """
+                Position const RagnarosSummonPos = {1.5f,2,3,4};
+                caster->SummonCreature(NPC_RAGNAROS,RagnarosSummonPos,mode);""",
+            cpp.BWL + "blackwing_lair.h": "NPC_NEFARIAN=11583,",
+            cpp.BWL + "boss_nefarian.cpp": """
+                NEFARIAN_PATH=123, me->SummonCreature(NPC_NEFARIAN,NefarianSpawn);
+                nefarian->GetMotionMaster()->MoveWaypoint(NEFARIAN_PATH,false);
+                Position land=me->GetPosition(); me->GetMotionMaster()->MoveLand(0,land,8.5f);""",
+            cpp.AQ + "temple_of_ahnqiraj.h": "NPC_OURO=15517,NPC_OURO_SPAWNER=15957,",
+            cpp.AQ + "boss_ouro.cpp": """
+                SPELL_SUMMON_OURO=26061, DoCastSelf(SPELL_SUMMON_OURO); hasSummoned=true;
+                if (creature->GetEntry()==NPC_OURO) { creature->SetInCombatWithZone(); }""",
+        }
+        templates = {entry: dict(ScriptName=name) for entry, name in (
+            (11502, "boss_ragnaros"), (11583, "boss_nefarian"), (15517, "boss_ouro"), (15957, "npc_ouro_spawner"))}
+        instances = {409: dict(script="instance_molten_core"), 469: dict(script="instance_blackwing_lair"),
+                     531: dict(script="instance_temple_of_ahnqiraj")}
+        areas = "MAP_MOLTEN_CORE=409, MAP_BLACKWING_LAIR=469, MAP_AHN_QIRAJ_TEMPLE=531,"
+        sites = {15957: [dict(guid=1, map=531, phaseMask=1, position_x=7, position_y=8, position_z=9)]}
+        path = [dict(point=i, position_x=i, position_y=5, position_z=6) for i in range(1, 10)]
+        with temporary_directory(ADDON_ROOT / "tools/reports") as root:
+            for name, content in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(content)
+            def points():
+                return [r[3] for r in cpp._raid_boss_sites(root, templates, sites, {123: path}, instances, areas)]
+            self.assertEqual(points(), [[1.5, 2, 3, 4], [9, 5, 6], [7, 8, 9]])
+            with patch.dict(sites, {15957: sites[15957] * 2}), self.assertRaises(ValueError):
+                points()
+            path.pop()
+            with self.assertRaises(ValueError):
+                points()
+
     def test_flight_requires_stationary_position_from_transform_trigger(self):
         path = [dict(point=i, position_x=min(i, 6), position_y=1, position_z=2) for i in range(1, 9)]
         self.assertEqual(cpp._stationary_endpoint(path, 6), [6, 1, 2])
