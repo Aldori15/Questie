@@ -155,9 +155,7 @@ function TrackerHeaderFrame.Initialize(baseFrame)
             Questie.db.char.isTrackerExpanded = true
         end
 
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate("force")
     end)
 
     trackedQuests:SetScript("OnDragStart", TrackerBaseFrame.OnDragStart)

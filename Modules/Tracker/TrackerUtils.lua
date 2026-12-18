@@ -292,11 +292,12 @@ function TrackerUtils:GetQuestItemButtonState(quest, complete)
 end
 
 ---@param quest Quest
+---@param questIndex number?
 ---@return string|nil completionText Quest Completion text string or nil
-function TrackerUtils:GetCompletionText(quest)
+function TrackerUtils:GetCompletionText(quest, questIndex)
     local completionText
     if GetQuestLogCompletionText then
-        local questIndex = GetQuestLogIndexByID(quest.Id)
+        questIndex = questIndex or GetQuestLogIndexByID(quest.Id)
         if questIndex then
             completionText = GetQuestLogCompletionText(questIndex)
         end

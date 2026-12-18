@@ -212,7 +212,7 @@ local function _Sort(quests, zoneMatches, profile)
     local flatGroupName = not zoneSort and _GetFlatGroupName(questSort, profile.trackerQuestSortReversed)
     local sortedQuestIds, questDetails = _CollectQuestDetails(quests, zoneMatches, flatGroupName)
     local usesProximity = questSort.usesProximity or (zoneSort and zoneSort.usesProximity)
-    if usesProximity then _AddProximityDetails(questDetails) end
+    if usesProximity and #sortedQuestIds > 1 then _AddProximityDetails(questDetails) end
     Sorter.Sort(sortedQuestIds, questDetails, questSort, zoneSort, profile)
     return sortedQuestIds, questDetails, not zoneSort, usesProximity
 end
@@ -230,11 +230,16 @@ local function _StopProximityTimer()
     TrackerQuestOrder.FilterProximityTimer = nil
 end
 
+local function _CanFollowPlayer(profile)
+    return profile.trackerEnabled and (Questie.db.char.isTrackerExpanded or not profile.trackerHeaderEnabled)
+        and not IsInInstance()
+end
+
 local function _RefreshProximityOrder(state)
     -- A cancelled callback must never affect a replacement timer.
     if proximityTimer ~= state then return end
     local profile = Questie.db.profile
-    if _GetSortKey(profile) ~= state.sortKey or not profile.trackerEnabled or IsInInstance() then
+    if _GetSortKey(profile) ~= state.sortKey or not _CanFollowPlayer(profile) then
         _StopProximityTimer()
         return
     end
@@ -262,7 +267,7 @@ local function _RefreshProximityOrder(state)
         state.updatePending = false
         if proximityTimer ~= state or state.version ~= version
             or _GetSortKey(Questie.db.profile) ~= state.sortKey
-            or not Questie.db.profile.trackerEnabled or IsInInstance() then
+            or not _CanFollowPlayer(Questie.db.profile) then
             return
         end
         TrackerQuestOrder.FilterProximityTimer = true
@@ -271,7 +276,7 @@ local function _RefreshProximityOrder(state)
 end
 
 local function _UpdateProximityTimer(profile, sortedQuestIds, usesProximity)
-    if not usesProximity or not profile.trackerEnabled or IsInInstance() then
+    if not usesProximity or not _CanFollowPlayer(profile) then
         _StopProximityTimer()
         return
     end

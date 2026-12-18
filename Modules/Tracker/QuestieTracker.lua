@@ -562,7 +562,7 @@ function QuestieTracker:Show()
             trackerBaseFrame:Show()
         end
 
-        QuestieTracker.QueueUpdate()
+        QuestieTracker.QueueUpdate("force")
     end
 end
 
@@ -711,9 +711,15 @@ local function _Update(self, force, onlyIfChanged)
         Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieTracker:Update]")
     end
 
-    local quests = TrackerData.Refresh()
+    if not isFirstRun and TrackerVisibility.IsHidden() then
+        layoutRevision = nil
+        return
+    end
+
+    local logIndices = {}
+    local quests = TrackerData.Refresh(logIndices)
     local zoneMatches = Questie.db.profile.trackerShowOnlyCurrentZoneQuests and TrackerData.GetCurrentZoneMatches(quests)
-    local revision = TrackerData.GetLayoutRevision(quests, zoneMatches)
+    local revision = TrackerData.GetLayoutRevision(quests, zoneMatches, logIndices)
     if onlyIfChanged and revision == layoutRevision then return end
     -- No-change checks must not throttle the next explicit update.
     lastTrackerUpdate = now
@@ -729,6 +735,15 @@ local function _Update(self, force, onlyIfChanged)
     trackerLineWidth = 0
     questItemMinWidth = 0
     requestedWidth = nil
+
+    if allowFormattingUpdate and Questie.db.profile.trackerHeaderEnabled and not Questie.db.char.isTrackerExpanded then
+        QuestieTracker:UpdateFormatting()
+        QuestieTracker:UpdateWidth(0)
+        QuestieTracker:UpdateHeight()
+        TrackerLinePool.RefreshHighlight()
+        layoutRevision = revision
+        return
+    end
 
     -- Setup local QuestieTracker:Update vars
     local sortedQuestIds, questDetails, flatQuestGroup = TrackerQuestOrder:GetSortedQuestIds(quests, zoneMatches)
@@ -766,7 +781,7 @@ local function _Update(self, force, onlyIfChanged)
             local cachedObjectives = QuestLogCache.questLog_DO_NOT_MODIFY[questId] and QuestLogCache.questLog_DO_NOT_MODIFY[questId].objectives
             local complete = quest:IsComplete()
             local zoneName = questDetails[questId].zoneName
-            local timeRemainingString, timeRemaining = TrackerQuestTimers:GetRemainingTime(quest, nil, true)
+            local timeRemainingString, timeRemaining = TrackerQuestTimers:GetRemainingTime(quest, nil, true, logIndices[questId])
             local timedQuest = quest.trackTimedQuest
 
             do
@@ -874,7 +889,7 @@ local function _Update(self, force, onlyIfChanged)
 
 
                     -- Set Completion Text
-                    local completionText = TrackerUtils:GetCompletionText(quest)
+                    local completionText = TrackerUtils:GetCompletionText(quest, logIndices[questId])
 
                     -- Clear Blizzard Completion Text
                     if (Questie.db.profile.hideBlizzardCompletionText or objectiveColor == "minimal") and (not timedQuest or complete ~= 0) or complete == -1 then
@@ -1649,7 +1664,8 @@ function QuestieTracker:UpdateWidth(trackerVarsCombined)
     local trackerWidthByRatio = GetScreenWidth() * Questie.db.profile.trackerWidthRatio
     local trackerWidthByManual = Questie.db.profile.TrackerWidth
     local trackerHeaderFrameWidth = (trackerHeaderFrame:GetWidth() + Questie.db.profile.trackerFontSizeHeader + 10)
-    local trackerHeaderlessWidth = (TrackerLinePool.GetFirstLine().label:GetUnboundedStringWidth() + 30)
+    local firstLine = TrackerLinePool.GetFirstLine()
+    local trackerHeaderlessWidth = firstLine and firstLine.label:GetUnboundedStringWidth() + 30 or 0
 
     local headerShown = Questie.db.profile.trackerHeaderEnabled or (Questie.db.profile.alwaysShowTracker and (not TrackerUtils.HasQuest()))
     local trackerWidthCheck

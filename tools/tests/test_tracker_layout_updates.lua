@@ -39,7 +39,9 @@ env.GetNumQuestLogEntries = function() return #rows end
 env.GetQuestSortIndex = function() return 1 end
 env.GetQuestLogSpecialItemInfo = function(index) return index == 3 and specialItem or nil end
 env.GetQuestLogCompletionText = function(index) return completionTexts[index] end
+local indexReads = 0
 local function logIndex(id)
+    indexReads = indexReads + 1
     for index, row in ipairs(rows) do if row.id == id then return index end end
 end
 env.QuestieCompat = {C_Timer = {}, C_Map = {}, GetQuestLogIndexByID = logIndex,
@@ -81,6 +83,7 @@ env.TrackerBaseFrame = {Update = function()
     layouts = layouts + 1
     if failLayout then failLayout = false; error("interrupted layout") end
 end}
+env.TrackerVisibility = {IsHidden = function() return false end}
 env.TrackerLinePool = {ResetLinesForChange = noop, ResetButtonsForChange = noop,
     HideAllStatusIcons = noop, RefreshHighlight = noop, GetLastLine = function() end}
 env.TrackerQuestOrder = {GetSortedQuestIds = function(_, quests)
@@ -102,7 +105,9 @@ local function changes(fn, label)
     check()
     equal(layouts, before + 1, label .. " settles without a second layout")
 end
+indexReads = 0
 check()
+equal(indexReads, 0, "signature reuses mapped and native log indices")
 equal(layouts, 1, "first check lays out")
 for _ = 1, 8 do check() end
 equal(layouts, 1, "unchanged log events skip row layout")
@@ -165,6 +170,17 @@ assert(data.GetLayoutRevision(data.Refresh()) ~= revision, "acceptance changes m
 revision = data.GetLayoutRevision(data.Refresh())
 rows[4] = nil
 assert(data.GetLayoutRevision(data.Refresh()) ~= revision, "abandonment changes membership revision")
+
+local oldRefresh, oldLayouts = data.Refresh, layouts
+env.TrackerVisibility.IsHidden = function() return true end
+data.Refresh = function() error("hidden tracker scanned the quest log") end
+check()
+data.Refresh = oldRefresh
+env.TrackerVisibility.IsHidden = function() return false end
+check()
+equal(layouts, oldLayouts + 1, "showing the tracker restores the layout")
+check()
+equal(layouts, oldLayouts + 1, "restored tracker skips unchanged events")
 
 -- Real event coalescing must retain force priority and allow the next update to queue.
 local queue, requests = {}, {}
@@ -306,6 +322,23 @@ renderer = renderer:sub(1, assert(renderer:find(marker, 1, true)) - 1) .. [=[
     loader:ImportModule("TrackerBaseFrame").isSizing = true
     tracker:UpdateFormatting()
     equal(base:GetWidth(), 300, "headerless tracker follows auto ratio sizing")
+
+    local order = loader:ImportModule("TrackerQuestOrder")
+    local sort = order.GetSortedQuestIds
+    order.GetSortedQuestIds = function() error("collapsed tracker sorted quests") end
+    profile.trackerHeaderEnabled = true
+    env.Questie.db.char.isTrackerExpanded = false
+    tracker:Update(true)
+    equal(#rows, 0, "collapsed header skips quest and achievement rows")
+    equal(base:GetWidth(), header:GetWidth() + profile.trackerFontSizeHeader + 10, "collapsed redraw fits header")
+    order.GetSortedQuestIds = sort
+    env.Questie.db.char.isTrackerExpanded = true
+    tracker:Update(true)
+    assert(#rows > 0, "expanding restores rows")
+    env.Questie.db.char.isTrackerExpanded = false
+    profile.trackerHeaderEnabled = false
+    tracker:Update(true)
+    assert(#rows > 0, "headerless layout still measures its rows")
 end
 ]=]
 if setfenv then setfenv(assert(loadstring(renderer, "tracker resize regression")), _G)()

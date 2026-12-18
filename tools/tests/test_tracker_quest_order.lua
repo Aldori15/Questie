@@ -341,6 +341,17 @@ do
     tests = tests + 1
 end
 
+do
+    local s = setup("byProximity")
+    s.inInstance = true
+    s.quest(1, 5, 100, {}, false, 10, 100)
+    s.sort()
+    equal(s.nearestReads, 0, "one quest needs no distance scan")
+    s.quest(2, 5, 100, {}, false, 1, 100)
+    order(s.sort(), {2, 1}, "multiple dungeon quests retain proximity ordering")
+    tests = tests + 1
+end
+
 -- Instances prevent timer creation and stop an existing timer on its next tick.
 for _, mode in ipairs({"byProximity", "byZonePlayerProximity"}) do
     local s = populated(mode)
@@ -499,13 +510,16 @@ for _, mode in ipairs({"byProximity", "byZonePlayerProximity"}) do
 end
 
 -- Disabled trackers/static sorting/instances invalidate pending movement renders.
-for _, change in ipairs({"disabled", "static", "instance"}) do
+for _, change in ipairs({"disabled", "static", "instance", "collapsed"}) do
     local s = setup("byProximity")
     s.quest(1, 5, 100, {}, false, 1, 100)
     s.quest(2, 10, 100, {}, false, 10, 100)
     s.sort(); s.tickers[1].callback()
     s.spawns[1].distance, s.x = 20, 1; s.tickers[1].callback()
     if change == "disabled" then s.env.Questie.db.profile.trackerEnabled = false
+    elseif change == "collapsed" then
+        s.env.Questie.db.profile.trackerHeaderEnabled = true
+        s.env.Questie.db.char.isTrackerExpanded = false
     elseif change == "static" then s.env.Questie.db.profile.trackerQuestSort = "level"
     else s.inInstance = true end
     s.queued[1]()

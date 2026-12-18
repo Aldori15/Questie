@@ -63,9 +63,10 @@ end
 ---@param quest table
 ---@param frame frame
 ---@param clear boolean
+---@param questLogIndex number?
 ---@return string|nil timeRemainingString, number|nil timeRemaining
-function TrackerQuestTimers:GetRemainingTime(quest, frame, clear)
-    local timeRemainingString, timeRemaining = TrackerQuestTimers:GetRemainingTimeByQuestId(quest.Id)
+function TrackerQuestTimers:GetRemainingTime(quest, frame, clear, questLogIndex)
+    local timeRemainingString, timeRemaining = TrackerQuestTimers:GetRemainingTimeByQuestId(quest.Id, questLogIndex)
 
     if (timeRemainingString == nil) then
         quest.trackTimedQuest = false
@@ -90,16 +91,13 @@ function TrackerQuestTimers:GetRemainingTime(quest, frame, clear)
 end
 
 ---@param questId number
+---@param questLogIndex number?
 ---@return string? timeRemainingString @Format is "4 Mins 45 Secs"
 ---@return number? timeRemaining
-function TrackerQuestTimers:GetRemainingTimeByQuestId(questId)
-    local questLogIndex = GetQuestLogIndexByID(questId)
-    if (not questLogIndex) then
-        return nil
-    end
-
-    local questTimers = GetQuestTimers(questId)
-    if (not questTimers) then
+function TrackerQuestTimers:GetRemainingTimeByQuestId(questId, questLogIndex)
+    if not GetQuestTimers(questId) then return nil end
+    questLogIndex = questLogIndex or GetQuestLogIndexByID(questId)
+    if not questLogIndex then
         return nil
     end
 
