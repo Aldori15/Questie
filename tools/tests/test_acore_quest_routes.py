@@ -8,6 +8,57 @@ import acore_quest_routes as routes
 
 
 class RouteTests(unittest.TestCase):
+    def test_child_rewards_require_an_active_parent_and_unique_shared_actor(self):
+        quests = {338: {}, 339: dict(RewardItem1=2756, RewardAmount1=1),
+                  340: dict(RewardItem1=2757, RewardAmount1=1)}
+        addons = {339: dict(PrevQuestID=-338), 340: dict(PrevQuestID=-338)}
+        metadata = {338: dict(objectives=((), (), ((2756,), (2757,))))}
+        links = {q: {"start": {"creature": {716}, "item": set()}, "end": {"creature": {716}}}
+                 for q in addons}
+
+        def run(covered=()):
+            return list(routes._reward_steps(quests, addons, metadata, links, {716: {"name": "Barnil"}}, {}, covered))
+
+        parent, hints, proof = run()[0]
+        self.assertEqual((parent, len(hints), len(proof)), (338, 1, 2))
+        self.assertEqual((hints[0][2], hints[0][4], hints[0][5]), (5, 0, [["monster", 716]]))
+        self.assertFalse(run({338}))
+        quests[340]["RewardItem1"] = 2756
+        self.assertFalse(run())
+        quests[340]["RewardItem1"] = 2757
+        addons[339]["PrevQuestID"] = 338
+        self.assertEqual(run()[0][1][0][4], 2)
+        links[340]["end"]["creature"].add(717)
+        self.assertFalse(run())
+
+    def test_cauldron_uses_the_displayed_item_slot(self):
+        result = list(routes._reward_steps(
+            {1712: {}, 1714: dict(RewardItem1=6851, RewardAmount1=1)}, {1714: dict(PrevQuestID=-1712)},
+            {1712: dict(objectives=((), (), ((3357,), (3901,), (6851,))))},
+            {1714: {"start": {"object": {89931}}, "end": {"object": {89931}}}},
+            {}, {89931: {"name": "Cauldron"}}, set()))
+        hint = result[0][1][0]
+        self.assertEqual((hint[2], hint[4], hint[5]), (3, 3, [["object", 89931]]))
+
+    def test_horn_uses_only_the_encounter_poi_and_verified_spell_chain(self):
+        self.data["smart_scripts"] = [
+            dict(entryorguid=30474, event_type=2, event_chance=100, action_type=80, action_param1=3047400, target_type=1),
+            dict(entryorguid=3047400, source_type=9, event_chance=100, action_type=11, action_param1=56892, target_type=1)]
+        self.data["quest_poi"] = [dict(QuestID=13058, ObjectiveIndex=i, MapID=571, id=-i) for i in (0, -1)]
+        points = self.data["quest_poi_points"] = [dict(QuestID=13058, Idx1=i, X=60+i) for i in (0, 1)]
+        spells = {56892: dict(Effect1=32, EffectTriggerSpell1=56890), 56890: dict(Effect1=76, EffectMiscValue1=194123)}
+
+        def run():
+            return routes._horn_encounter(self.rows, {30474: dict(AIName="SmartAI")}, spells,
+                                          lambda marker, p: (67, [p["X"], 45]))
+
+        self.assertEqual(run(), [60, 45])
+        points.append(points[0])
+        self.assertIsNone(run())
+        points.pop()
+        spells.pop(56890)
+        self.assertIsNone(run())
+
     def test_scrying_orb_requires_matching_event_and_credit(self):
         self.data["smart_scripts"] = [dict(entryorguid=24844, event_type=59, event_param1=1,
                                             action_type=11, action_param1=46307, target_type=1)]

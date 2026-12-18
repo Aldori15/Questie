@@ -380,10 +380,80 @@ def _scrying_orb(source, rows, spells):
         return next((r for r in rows("gameobject_template") if _matches(r, entry=187578, type=13, Data2=16547)), None)
 
 
+def _reward_steps(quests, addons, metadata, relations, npcs, objects, unavailable):
+    # Other parent quests already have item-source markers for their rewards.
+    candidates = {}
+    for child, addon in addons.items():
+        parent = -number(addon, "PrevQuestID")
+        if (parent not in (338, 1712, 6543, 7643, 8507, 8731) or parent in unavailable
+                or parent not in quests or child not in quests):
+            continue
+        links = relations.get(child, {})
+        actors = [(kind, entry) for kind, entries in links.get("start", {}).items() for entry in entries]
+        finishers = [(kind, entry) for kind, entries in links.get("end", {}).items() for entry in entries]
+        if len(actors) != 1 or actors != finishers:
+            continue
+        kind, entry = actors[0]
+        if kind == "creature" and entry in npcs:
+            label = describe_guide("Speak with %s", ("monster", entry, npcs[entry]))
+            hint = {**label, 2: 5, 5: [["monster", entry]]}
+        elif kind == "object" and entry in objects:
+            label = describe_guide("Interact with %s", ("object", entry, objects[entry]))
+            hint = {**label, 2: 3, 5: [["object", entry]]}
+        else:
+            continue
+        objectives = metadata.get(parent, {}).get("objectives")
+        if not objectives or objectives[0] or objectives[1]:
+            continue
+        rewards = {number(quests[child], f"RewardItem{i}") for i in range(1, 5)
+                   if number(quests[child], f"RewardAmount{i}") > 0}
+        for index, ids in enumerate(objectives[2], 1):
+            if len(ids) == 1 and ids[0] in rewards:
+                candidates.setdefault(parent, {}).setdefault(index, []).append((child, ids[0], hint))
+    for parent, slots in sorted(candidates.items()):
+        steps = [(index, *matches[0]) for index, matches in sorted(slots.items()) if len(matches) == 1]
+        if not steps:
+            continue
+        hints = [{**hint, 4: index} for index, _, _, hint in steps]
+        if (len(steps) > 1 and len(steps) == len(metadata[parent]["objectives"][2])
+                and all(step[3] == steps[0][3] for step in steps)):
+            hints = [{**steps[0][3], 4: 0}]
+        yield parent, hints, [{"questId": parent, "rule": "childQuestReward", "childQuestId": child, "itemId": item}
+                              for _, child, item, _ in steps]
+
+
+def _horn_encounter(rows, npcs, spells, project):
+    scripts = rows("smart_scripts")
+    if (npcs.get(30474, {}).get("AIName") != "SmartAI"
+            or not any(_matches(r, entryorguid=30474, source_type=0, event_type=2, event_chance=100,
+                                action_type=80, action_param1=3047400, target_type=1) for r in scripts)
+            or not any(_matches(r, entryorguid=3047400, source_type=9, action_type=11, event_chance=100,
+                                action_param1=56892, target_type=1) for r in scripts)
+            or not _matches(spells.get(56892, {}), Effect1=32, EffectTriggerSpell1=56890)
+            or not _matches(spells.get(56890, {}), Effect1=76, EffectMiscValue1=194123)):
+        return
+    poi = _northrend_point(rows, 13058, 0)
+    location = poi and _point(project(*poi))
+    if location and location[0] == 67:
+        return location[1]
+
+
 def extend(source, rows, quests, metadata, relations, npcs, items, spells, spawns, project, endpoint, covered, extra, events,
            area_groups=None):
     unavailable = covered | set(extra["guides"]) | set(events["guides"])
     addons = {number(r, "ID"): r for r in rows("quest_template_addon")}
+    objects = {number(r, "entry"): r for r in rows("gameobject_template")}
+    for parent, hints, proof in _reward_steps(quests, addons, metadata, relations, npcs, objects, unavailable):
+        extra["guides"][parent] = typed(hints)
+        extra["evidence"].extend(proof)
+
+    if (13058 not in unavailable and _matches(quests.get(13058, {}), RequiredNpcOrGo1=-194123, RequiredNpcOrGoCount1=1)
+            and _matches(objects.get(194123, {}), type=10, Data1=13058)):
+        point = _horn_encounter(rows, npcs, spells, project)
+        if point:
+            label = describe_guide("Use %s on %s", ("object", 194123, objects[194123]), ("monster", 30474, npcs[30474]))
+            extra["guides"][13058] = typed([{**label, 1: {67: [point]}, 2: 3, 4: 1}])
+            extra["evidence"].append({"questId": 13058, "rule": "hornEncounter", "spellId": 56890, "point": point})
 
     def eligible(q, start, end, required_class=0):
         links = relations.get(q, {})
