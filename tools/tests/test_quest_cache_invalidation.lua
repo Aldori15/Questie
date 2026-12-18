@@ -71,9 +71,13 @@ local npcs = {
     [npcId] = {[n.name] = "Silas Darkmoon", [n.spawns] = {[12] = {{10, 20}}}},
     [99] = {[n.name] = "Unrelated NPC", [n.spawns] = {[12] = {{30, 40}}}},
 }
+npcs[5111] = {[n.name] = "Firebrew", [n.friendlyToFaction] = "A", [n.spawns] = {[1537] = {{18, 51}}}}
+npcs[6929] = {[n.name] = "Gryshka", [n.friendlyToFaction] = "H", [n.spawns] = {[1637] = {{54, 68}}}}
 local objects = {[npcId] = {[db.objectKeys.name] = "Unrelated object sharing the NPC ID",
     [db.objectKeys.spawns] = {[12] = {{70, 80}}}}}
 local items = {[100] = {[db.itemKeys.name] = "Darkmoon item", [db.itemKeys.npcDrops] = {npcId, 99}}}
+items[1179] = {[db.itemKeys.name] = "Ice Cold Milk", [db.itemKeys.npcDrops] = {99},
+    [db.itemKeys.objectDrops] = {npcId}, [db.itemKeys.vendors] = {5111, 6929}}
 local global = env.Questie.db.global
 for _, spec in ipairs({{"quest", "quest", quests}, {"npc", "npc", npcs},
     {"object", "obj", objects}, {"item", "item", items}}) do
@@ -260,7 +264,8 @@ end
 env.Questie.db.profile.objectiveFilterDistance = 0
 env.Questie.db.profile.hideUntrackedQuestsMapIcons = true
 modules.QuestieCorrections.questNPCBlacklist = {}
-modules.QuestieCorrections.questItemBlacklist = {}
+loadModule("Database/Corrections/QuestieItemBlacklist.lua")
+modules.QuestieCorrections.questItemBlacklist = modules.QuestieItemBlacklist:Load()
 modules.QuestieLib.ColorWheel = function() return {} end
 modules.QuestieLib.Euclid = function(_, _, _, x, y) return x + y end
 modules.ZoneDB.GetUiMapIdByAreaId = function(_, zone) return zone end
@@ -305,6 +310,18 @@ loadModule("Modules/Quest/QuestieQuestPrivates.lua")
 local questModule = modules.QuestieQuest
 questModule.IsQuestTracked = function(_, id) return id ~= 6 end
 local builders = questModule.private.objectiveSpawnListCallTable
+do
+    for faction, vendor in pairs({Alliance = 5111, Horde = 6929}) do
+        player.faction = faction
+        local milk = db:GetItem(1179)
+        equal(#milk.Sources, 1, "milk excludes drops and opposing vendors")
+        equal(milk.Sources[1].Id, vendor, "friendly milk vendor")
+        local pins = builders.item(1179, {})
+        equal(pins[vendor].Hostile, false, "milk pin is a purchase")
+        equal(pins[99], nil, "milk drop has no pin")
+    end
+    player.faction = "Alliance"
+end
 db.questDataOverrides[1] = {[q.extraObjectives] = {
     {nil, 123, "Find several sources", 0, {{"monster", npcId}, {"monster", 99}}}}}
 player.currentQuestlog = {}

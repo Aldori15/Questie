@@ -85,7 +85,8 @@ module("QuestieJourneyUtils").Spacer = noop
 module("QuestieOptionsEngine").StyleActionButton = noop
 module("QuestieServerProgress").AddQuestDetails = noop
 module("QuestieCorrections").hiddenQuests = {}
-module("QuestieCorrections").questItemBlacklist = {}
+loadModule("Database/Corrections/QuestieItemBlacklist.lua")
+module("QuestieCorrections").questItemBlacklist = module("QuestieItemBlacklist"):Load()
 module("QuestieReputation").GetReputationReward = noop
 local journey = module("QuestieJourney")
 journey.private.CreateObjectiveText = function() return "Objective" end
@@ -428,6 +429,17 @@ module("MapIconFlash").OpenMapAndFlash = function(frames, mapId)
     manualMapOpens = manualMapOpens + 1
 end
 map.UnloadManualFrames = function(_, id) map.manualFrames.any[id] = nil end
+do
+    local query = db.QueryItemSingle
+    db.QueryItemSingle = function(id, field)
+        assert(field ~= "npcDrops" and field ~= "objectDrops" and field ~= "itemDrops", "milk skips drop queries")
+        if field == "vendors" then return {5111} end
+        return query(id, field)
+    end
+    drawItem(results, create(nil, "SimpleGroup"), 1179)
+    equal(links[#links]:GetUserData("id"), 5111, "milk links to the vendor")
+    db.QueryItemSingle = query
+end
 local itemDetails = create(nil, "SimpleGroup")
 drawItem(results, itemDetails, 5)
 local sourceLink = links[#links]
@@ -679,12 +691,12 @@ do
     local questData = {
         [101] = {objectives = {[3] = {{5}}, [5] = {{{6, 7}, 8}}, [6] = {{10, nil, 15}}}},
         [102] = {requiredRaces = 2, objectives = {[3] = {{5}}}},
-        [103] = {requiredSourceItems = {5}, objectives = {[2] = {{40}}}},
+        [103] = {requiredSourceItems = {5, 1179}, objectives = {[2] = {{40}}}},
     }
     db.QueryQuestSingle = function(id, field) return questData[id] and questData[id][field] end
     db.QueryItemSingle = function(id, field)
         if id == 5 and field == "relatedQuests" then return {101} end
-        if id == 5 and field == "npcDrops" then return {6} end
+        if (id == 5 or id == 1179) and field == "npcDrops" then return {6} end
     end
     local work
     module("ThreadLib").Thread = function(build, _, _, finished)

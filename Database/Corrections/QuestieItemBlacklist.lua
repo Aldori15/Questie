@@ -1,7 +1,8 @@
 ---@class QuestieItemBlacklist
 local QuestieItemBlacklist = QuestieLoader:CreateModule("QuestieItemBlacklist")
 
----@return table<ItemId, boolean>
+---Both policies suppress drops. "vendors" keeps friendly vendor guidance.
+---@return table<ItemId, true|"vendors">
 function QuestieItemBlacklist:Load()
     return {
         [765] = true, -- silverleaf
@@ -9,7 +10,7 @@ function QuestieItemBlacklist:Load()
         [783] = true, -- Light Hide
         [785] = true, -- mageroyal
         [929] = true, -- Healing Potion
-        [1179] = true, -- ice cold milk
+        [1179] = "vendors", -- Ice Cold Milk
         [1206] = true, -- moss agate
         [1210] = true, -- shadowgem
         [1529] = true, -- jade

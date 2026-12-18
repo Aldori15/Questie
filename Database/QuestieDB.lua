@@ -470,10 +470,12 @@ function QuestieDB:GetItem(itemId)
         return nil
     end
 
+    local policy = QuestieCorrections.questItemBlacklist[itemId]
     local item = {
         Id = itemId,
         Sources = {},
-        Hidden = QuestieCorrections.questItemBlacklist[itemId]
+        Hidden = policy == true,
+        VendorOnly = policy == "vendors"
     }
 
     for stringKey, intKey in pairs(QuestieDB.itemKeys) do
@@ -482,7 +484,7 @@ function QuestieDB:GetItem(itemId)
 
     local sources = item.Sources
 
-    if rawdata[QuestieDB.itemKeys.npcDrops] then
+    if not item.VendorOnly and rawdata[QuestieDB.itemKeys.npcDrops] then
         for _, npcId in pairs(rawdata[QuestieDB.itemKeys.npcDrops]) do
             sources[#sources + 1] = {
                 Id = npcId,
@@ -506,7 +508,7 @@ function QuestieDB:GetItem(itemId)
         end
     end
 
-    if rawdata[QuestieDB.itemKeys.objectDrops] then
+    if not item.VendorOnly and rawdata[QuestieDB.itemKeys.objectDrops] then
         for _, v in pairs(rawdata[QuestieDB.itemKeys.objectDrops]) do
             sources[#sources + 1] = {
                 Id = v,
