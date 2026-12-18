@@ -1,5 +1,6 @@
 ---@class ProfessionStations
 local ProfessionStations = QuestieLoader:CreateModule("ProfessionStations")
+local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 local QuestieProfessions = QuestieLoader:ImportModule("QuestieProfessions")
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
 local l10n = QuestieLoader:ImportModule("l10n")
@@ -86,6 +87,7 @@ ProfessionStations.categories = {
             174795, 175337, -- Darkshore
             177232, 177272, 177273, 177274, 177275, 177276,
             177277, 177278, 177279, 177280, 177281, -- Shared by multiple zones
+            186218, -- Caverns of Time
         },
     },
 }
@@ -101,7 +103,9 @@ end
 function ProfessionStations.Show(key, station)
     local title = Questie:Colorize(l10n(key), "white")
     for _, objectId in ipairs(station.objectIds) do
-        local body = not station.showObjectId and {} or nil
-        QuestieMap:ShowObject(objectId, station.icon, 0.6, title, body, true, key)
+        if QuestieDB.ObjectPointers[objectId] then
+            local body = not station.showObjectId and {} or nil
+            QuestieMap:ShowObject(objectId, station.icon, 0.6, title, body, true, key)
+        end
     end
 end

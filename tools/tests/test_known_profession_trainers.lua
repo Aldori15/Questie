@@ -57,6 +57,9 @@ module("QuestieCorrections").questNPCBlacklist = {}
 module("Townsfolk").IsVendorCategory = function() return false end
 module("Townsfolk").EnsureVendorDataInitialized = noop
 module("InstanceLocations").OnLogin = noop
+module("QuestieDB").ObjectPointers = {
+    [141840] = true, [141841] = true, [183848] = true, [20806] = true, [186218] = true,
+}
 module("QuestieDB").QueryNPCSingle = function(id, field)
     return field == "name" and ("Trainer " .. id) or nil
 end
@@ -432,6 +435,8 @@ for _, station in ipairs(stations) do
     equal(pin.persistent, true, key .. " pin is controlled by its toggle")
     equal(pin.body == nil, key == "Moonwell", key .. " default object ID tooltip")
 end
+assert(shown.Moonwell[186218], "Caverns of Time Moon Well is shown for tailors")
+equal(shown.Moonwell[19549], nil, "station absent from the object index never reaches ShowObject")
 
 skills = {{professions:GetProfessionName(mining), 1}}
 skillEvent("SKILL_LINES_CHANGED")
