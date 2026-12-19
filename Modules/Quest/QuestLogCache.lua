@@ -138,7 +138,14 @@ function QuestLogCache.ApplyObjectiveProgress(questId, objectiveIndex, numFulfil
     return true
 end
 
+local function IsObjectiveDataLoaded(objective)
+    local text = objective.text
+    if not text then return false end
+    if objective.type ~= "log" then return stringByte(text, 1) ~= 32 end
 
+    -- Empty client rows are skipped. Free-text instructions can have spaces at either end.
+    return text == "" or (text:find("%S") ~= nil and not text:find("   ", 1, true))
+end
 
 ---@param isCompleteAccordingToBlizzard -1|0|1|nil
 ---@param suppressRegressions boolean @Treat objective-count decreases as cache misses during loading transitions.
@@ -155,8 +162,7 @@ local function GetNewObjectives(questId, oldObjectives, questLogIndex, isComplet
         local oldObj = oldObjectives[objIndex]
         local newObj = objectives[objIndex]
 
-        -- Check if objective.text is in game's cache
-        if (newObj.text) and (stringByte(newObj.text, 1) ~= 32) then
+        if IsObjectiveDataLoaded(newObj) then
             if (newObj.text ~= "") then -- Some quests have empty objectives, which shouldn't exist in the first place - We skip those
                 -- Check if objective has changed
                 if oldObj and oldObj.raw_numFulfilled == newObj.numFulfilled and oldObj.raw_text == newObj.text and oldObj.raw_finished == newObj.finished and oldObj.numRequired == newObj.numRequired and oldObj.type == newObj.type then
@@ -200,7 +206,7 @@ local function GetNewObjectives(questId, oldObjectives, questLogIndex, isComplet
                         raw_numFulfilled = newObj.numFulfilled,
                         type = newObj.type,
                         numRequired = newObj.numRequired,
-                        text = QuestieLib.TrimObjectiveText(newObj.text, newObj.type),
+                        text = newObj.type == "log" and newObj.text or QuestieLib.TrimObjectiveText(newObj.text, newObj.type),
                         finished = newObj.finished, -- gets overwritten with correct value later if quest isComplete
                         numFulfilled = newObj.numFulfilled, -- gets overwritten with correct value later if quest isComplete
                     }
@@ -435,9 +441,7 @@ function QuestLogCache.TestGameCache()
                 local objectives = C_QuestLog_GetQuestObjectives(questId, questLogIndex)
 
                 for objIndex=1, #objectives do
-                    local text = objectives[objIndex].text
-                    -- Check if objective.text is not in game's cache
-                    if (not text) or (stringByte(text, 1) == 32) then
+                    if not IsObjectiveDataLoaded(objectives[objIndex]) then
                         gameCacheOK = false
                     end
                 end

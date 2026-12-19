@@ -55,7 +55,7 @@ local function harness()
         end,
         HaveQuestData = function(id) return h.records[id].ready end,
         C_QuestLog = {GetQuestObjectives = function(id) return h.records[id].rows end}}
-    module("QuestieLib").TrimObjectiveText = function(text) return text end
+    module("QuestieLib").TrimObjectiveText = function(text) return text:match("^%s*(.-)%s*$") end
     module("QuestieLib").CacheItemNames = noop
     module("Sounds").PlayObjectiveProgress = noop
     module("Sounds").PlayObjectiveComplete = function() h.objectiveSounds = h.objectiveSounds + 1 end
@@ -123,6 +123,33 @@ local function harness()
     function h:flush() while #self.callbacks > 0 do table.remove(self.callbacks, 1)() end end
     h.loadModule = loadModule
     return h
+end
+
+for _, case in ipairs({
+    {"log", " Return the book.", true},
+    {"log", "Return the book. ", true},
+    {"log", " ", false},
+    {"log", "\t", false},
+    {"log", "Bring   to Smith Mathiel.", false},
+    {"log", nil, false},
+    {"item", " : 0/1", false},
+    {"item", "Bandana: 0/8", true},
+    {"log", "", true},
+}) do
+    local kind, text, ready = case[1], case[2], case[3]
+    local h = harness()
+    h:add(900004, {{type = kind, text = text, numFulfilled = 0, numRequired = 1, finished = false}})
+    local label = kind .. " " .. tostring(text)
+    equal(h.cache.TestGameCache(), ready, "startup readiness " .. label)
+    equal(h:scan(), not ready, "cache miss " .. label)
+    local entry = h.cache.TryGetQuest(900004)
+    equal(entry ~= nil, ready, "cached " .. label)
+    if ready and text == "" then
+        equal(next(entry.objectives), nil, "empty client row is skipped")
+    elseif ready then
+        equal(entry.objectives[1].text, text, "preserve instruction " .. label)
+        equal(entry.objectives[1].raw_text, text, "preserve raw text " .. label)
+    end
 end
 
 do
