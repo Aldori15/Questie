@@ -144,6 +144,7 @@ modules.NPCRuntimeCorrections = {LoadDarkmoonFixes = function(_, location)
     return {[npcId] = {[n.spawns] = {[location == 0 and 215 or 12] = {{50 + location, 60}}}},
         [99] = {[n.spawns] = {[12] = {{30, 40}}}}}
 end}
+loadModule("Database/Corrections/QuestieEventQuests.lua")
 loadModule("Database/Corrections/QuestieEvent.lua")
 local event = modules.QuestieEvent
 

@@ -1687,6 +1687,7 @@ do
     env.strsplit = function(_, value) return value:match("(%d+)/(%d+)") end
     env.Questie.db.profile.announceWorldEvents = false
     event.private = {}
+    assert(loadfile("Database/Corrections/QuestieEventQuests.lua", "t", env))()
     assert(loadfile("Database/Corrections/QuestieEvent.lua", "t", env))()
     event.eventQuests = {}
     env.date = function() return "26" end
@@ -1694,6 +1695,8 @@ do
     equal(event.private.announcedEvents["Lunar Festival"], nil, "year-specific dates override the default")
     env.date = function() return "29" end
     event:Load(true)
+    equal(event.eventQuests, nil, "final calendar pass releases registration rows")
+    equal(event.GetServerQuestRegistrations()[8788].eventId, 52, "server metadata survives calendar cleanup")
     equal(event.private.announcedEvents["Lunar Festival"], true, "unlisted year retains the calendar fallback")
     tests = tests + 1
 end
@@ -1707,6 +1710,7 @@ do
     env.CalendarGetHolidayInfo = function() return "Feast of Winter Veil", "", "" end
     s.modules.l10n = setmetatable({}, {__call = function(_, value) return value end})
     event.private = {}
+    assert(loadfile("Database/Corrections/QuestieEventQuests.lua", "t", env))()
     assert(loadfile("Database/Corrections/QuestieEvent.lua", "t", env))()
     event.eventQuests = {}
     db.seasonalVendorEvents = {[13418] = {2}, [14844] = {3, 4, 5}}
@@ -1735,6 +1739,7 @@ do
     local event = s.modules.QuestieEvent
     local corrections = s.modules.QuestieCorrections
     event.private = {}
+    assert(loadfile("Database/Corrections/QuestieEventQuests.lua", "t", s.env))()
     assert(loadfile("Database/Corrections/QuestieEvent.lua", "t", s.env))()
     local ids = {25444, 25445, 25446, 25461, 25470, 25480, 25495}
     for _, id in ipairs(ids) do db.questData[id] = true end

@@ -59,6 +59,7 @@ Database\Corrections\QuestieCorrections.lua
 Database\Corrections\QuestieItemBlacklist.lua
 Database\Corrections\QuestieNPCBlacklist.lua
 Database\Corrections\QuestieQuestBlacklist.lua
+Database\Corrections\QuestieEventQuests.lua
 Database\Corrections\QuestieEvent.lua
 
 # Runtime Corrections

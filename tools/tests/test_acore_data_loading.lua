@@ -150,6 +150,7 @@ equal(inactive[3861], "HIDE_ON_MAP", "CLUCK! remains searchable")
 equal(inactive[13440], true, "Midsummer quest hidden outside event")
 equal(inactive[11517], true, "Sun's Reach phase controls Nasuun")
 equal(inactive[9319], true, "disabled Midsummer quest remains hidden")
+load("Database/Corrections/QuestieEventQuests.lua")
 load("Database/Corrections/QuestieEvent.lua")
 local event = modules.QuestieEvent
 local registrations = event.GetServerQuestRegistrations()
