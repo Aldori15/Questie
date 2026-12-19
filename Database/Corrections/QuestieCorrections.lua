@@ -94,10 +94,7 @@ do
 
         QuestieCorrections.questItemBlacklist = filterExpansion(QuestieItemBlacklist:Load())
         QuestieCorrections.questNPCBlacklist = filterExpansion(QuestieNPCBlacklist:Load())
-        QuestieCorrections.hiddenQuests = filterExpansion(QuestieQuestBlacklist:Load())
-
-        QuestieCompat.LoadBlacklists()
-
+        QuestieCorrections.hiddenQuests = QuestieQuestBlacklist:Load()
     end
 end
 

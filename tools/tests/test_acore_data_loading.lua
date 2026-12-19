@@ -111,17 +111,9 @@ for _, name in ipairs({"QuestieQuestBlacklist", "QuestieNPCBlacklist", "QuestieI
         "LoadReverseStartQuestFixes"}) do
         mod[method] = noStatic
     end
-
-    -- Blacklist Load() methods are runtime initialization,
-    -- not obsolete static database corrections.
-    if name == "QuestieQuestBlacklist"
-        or name == "QuestieNPCBlacklist"
-        or name == "QuestieItemBlacklist" then
-        mod.Load = empty
-    end
+    if name ~= "QuestieQuestBlacklist" then mod.Load = empty end
 end
--- MinimalInit receives blank static blacklist modules and the real Compat
--- callback still contributes intentional true/false Questie blacklist entries.
+load("Database/Corrections/QuestieQuestBlacklist.lua")
 env.QuestieCompat.LoadCorrections = noStatic
 load("Database/Corrections/QuestieCorrections.lua")
 -- Exercise the real pre-compilation startup path. Locale/UI work and waypoint
@@ -145,21 +137,21 @@ equal(db.objectData[31][db.objectKeys.factionID], 84, "object faction baked into
 for quest, reward in pairs({[2]=250,[6]=150,[7]=250}) do
     equal(db.questData[quest][db.questKeys.reputationReward][1][2], reward, "quest reputation " .. quest)
 end
-equal(env.QuestieCorrections.hiddenQuests[13240], false, "cached/fresh blacklist registration")
+equal(env.QuestieCorrections.hiddenQuests[13240], false, "fresh startup preserves dungeon dailies")
 
 -- Validate runtime lookups against the emitted catalogs, including both faction views.
-local blacklistModule = modules.QuestieQuestBlacklist
-local oldLoad = blacklistModule.Load
-load("Database/Corrections/QuestieQuestBlacklist.lua")
-local inactive = blacklistModule:Load()
-for id, hidden in pairs(env.QuestieCorrections.hiddenQuests) do inactive[id] = hidden end
-blacklistModule.Load = oldLoad
+local inactive = env.QuestieCorrections.hiddenQuests
+for id, value in pairs(inactive) do
+    assert(type(value) == "boolean" or value == "HIDE_ON_MAP", "Unexpected quest visibility for " .. id)
+end
 for _, id in ipairs({
     6131, 7737, 10520, 10560, 10985, 11027, 11195, 11497, 11498, 13372, 13374, 13384, 13662,
     14079, 14081, 14082, 14083, 14084, 14085, 14086, 14087, 14088, 14089, 14203, 14351,
 }) do
     assert(db.questData[id] and not inactive[id], "AzerothCore quest incorrectly hidden: " .. id)
 end
+equal(inactive[25444], true, "Zalazane event hidden by default")
+equal(inactive[25199], true, "Gnomeregan event hidden by default")
 equal(inactive[3861], "HIDE_ON_MAP", "CLUCK! remains searchable")
 equal(inactive[13440], true, "Midsummer quest hidden outside event")
 equal(inactive[11517], true, "Sun's Reach phase controls Nasuun")
@@ -324,7 +316,10 @@ load("Modules/Quest/IsleOfQuelDanas.lua")
 local isle = modules.IsleOfQuelDanas
 local profile = env.Questie.db.profile
 profile.isleOfQuelDanasPhase = isle.MAX_ISLE_OF_QUEL_DANAS_PHASES
+inactive[7737] = true
 env.QuestieCorrections:MinimalInit()
+equal(env.QuestieCorrections.hiddenQuests[7737], nil, "reinitialization resets runtime quest visibility")
+equal(env.QuestieCorrections.hiddenQuests[13240], false, "reinitialization preserves dungeon dailies")
 verifyHandle()
 equal(env.QuestieCorrections.hiddenQuests[11496], nil, "final phase does not add a permanent blacklist entry")
 equal(isle.GetHiddenQuests()[11496], true, "final phase hides Sanctum Wards")

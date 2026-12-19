@@ -13,8 +13,6 @@ local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 local QuestieCoords = QuestieLoader:ImportModule("QuestieCoords")
 ---@type QuestieMenu
 local QuestieMenu = QuestieLoader:ImportModule("QuestieMenu")
----@type QuestieCorrections
-local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
 ---@type QuestieLink
 local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
 
@@ -393,25 +391,8 @@ function QuestieCompat.LoadCorrections(_LoadCorrections, validationTables)
     end
 end
 
-local blacklistRegistry = {}
-
-function QuestieCompat.RegisterBlacklist(blName, blacklist)
-    blacklistRegistry[blName] = blacklistRegistry[blName] or {}
-    table.insert(blacklistRegistry[blName], blacklist)
-end
-
-function QuestieCompat.LoadBlacklists()
-    for blName in pairs(blacklistRegistry) do
-        for _, blacklist in ipairs(blacklistRegistry[blName]) do
-            QuestieCompat.Merge(QuestieCorrections[blName], blacklist(), true)
-        end
-        blacklistRegistry[blName] = nil
-    end
-end
-
 function QuestieCompat.ReleaseCorrectionRegistries()
     correctionsRegistry = {}
-    blacklistRegistry = {}
 end
 
 function QuestieCompat.Merge(target, source, override)

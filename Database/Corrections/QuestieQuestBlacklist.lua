@@ -1,7 +1,5 @@
 ---@class QuestieQuestBlacklist
 local QuestieQuestBlacklist = QuestieLoader:CreateModule("QuestieQuestBlacklist")
----@type QuestieCorrections
-local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
 
 local HIDE_ON_MAP = "HIDE_ON_MAP"
 
@@ -9,7 +7,7 @@ QuestieQuestBlacklist.HIDE_ON_MAP = HIDE_ON_MAP
 
 ---@return table<QuestId, boolean|string>
 function QuestieQuestBlacklist:Load()
-    local questsToBlacklist = {
+    return {
         -- Present in AzerothCore's quest_template but without a
         -- creature, gameobject, or item starter in the final SQL state.
         [615] = true, -- The Captain's Cutlass
@@ -83,7 +81,7 @@ function QuestieQuestBlacklist:Load()
         [25238] = true, -- Strength Ring Flag
         [25293] = true, -- The Missing
 
-        -- Special visibility overrides
+        -- Keep CLUCK! searchable without a permanent map pin
         [3861] = HIDE_ON_MAP, -- CLUCK!
 
         -- Classic-era world event quests. These are hidden by default and
@@ -232,6 +230,7 @@ function QuestieQuestBlacklist:Load()
         [9332] = true,
         [9339] = true,
         [9365] = true,
+
         -- Retired mount exchange/replacement quests
         [7660] = true,
         [7661] = true,
@@ -247,6 +246,7 @@ function QuestieQuestBlacklist:Load()
         [7676] = true,
         [7677] = true,
         [7678] = true,
+
         -- Fishing tournament quests
         [8193] = true,
         [8194] = true,
@@ -255,6 +255,7 @@ function QuestieQuestBlacklist:Load()
         [8225] = true,
         [8228] = true,
         [8229] = true,
+
         -- Retired Love is in the Air quests
         [8900] = true,
         [8901] = true,
@@ -263,17 +264,18 @@ function QuestieQuestBlacklist:Load()
         [8904] = true,
         [8979] = true,
         [8980] = true,
-        [8981] = true, --removed in wotlk
+        [8981] = true,
         [8982] = true,
         [8983] = true,
         [8984] = true,
-        [8993] = true, --removed in wotlk
+        [8993] = true,
         [9024] = true,
         [9025] = true,
         [9026] = true,
         [9027] = true,
         [9028] = true,
         [9029] = true,
+
         -- TBC event quests
         [10942] = true,
         [10943] = true,
@@ -572,8 +574,9 @@ function QuestieQuestBlacklist:Load()
         [12409] = true,
         [12420] = true,
         [12421] = true,
-        ----------------------
+
         -- WotLK event quests
+
         -- Winter Veil
         [13203] = true, -- A Winter Veil Gift
         [13966] = true, -- A Winter Veil Gift
@@ -863,11 +866,29 @@ function QuestieQuestBlacklist:Load()
         [13499] = true, -- Honor the Flame
         [13500] = true, -- Honor the Flame
 
-        -- End of WotLK event quests
-        ----------------------------
+        -- Zalazane's Fall
+        [25444] = true, -- Da Perfect Spies
+        [25445] = true, -- Zalazane's Fall
+        [25446] = true, -- Frogs Away!
+        [25461] = true, -- Trollin' For Volunteers
+        [25470] = true, -- Lady Of Da Tigers
+        [25480] = true, -- Dance Of De Spirits
+        [25495] = true, -- Preparin' For Battle
 
-        -- PvP Quests which are not in the game anymore
-        -----------------------------------------------
+        -- Operation: Gnomeregan
+        [25199] = true, -- Basic Orders
+        [25212] = true, -- Vent Horizon
+        [25229] = true, -- A Few Good Gnomes
+        [25283] = true, -- Prepping the Speech
+        [25285] = true, -- In and Out
+        [25286] = true, -- Words for Delivery
+        [25287] = true, -- Words for Delivery
+        [25289] = true, -- One Step Forward...
+        [25295] = true, -- Press Fire
+        [25393] = true, -- Operation: Gnomeregan
+        [25500] = true, -- Words for Delivery
+
+        -- Retired PvP quests
         -- Vanquish the Invaders
         [7788] = true,
         [7871] = true,
@@ -875,6 +896,7 @@ function QuestieQuestBlacklist:Load()
         [7873] = true,
         [8290] = true,
         [8291] = true,
+
         -- Talisman of Merit
         [7886] = true,
         [7887] = true,
@@ -883,6 +905,7 @@ function QuestieQuestBlacklist:Load()
         [8001] = true,
         [8289] = true,
         [8292] = true,
+
         -- Quell the Silverwing Usurpers
         [7789] = true,
         [7874] = true,
@@ -890,6 +913,7 @@ function QuestieQuestBlacklist:Load()
         [7876] = true,
         [8294] = true,
         [8295] = true,
+
         -- Warsong Mark of Honor
         [7922] = true,
         [7923] = true,
@@ -897,6 +921,7 @@ function QuestieQuestBlacklist:Load()
         [7925] = true,
         [8293] = true,
         [8296] = true,
+
         -- Arathi Basin
         [8081] = true,
         [8124] = true,
@@ -910,19 +935,23 @@ function QuestieQuestBlacklist:Load()
         [8300] = true,
         [8565] = true,
         [8566] = true,
+
         -- Alterac Valley
         [7221] = true,
         [7222] = true,
         [7367] = true,
         [7368] = true,
+
         -- Master Ryson's All Seeing Eye
         [6847] = true,
         [6848] = true,
+
         -- WANTED: Orcs and WANTED: Dwarves
         [7401] = true,
         [7402] = true,
         [7427] = true,
         [7428] = true,
+
         -- Ribbons of Sacrifice
         [8266] = true,
         [8267] = true,
@@ -963,10 +992,7 @@ function QuestieQuestBlacklist:Load()
 
         [8743] = true, -- Bang a Gong! (AQ40 opening quest)
 
-        ----- TBC -------------- TBC quests --------------- TBC -----
-        ----- TBC ------------- starting here -------------- TBC -----
-
-        -- [BETA] quests
+        -- TBC beta quests
         [999] = true, -- When Dreams Turn to Nightmares
         [1005] = true, -- What Lurks Beyond
         [1006] = true, -- What Lies Beyond
@@ -1063,7 +1089,7 @@ function QuestieQuestBlacklist:Load()
         [10441] = true, -- Peddling the Goods
         [10737] = true, -- The Master's Touch
         [10815] = true, -- The Journal of Val'zareq: Portends of War
-        [10841] = true, -- The Vengeful Harbringer
+        [10841] = true, -- The Vengeful Harbinger
         [10844] = true, -- Forge Camp: Anger
         [10872] = true, -- Zuluhed the Whacked
         [10925] = true, -- Evil Draws Near
@@ -1077,7 +1103,7 @@ function QuestieQuestBlacklist:Load()
 
         [8329] = true, -- Warrior Training / Not in the game
         [8547] = true, -- Welcome!
-        [9065] = true, -- Unavailable quest "The "Chow" Quest (123)aa"
+        [9065] = true, -- The Pattymac Special
         [9278] = true, -- Welcome!
         [9926] = true, -- FLAG Shadow Council/Warmaul Questline
         [10048] = true, -- A Handful of Magic Dust BETA
@@ -1099,7 +1125,7 @@ function QuestieQuestBlacklist:Load()
         [10933] = true, -- Level 0 Priest quest
         [10934] = true, -- Level 0 Priest quest
 
-        -- Revered Among X quests
+        -- Unused reputation quests
         [10459] = true,
         [10558] = true,
         [10559] = true,
@@ -1108,7 +1134,7 @@ function QuestieQuestBlacklist:Load()
         -- [OLD] quests. Classic quests deprecated in TBC
         [708] = true,
         [1288] = true,
-        [1661] = QuestieCorrections.TBC_AND_WOTLK,
+        [1661] = true,
         [3366] = true,
         [3381] = true,
         [6221] = true,
@@ -1134,88 +1160,91 @@ function QuestieQuestBlacklist:Load()
         [9712] = true,
         [11052] = true,
 
-        -- Phase 4 Zul'Aman
-        [11196] = true, -- Not in the game
+        -- Unused Zul'Aman quest
+        [11196] = true, -- TEMP X
 
-        -- Wrath of the Lich King
+        -- Wrath quest templates without a starter
+        [10445] = true, -- The Vials of Eternity
+        [11621] = true, -- The Tablet of Leviroth
+        [11622] = true, -- Secrets of Riplash
+        [11939] = true, -- ?????
+        [12021] = true, -- A Letter Home
+        [12051] = true, -- Rustling Some Feathers
+        [12162] = true, -- Solstice Village
+        [12163] = true, -- The Evil Below
+        [12479] = true, -- Onwards to Northrend!
+        [12480] = true, -- Onwards to Northrend!
+        [12490] = true, -- Veehja's Revenge
+        [12586] = true, -- In Search of Bigger Game
+        [12780] = true, -- DEPRICATED>>Enemy of Our Enemy
+        [12825] = true, -- Expressions of Gratitude
+        [12834] = true, -- Not Rain, Nor Snow, Nor Exploding Plane
+        [12835] = true, -- All Grown Up
+        [12837] = true, -- Tore's Got the Goods
+        [12881] = true, -- The Brothers Bronzebeard
+        [12890] = true, -- If Size Mattered...
+        [12990] = true, -- The Wormhole
+        [13150] = true, -- ZZOLDLost: Widget
+        [13173] = true, -- Amidst the Confusion
+        [13175] = true, -- Regaining Control
+        [13176] = true, -- Preparing the Delivery
+        [13184] = true, -- Outliving Usefulness
+        [13825] = true, -- Clamlette Surprise
+        [13826] = true, -- Nat Pagle, Angler Extreme
+        [13908] = true, -- Gearing Up To Ride
+        [14032] = true, -- Kobold Camp Cleanup
 
-        [10445] = QuestieCorrections.WOTLK_ONLY, -- Got replaced by 13432
-        [11621] = true, -- Not in the game
-        [11622] = true, -- Not in the game
-        [11939] = true, -- Not in the game
-        [12021] = true, -- Duplicate of 12067 and 12085 (not entirely a duplicate but this is the easiest way to hide multiple quests)
-        [12051] = true, -- Not in the game
-        [12162] = true, -- Not in the game
-        [12163] = true, -- Not in the game
-        [12479] = true, -- Not in the game
-        [12480] = true, -- Not in the game
-        [12490] = true, -- Not in the game
-        [12586] = true, -- Not in the game
-        [12780] = true, -- Not in the game
-        [12825] = true, -- Not in the game
-        [12834] = true, -- Not in the game
-        [12835] = true, -- Not in the game
-        [12837] = true, -- Not in the game
-        [12881] = true, -- Not in the game
-        [12890] = true, -- Not in the game
-        [12990] = true, -- Not in the game
-        [13150] = true, -- Not in the game
-        [13173] = true, -- Not in the game
-        [13175] = true, -- Not in the game
-        [13176] = true, -- Not in the game
-        [13184] = true, -- Not in the game
-        [13825] = true, -- EXISTS ingame, but can only be picked up if quest 6610 was completed PRIOR to wrath - impossible for us to discern eligibility, better to hide than misinform everyone
-        [13826] = true, -- EXISTS ingame, but can only be picked up if quest 6607 was completed PRIOR to wrath - impossible for us to discern eligibility, better to hide than misinform everyone
-        [13908] = true, -- Not in the game
-        [14032] = true, -- Not in the game
-        [14160] = true, -- Not in the game
+        -- No confirmed source for the quest-starting item (47246)
+        [14160] = true, -- Writ of Merit
 
+        -- Legacy quest without a starter
+        [6804] = true, -- Poisoned Water
 
-        [6804] = QuestieCorrections.WOTLK_ONLY,
-        [9094] = QuestieCorrections.WOTLK_ONLY,
-        [9317] = QuestieCorrections.WOTLK_ONLY,
-        [9318] = QuestieCorrections.WOTLK_ONLY,
-        [9320] = QuestieCorrections.WOTLK_ONLY,
-        [9321] = QuestieCorrections.WOTLK_ONLY,
-        [9333] = QuestieCorrections.WOTLK_ONLY,
-        [9334] = QuestieCorrections.WOTLK_ONLY,
-        [9335] = QuestieCorrections.WOTLK_ONLY,
-        [9336] = QuestieCorrections.WOTLK_ONLY,
-        [9337] = QuestieCorrections.WOTLK_ONLY,
-        [9341] = QuestieCorrections.WOTLK_ONLY,
-        [9343] = QuestieCorrections.WOTLK_ONLY,
+        -- Legacy Argent Dawn exchanges
+        [9094] = true,
+        [9317] = true,
+        [9318] = true,
+        [9320] = true,
+        [9321] = true,
+        [9333] = true,
+        [9334] = true,
+        [9335] = true,
+        [9336] = true,
+        [9337] = true,
+        [9341] = true,
+        [9343] = true,
 
-        -- Old Naxx quests (Naxx40 goes away in wotlk)
-        [9120] = QuestieCorrections.WOTLK_ONLY, -- The Fall of Kel'Thuzad
-        [9229] = QuestieCorrections.WOTLK_ONLY, -- The Fate of Ramaladni
-        [9230] = QuestieCorrections.WOTLK_ONLY, -- Ramaladni's Icy Grasp
-        [9232] = QuestieCorrections.WOTLK_ONLY, -- The Only Song I Know...
-        [9233] = QuestieCorrections.WOTLK_ONLY, -- Omarion's Handbook
-        [9234] = QuestieCorrections.WOTLK_ONLY, -- Icebane Gauntlets
-        [9235] = QuestieCorrections.WOTLK_ONLY, -- Icebane Bracers
-        [9236] = QuestieCorrections.WOTLK_ONLY, -- Icebane Breastplate
-        [9237] = QuestieCorrections.WOTLK_ONLY, -- Glacial Cloak
-        [9238] = QuestieCorrections.WOTLK_ONLY, -- Glacial Wrists
-        [9239] = QuestieCorrections.WOTLK_ONLY, -- Glacial Gloves
-        [9240] = QuestieCorrections.WOTLK_ONLY, -- Glacial Vest
-        [9241] = QuestieCorrections.WOTLK_ONLY, -- Polar Bracers
-        [9242] = QuestieCorrections.WOTLK_ONLY, -- Polar Gloves
-        [9243] = QuestieCorrections.WOTLK_ONLY, -- Polar Tunic
-        [9244] = QuestieCorrections.WOTLK_ONLY, -- Icy Scale Bracers
-        [9245] = QuestieCorrections.WOTLK_ONLY, -- Icy Scale Gauntlets
-        [9246] = QuestieCorrections.WOTLK_ONLY, -- Icy Scale Breastplate
+        -- Original 40-player Naxxramas quests
+        [9120] = true, -- The Fall of Kel'Thuzad
+        [9229] = true, -- The Fate of Ramaladni
+        [9230] = true, -- Ramaladni's Icy Grasp
+        [9232] = true, -- The Only Song I Know...
+        [9233] = true, -- Omarion's Handbook
+        [9234] = true, -- Icebane Gauntlets
+        [9235] = true, -- Icebane Bracers
+        [9236] = true, -- Icebane Breastplate
+        [9237] = true, -- Glacial Cloak
+        [9238] = true, -- Glacial Wrists
+        [9239] = true, -- Glacial Gloves
+        [9240] = true, -- Glacial Vest
+        [9241] = true, -- Polar Bracers
+        [9242] = true, -- Polar Gloves
+        [9243] = true, -- Polar Tunic
+        [9244] = true, -- Icy Scale Bracers
+        [9245] = true, -- Icy Scale Gauntlets
+        [9246] = true, -- Icy Scale Breastplate
 
-        -- Vanilla Onyxia Alliance attunement
-        [4182] = QuestieCorrections.WOTLK_ONLY,
-        [4241] = QuestieCorrections.WOTLK_ONLY,
-        [4242] = QuestieCorrections.WOTLK_ONLY,
-        [4264] = QuestieCorrections.WOTLK_ONLY,
-        [4282] = QuestieCorrections.WOTLK_ONLY,
-        [4322] = QuestieCorrections.WOTLK_ONLY,
-        [6402] = QuestieCorrections.WOTLK_ONLY,
-        [6403] = QuestieCorrections.WOTLK_ONLY,
-        [6501] = QuestieCorrections.WOTLK_ONLY,
-        [6502] = QuestieCorrections.WOTLK_ONLY,
+        -- Original Alliance Onyxia attunement
+        [4182] = true,
+        [4241] = true,
+        [4242] = true,
+        [4264] = true,
+        [4282] = true,
+        [4322] = true,
+        [6402] = true,
+        [6403] = true,
+        [6501] = true,
+        [6502] = true,
 
         -- Varimathras quests without a spawned questgiver or finisher
         [1048] = true, -- Into The Scarlet Monastery
@@ -1914,6 +1943,26 @@ function QuestieQuestBlacklist:Load()
         [25485] = true,
 
         -- Explicit visibility overrides
+        -- Dungeon dailies
+        [13240] = false, -- Timear Foresees Centrifuge Constructs in your Future!
+        [13241] = false, -- Timear Foresees Ymirjar Berserkers in your Future!
+        [13243] = false, -- Timear Foresees Infinite Agents in your Future!
+        [13244] = false, -- Timear Foresees Titanium Vanguards in your Future!
+        [13245] = false, -- Proof of Demise: Ingvar the Plunderer
+        [13246] = false, -- Proof of Demise: Keristrasza
+        [13247] = false, -- Proof of Demise: Ley-Guardian Eregos
+        [13248] = false, -- Proof of Demise: King Ymiron
+        [13249] = false, -- Proof of Demise: The Prophet Tharon'ja
+        [13250] = false, -- Proof of Demise: Gal'darah
+        [13251] = false, -- Proof of Demise: Mal'Ganis
+        [13252] = false, -- Proof of Demise: Sjonnir The Ironshaper
+        [13253] = false, -- Proof of Demise: Loken
+        [13254] = false, -- Proof of Demise: Anub'arak
+        [13255] = false, -- Proof of Demise: Herald Volazj
+        [13256] = false, -- Proof of Demise: Cyanigosa
+        [14199] = false, -- Proof of Demise: The Black Knight
+
+        -- Icecrown quests
         [13134] = false, -- Spill Their Blood
         [13136] = false, -- Jagged Shards
         [13138] = false, -- I'm Smelting... Smelting!
@@ -1921,8 +1970,8 @@ function QuestieQuestBlacklist:Load()
         [13144] = false, -- Killing Two Scourge With One Skeleton
         [13152] = false, -- A Visit to the Doctor
         [13161] = false, -- The Rider of the Unholy
-        [13162] = false, -- The Rider of the Frost
-        [13163] = false, -- The Rider of the Blood
+        [13162] = false, -- The Rider of Frost
+        [13163] = false, -- The Rider of Blood
         [13211] = false, -- By Fire Be Purged
         [13212] = false, -- He's Gone to Pieces
         [13220] = false, -- Putting Olakin Back Together Again
@@ -1932,8 +1981,6 @@ function QuestieQuestBlacklist:Load()
         [13331] = false, -- Keeping the Alliance Blind
         [13359] = false, -- Where Dragons Fell
     }
-
-    return questsToBlacklist
 end
 
 QuestieQuestBlacklist.AQWarEffortQuests = {
@@ -2084,5 +2131,5 @@ QuestieQuestBlacklist.ScourgeInvasionQuests = {
     [12808] = true, -- A Desperate Alliance
     [12811] = true, -- Desperate Research
     [12816] = true, -- Investigate the Scourge of Silvermoon
-    [12817] = true, -- Investigate the Scourge of Azuremyst
+    [12817] = true, -- Investigate the Scourge of Exodar
 }
