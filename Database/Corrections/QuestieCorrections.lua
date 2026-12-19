@@ -27,7 +27,7 @@ local QuestRuntimeCorrections = QuestieLoader:ImportModule("QuestRuntimeCorrecti
 -- Static data belongs to the generated bases. This module initializes runtime
 -- faction overrides, blacklists, race inference and waypoint optimization.
 
--- Expansion-specific hide flags used by blacklist and event definitions.
+-- Expansion flags used by QuestieEvent.
 QuestieCorrections.TBC_ONLY = 1 -- Hide only in TBC
 QuestieCorrections.CLASSIC_ONLY = 2 -- Hide only in Classic
 QuestieCorrections.WOTLK_ONLY = 3 -- Hide only in Wotlk
@@ -40,27 +40,6 @@ QuestieCorrections.questTooltipHints = {}
 QuestieCorrections.objectiveTooltipHints = {}
 ---@type table<QuestId, table<integer, { [1]: "monster"|"object"|"item", [2]: number }>>
 QuestieCorrections.triggerEndTooltipTargets = {}
-
--- Resolve expansion-specific hide flags for the Wrath client.
----@generic T
----@param values T
----@return T
-local function filterExpansion(values)
-    for k, v in pairs(values) do
-        if v == QuestieCorrections.WOTLK_ONLY then
-            values[k] = true
-        elseif v == QuestieCorrections.TBC_ONLY then
-            values[k] = nil
-        elseif v == QuestieCorrections.CLASSIC_ONLY then
-            values[k] = nil
-        elseif v == QuestieCorrections.TBC_AND_WOTLK then
-            values[k] = true
-        elseif v == QuestieCorrections.CLASSIC_AND_TBC then
-            values[k] = nil
-        end
-    end
-    return values
-end
 
 do
     local type, assert = type, assert
@@ -92,8 +71,8 @@ do
         ObjectRuntimeCorrections:ApplyFactionFixes(QuestieDB.objectDataOverrides, addOverride)
         QuestRuntimeCorrections:ApplyFactionFixes(QuestieDB.questDataOverrides, addOverride)
 
-        QuestieCorrections.questItemBlacklist = filterExpansion(QuestieItemBlacklist:Load())
-        QuestieCorrections.questNPCBlacklist = filterExpansion(QuestieNPCBlacklist:Load())
+        QuestieCorrections.questItemBlacklist = QuestieItemBlacklist:Load()
+        QuestieCorrections.questNPCBlacklist = QuestieNPCBlacklist:Load()
         QuestieCorrections.hiddenQuests = QuestieQuestBlacklist:Load()
     end
 end

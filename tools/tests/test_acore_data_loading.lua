@@ -105,14 +105,8 @@ for _, name in ipairs({"ItemRuntimeCorrections", "NPCRuntimeCorrections",
 end
 -- Runtime helper behavior is covered by test_runtime_corrections.lua.
 modules.QuestRuntimeCorrections.LoadEventTooltipTargets = empty
-for _, name in ipairs({"QuestieQuestBlacklist", "QuestieNPCBlacklist", "QuestieItemBlacklist"}) do
-    local mod = env.QuestieLoader:ImportModule(name)
-    for _, method in ipairs({"Load", "LoadAutomatics", "LoadReverseLinkFixes",
-        "LoadReverseStartQuestFixes"}) do
-        mod[method] = noStatic
-    end
-    if name ~= "QuestieQuestBlacklist" then mod.Load = empty end
-end
+load("Database/Corrections/QuestieItemBlacklist.lua")
+load("Database/Corrections/QuestieNPCBlacklist.lua")
 load("Database/Corrections/QuestieQuestBlacklist.lua")
 env.QuestieCompat.LoadCorrections = noStatic
 load("Database/Corrections/QuestieCorrections.lua")
@@ -156,6 +150,21 @@ equal(inactive[3861], "HIDE_ON_MAP", "CLUCK! remains searchable")
 equal(inactive[13440], true, "Midsummer quest hidden outside event")
 equal(inactive[11517], true, "Sun's Reach phase controls Nasuun")
 equal(inactive[9319], true, "disabled Midsummer quest remains hidden")
+local itemRules = env.QuestieCorrections.questItemBlacklist
+for _, id in ipairs({1179, 3927, 8932}) do
+    equal(itemRules[id], "vendors", "vendor-only item " .. id)
+    assert(db.itemData[id][db.itemKeys.vendors][1], "missing vendor for " .. id)
+end
+equal(itemRules[2589], true, "linen cloth drops remain hidden")
+equal(itemRules[20879], true, "Idol of Life drops remain hidden")
+equal(itemRules[20889], nil, "Qiraji Regal Drape boss drops")
+equal(itemRules[16705], nil, "Dreadmist Wraps boss drops")
+local npcRules = env.QuestieCorrections.questNPCBlacklist
+for _, id in ipairs({8001, 17544, 21155}) do
+    equal(npcRules[id], true, "unavailable NPC " .. id)
+end
+equal(npcRules[15799], nil, "Classic-only restriction does not apply to Eazel")
+
 local catalogs = {monster = db.npcData, object = db.objectData, item = db.itemData}
 local function reference(kind, id, label)
     if not id or id == 0 then return end
