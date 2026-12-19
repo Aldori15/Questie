@@ -119,8 +119,6 @@ for _, name in ipairs({"QuestieQuestBlacklist", "QuestieNPCBlacklist", "QuestieI
         or name == "QuestieItemBlacklist" then
         mod.Load = empty
     end
-
-    mod.LoadAutoBlacklistWotlk = empty
 end
 -- MinimalInit receives blank static blacklist modules and the real Compat
 -- callback still contributes intentional true/false Questie blacklist entries.
@@ -151,12 +149,21 @@ equal(env.QuestieCorrections.hiddenQuests[13240], false, "cached/fresh blacklist
 
 -- Validate runtime lookups against the emitted catalogs, including both faction views.
 local blacklistModule = modules.QuestieQuestBlacklist
-local oldLoad, oldAuto = blacklistModule.Load, blacklistModule.LoadAutoBlacklistWotlk
+local oldLoad = blacklistModule.Load
 load("Database/Corrections/QuestieQuestBlacklist.lua")
 local inactive = blacklistModule:Load()
-for id, hidden in pairs(blacklistModule.LoadAutoBlacklistWotlk()) do inactive[id] = hidden end
 for id, hidden in pairs(env.QuestieCorrections.hiddenQuests) do inactive[id] = hidden end
-blacklistModule.Load, blacklistModule.LoadAutoBlacklistWotlk = oldLoad, oldAuto
+blacklistModule.Load = oldLoad
+for _, id in ipairs({
+    6131, 7737, 10520, 10560, 10985, 11027, 11195, 11497, 11498, 13372, 13374, 13384, 13662,
+    14079, 14081, 14082, 14083, 14084, 14085, 14086, 14087, 14088, 14089, 14203, 14351,
+}) do
+    assert(db.questData[id] and not inactive[id], "AzerothCore quest incorrectly hidden: " .. id)
+end
+equal(inactive[3861], "HIDE_ON_MAP", "CLUCK! remains searchable")
+equal(inactive[13440], true, "Midsummer quest hidden outside event")
+equal(inactive[11517], true, "Sun's Reach phase controls Nasuun")
+equal(inactive[9319], true, "disabled Midsummer quest remains hidden")
 local catalogs = {monster = db.npcData, object = db.objectData, item = db.itemData}
 local function reference(kind, id, label)
     if not id or id == 0 then return end

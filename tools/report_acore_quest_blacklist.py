@@ -14,7 +14,7 @@ from validate_acore_quest_relations import load_disabled_quest_ids
 
 
 DISABLES_SECTION_START = "-- AzerothCore quests disabled by the final `disables` SQL state."
-DISABLES_SECTION_END = "-- Automatic overrides"
+DISABLES_SECTION_END = "-- Explicit visibility overrides"
 
 BLACKLIST_VALUE_PATTERN = re.compile(
     r"^\s*\[(?P<quest_id>\d+)\]\s*=\s*(?P<value>[^,\r\n]+)",
@@ -122,28 +122,14 @@ def main() -> int:
         "function QuestieQuestBlacklist:Load()",
         "QuestieQuestBlacklist.AQWarEffortQuests",
     )
-    auto_start = blacklist_text.find(
-        "function QuestieQuestBlacklist.LoadAutoBlacklistWotlk()"
-    )
-    if auto_start < 0:
-        raise ValueError(
-            "Missing function marker: "
-            "function QuestieQuestBlacklist.LoadAutoBlacklistWotlk()"
-        )
-    auto_body = blacklist_text[auto_start:]
     disables_body = extract_between(
         load_body,
         DISABLES_SECTION_START,
         DISABLES_SECTION_END,
     )
 
-    static_entries = parse_blacklist_entries(load_body)
-    auto_entries = parse_blacklist_entries(auto_body)
+    effective_entries = parse_blacklist_entries(load_body)
     disables_section_entries = parse_blacklist_entries(disables_body)
-
-    effective_entries = dict(static_entries)
-    for quest_id, value in auto_entries.items():
-        effective_entries.setdefault(quest_id, value)
 
     acore_disabled = load_disabled_quest_ids(acore_source)
     section_ids = {

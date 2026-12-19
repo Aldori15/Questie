@@ -96,15 +96,6 @@ do
         QuestieCorrections.questNPCBlacklist = filterExpansion(QuestieNPCBlacklist:Load())
         QuestieCorrections.hiddenQuests = filterExpansion(QuestieQuestBlacklist:Load())
 
-        -- Wotlk Blacklist
-        -- We only add blacklist if no blacklist entry for the quest already exists
-        for id, hide in pairs(QuestieQuestBlacklist.LoadAutoBlacklistWotlk()) do
-            -- This has to be a nil-check, because the value could be false
-            if (QuestieCorrections.hiddenQuests[id] == nil) then
-                QuestieCorrections.hiddenQuests[id] = hide
-            end
-        end
-
         QuestieCompat.LoadBlacklists()
 
     end
