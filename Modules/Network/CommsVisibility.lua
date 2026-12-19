@@ -173,11 +173,21 @@ function CommsVisibility.OnCommReceived(prefix, message, distribution, sender)
         return
     end
 
-    -- Replace the complete snapshot atomically. A missing quest entry means
-    -- nothing is known about that quest, so ShouldShowPartyObjective defaults
-    -- to visible for compatibility with older Questie clients.
+    local previous = remoteVisibility[sender]
     remoteVisibility[sender] = snapshot
-    _GetPartyObjectives():ScheduleUpdate()
+    local party = _GetPartyObjectives()
+    if not previous then
+        -- Before the first snapshot even omitted quests were visible.
+        party:ScheduleUpdate()
+        return
+    end
+
+    for questId, visible in pairs(previous) do
+        if visible and not snapshot[questId] then party:ScheduleUpdate(questId) end
+    end
+    for questId, visible in pairs(snapshot) do
+        if visible and not previous[questId] then party:ScheduleUpdate(questId) end
+    end
 end
 
 ---@param playerName string

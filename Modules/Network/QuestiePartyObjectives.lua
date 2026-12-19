@@ -49,6 +49,7 @@ local typeCharToFull = {
 local drawnByQuest = {}
 local spawnListCache = {}
 local drawnIconCount = 0
+local waiting = {}
 local lastPartyIconLimit, lastPartyFilterDistance
 
 -- Scheduling state.
@@ -205,6 +206,7 @@ end
 
 ---@param questId number
 local function _ClearQuest(questId)
+    waiting[questId] = nil
     local entry = drawnByQuest[questId]
     if not entry then
         return
@@ -273,7 +275,6 @@ end
 -- Draw only objectives not already supplied by the local quest pipeline.
 local function _DrawQuest(questId, generation, neededIndices, reportedIndices, drawSpecials, signature)
     local iconLimit = Questie.db.profile.partyIconLimit
-    if drawnIconCount >= iconLimit then return end
 
     local quest = QuestieDB.GetQuest(questId)
     if not (quest and quest.ObjectiveData) then
@@ -287,7 +288,12 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
     local iconCount = 0
     local entry = { objectives = objectives, iconCount = 0, counted = false }
     drawnByQuest[questId] = entry
-    local completeDraw = true
+    local requiredSlots
+    local function WaitForSlots(count)
+        local required = iconCount + count
+        requiredSlots = math.min(requiredSlots or required, required)
+    end
+
     local function _IsCurrentDraw()
         return generation == processingGeneration and drawnByQuest[questId] == entry and _ShouldDraw()
     end
@@ -301,7 +307,7 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
 
     for objectiveIndex, remoteObjective in pairs(neededIndices) do
         if drawnIconCount + iconCount >= iconLimit then
-            completeDraw = false
+            WaitForSlots(1)
             break
         end
 
@@ -366,7 +372,7 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
             end
             local objectiveIconCount = _CountIcons(objective)
             if drawnIconCount + iconCount + objectiveIconCount > iconLimit then
-                completeDraw = false
+                WaitForSlots(objectiveIconCount)
                 _UnloadObjectivesLater({objective})
                 objectives[#objectives] = nil
                 break
@@ -400,7 +406,7 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
     local specialCounter = 0
     for _, special in ipairs(visibleSpecialObjectives) do
         if drawnIconCount + iconCount >= iconLimit then
-            completeDraw = false
+            WaitForSlots(1)
             break
         end
 
@@ -438,7 +444,7 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
         end
         local objectiveIconCount = _CountIcons(objective)
         if drawnIconCount + iconCount + objectiveIconCount > iconLimit then
-            completeDraw = false
+            WaitForSlots(objectiveIconCount)
             _UnloadObjectivesLater({objective})
             objectives[#objectives] = nil
             break
@@ -451,13 +457,20 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
         _AbortDraw()
         return
     end
-    if #objectives > 0 then
+    if #objectives > 0 or requiredSlots then
         entry.counted = true
         drawnIconCount = drawnIconCount + iconCount
-        entry.signature = completeDraw and signature or nil
+        entry.signature = signature
+        waiting[questId] = requiredSlots
     else
         drawnByQuest[questId] = nil
     end
+end
+
+-- A retry replaces the current partial draw, so its own slots are available too.
+local function _CanRetry(questId)
+    local required = waiting[questId]
+    return required and required <= Questie.db.profile.partyIconLimit - drawnIconCount + drawnByQuest[questId].iconCount
 end
 
 -- Process a queue of questIds in chunks, one chunk per frame, to avoid a single large hitch.
@@ -496,7 +509,7 @@ _ProcessQueue = function(queue, index, generation)
                 local needed, reported, drawSpecials = _CollectIndices(questId)
                 local signature = _GetDrawSignature(needed, reported, drawSpecials)
                 local entry = drawnByQuest[questId]
-                if not (signature and entry and entry.signature == signature and _HasAllIcons(entry)) then
+                if not entry or entry.signature ~= signature or _CanRetry(questId) or not _HasAllIcons(entry) then
                     _ClearQuest(questId)
                     if signature then _DrawQuest(questId, generation, needed, reported, drawSpecials, signature) end
                 end
@@ -538,6 +551,9 @@ _ProcessQueue = function(queue, index, generation)
                 return
             end
             processing = false
+            for questId in pairs(waiting) do
+                if _CanRetry(questId) then dirtyQuests[questId] = true end
+            end
             -- Work that arrived while we were processing.
             if fullRefreshPending or next(dirtyQuests) then
                 _ScheduleProcessing()
@@ -628,6 +644,7 @@ function QuestiePartyObjectives:Clear()
         _UnloadObjectivesLater(entry.objectives)
     end
     drawnByQuest = {}
+    waiting = {}
     drawnIconCount = 0
 end
 

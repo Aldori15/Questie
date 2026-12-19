@@ -372,4 +372,74 @@ do
     s.update()
     equal(s.draws, draws + 2, "routine refresh still reuses unchanged pins")
 end
+do
+    local s = setup()
+    s.perObjective = 499
+    s.quest(1)
+    s.update()
+    s.perObjective = 2
+    local _, remote = s.quest(2)
+    s.party:ScheduleUpdate(2)
+    s.drain()
+    equal(s.active(), 499, "a two-pin objective cannot take the last slot")
+    local draws = s.draws
+    remote[1].fulfilled = 1
+    s.party:ScheduleUpdate(2)
+    s.drain()
+    equal(s.draws, draws, "progress does not retry when the objective still cannot fit")
+    s.modules.QuestieComms.remoteQuestLogs[1] = nil
+    s.party:ScheduleUpdate(1)
+    s.drain()
+    equal(s.active(2), 2, "freeing capacity retries without another packet for the waiting quest")
+end
+
+do
+    local s = setup()
+    s.env.Questie.db.profile.partyIconLimit = 2
+    s.quest(1)
+    s.update()
+    local quest = s.quest(2)
+    quest.SpecialObjectives = {{Type = "item", Id = 42}}
+    s.party:ScheduleUpdate(2)
+    s.drain()
+    equal(s.active(2), 1, "partial draw keeps its normal objective")
+    local draws = s.draws
+    s.update()
+    equal(s.draws, draws, "full check keeps partially drawn icons at capacity")
+    s.modules.QuestieComms.remoteQuestLogs[1] = nil
+    s.party:ScheduleUpdate(1)
+    s.drain()
+    equal(s.active(2, 65), 1, "special objective fills the released slot")
+    equal(s.active(), 2, "partial retry respects the limit")
+end
+
+do
+    local s = setup()
+    s.env.UnitName = function() return "Player" end
+    s.env.QuestieLoader:ImportModule("QuestieSerializer").Deserialize = function(_, snapshot) return snapshot end
+    local file = assert(io.open("Modules/Network/CommsVisibility.lua", "r"))
+    local code = file:read("*a")
+    file:close()
+    if setfenv then setfenv(assert(loadstring(code)), s.env)() else assert(load(code, "@CommsVisibility.lua", "t", s.env))() end
+    local function receive(snapshot)
+        s.modules.CommsVisibility.OnCommReceived("QuestieV1", snapshot, "PARTY", "Friend")
+        s.drain()
+    end
+    s.quest(1)
+    s.quest(2)
+    s.quest(3)
+    s.update()
+    receive({[1] = true, [2] = true})
+    equal(s.active(), 2, "first snapshot hides previously visible omitted quests")
+    local refreshes = s.refreshes
+    receive({[1] = true, [2] = true, [3] = false})
+    equal(s.refreshes, refreshes, "omitted and false are equivalent after first contact")
+    receive({[1] = true, [3] = true})
+    equal(s.refreshes, refreshes + 2, "only changed visibility is processed")
+    equal(s.active(2), 0, "omission removes previously visible quest")
+    equal(s.active(3), 1, "newly visible quest is drawn")
+    receive({[1] = false, [3] = true})
+    equal(s.active(1), 0, "explicit false hides previously visible quest")
+end
+
 print("Party objective updates passed: reuse, settings, shared quests, extras, visibility, batched cleanup and cancellation")
