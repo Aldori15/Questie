@@ -331,9 +331,31 @@ do
     s.utils:ShowQuestOnMap(s.quest)
     equal(s.mapShows, 1, "quest focus opens the native world map")
     equal(s.mapId, 1012, "quest focus uses the existing nearest quest spawn")
-    assert(s.solo[s.shared.data] and s.solo[extra.data], "quest focus flashes all of the quest's world-map icons")
+    s:step()
+    s:step()
+    assert(s.shared.width > 16 and extra.width > 16, "quest focus pulses all selected icons")
+    equal(s.other.shown, true, "focus keeps unrelated icons visible")
+    equal(s.hidden.shown, false, "focus respects hidden icons")
+    extra.data, extra.width = {}, 30
     s:finish()
-    equal(extra.width, 16, "quest focus cleanup restores all selected icons")
+    equal(extra.width, 30, "focus leaves recycled icons alone")
+    equal(s.shared.width, 16, "focus restores selected icons")
+    equal(#s.soloCalls, 0, "focus leaves patrols alone")
+    equal(s.refreshes, 0, "focus cleanup skips a full map refresh")
+    groups = groups + 1
+end
+
+do
+    local s = setup()
+    s.char.TrackerFocus = 100
+    s.utils:ShowQuestOnMap(s.quest)
+    s.utils:ShowFinisherOnMap(s.quest)
+    equal(s.other.shown, false, "explicit Show on Map isolates even while focused")
+    assert(s.solo[s.shared.data])
+    s.utils:ShowQuestOnMap(s.quest)
+    equal(s.other.shown, true, "focus releases previous isolation")
+    s:finish()
+    equal(s.solo, nil, "focus restores patrols after isolation")
     groups = groups + 1
 end
 do

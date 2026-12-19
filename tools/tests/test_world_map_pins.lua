@@ -21,7 +21,9 @@ local hbd = {mapData = {
 function hbd:GetWorldCoordinatesFromZone(x, y, zone)
     return x, y, self.mapData[zone].instance
 end
+local projections = 0
 function hbd:GetZoneCoordinatesFromWorld(x, y, zone)
+    projections = projections + 1
     if x > 1 then return end
     return zone == 20 and x / 2 or x, y
 end
@@ -35,6 +37,7 @@ local env = setmetatable({
     QuestieMap = {GetScaleValue = function() return scale end,
         utils = {RescaleIcon = function(icon) icon.scale = scale end}},
     WorldMapButton = root, WorldMapFrame = {IsVisible = function() return true end},
+    wipe = function(t) for k in pairs(t) do t[k] = nil end end,
     newCachedTable = function() return {} end, recycle = function() end,
 }, {__index = _G})
 local flags = assert(source:find("HBD_PINS_WORLDMAP_SHOW_CURRENT%s*=%s*%-1"))
@@ -78,8 +81,27 @@ assert(icon.moves == 3 and icon.shows == 1 and icon.hides == 0 and icon.clears =
 width, scale = 400, 2
 display(947)
 assert(icon.x == 50 and icon.scale == 2)
+display(20)
+local otherRef = {}
+local function addPin()
+    local pin = setmetatable({}, {__index = icon})
+    pins:AddWorldMapIconMap(otherRef, pin, 10, 0.25, 0.5, env.HBD_PINS_WORLDMAP_SHOW_WORLD)
+    return pin
+end
+local single, bulk = addPin(), addPin()
+display(20)
+projections = 0
+pins:RemoveWorldMapIcon(otherRef, single)
+display(20)
+assert(projections == 0 and not single.shown and bulk.shown, "single removal preserves layout")
+pins:RemoveAllWorldMapIcons(otherRef)
+display(20)
+assert(projections == 0 and not bulk.shown and icon.shown, "bulk removal preserves layout")
+display(20, true)
+assert(projections == 1, "forced refresh reprojects the remaining icon")
 profile.hideIconsOnContinents = true
 display(20)
+assert(not icon.shown, "continent preference applies without a map change")
 display(947)
 assert(not icon.shown and icon.hides == 1)
 display(11)

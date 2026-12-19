@@ -271,7 +271,7 @@ local worldMapRefreshPending = false
 local minimapRefreshPending = false
 local minimapZoomProbeReady = false
 local minimapZoomProbeScheduled = false
-local lastWorldMapUiMapID, lastWorldMapWidth, lastWorldMapHeight, lastWorldMapScale
+local lastWorldMapUiMapID, lastWorldMapWidth, lastWorldMapHeight, lastWorldMapScale, lastHideContinents
 
 local function _HasTrackedMinimapPins()
     return next(minimapPins) ~= nil or next(activeMinimapPins) ~= nil
@@ -1006,9 +1006,11 @@ local function UpdateWorldMap(force)
     worldmapHeight = WorldMapButton:GetHeight()
 
     local mapScale = QuestieMap.GetScaleValue()
+    local hideContinents = Questie.db.profile.hideIconsOnContinents
     local shouldRescale = force or worldMapRescaleDirty or mapScale ~= lastWorldMapScale
     if (not force)
         and (not worldMapLayoutDirty)
+        and hideContinents == lastHideContinents
         and uiMapID == lastWorldMapUiMapID
         and worldmapWidth == lastWorldMapWidth
         and worldmapHeight == lastWorldMapHeight
@@ -1034,6 +1036,7 @@ local function UpdateWorldMap(force)
     lastWorldMapWidth = worldmapWidth
     lastWorldMapHeight = worldmapHeight
     lastWorldMapScale = mapScale
+    lastHideContinents = hideContinents
 end
 pins.UpdateWorldMap = UpdateWorldMap
 
@@ -1437,7 +1440,6 @@ function pins:RemoveWorldMapIcon(ref, icon)
     if worldmapPins[icon] then
         recycle(worldmapPins[icon])
         worldmapPins[icon] = nil
-        worldMapLayoutDirty = true
     end
     icon:Hide()
     icon:ClearAllPoints()
@@ -1452,7 +1454,6 @@ function pins:RemoveAllWorldMapIcons(ref)
         if worldmapPins[icon] then
             recycle(worldmapPins[icon])
             worldmapPins[icon] = nil
-            worldMapLayoutDirty = true
         end
         icon:Hide()
         icon:ClearAllPoints()

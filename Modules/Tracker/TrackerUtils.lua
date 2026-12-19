@@ -116,20 +116,23 @@ function TrackerUtils:ShowQuestObjectivesOnMap(objectives)
     end
 end
 
----@param quest table The table provided by QuestieDB.GetQuest(questId)
-function TrackerUtils:ShowFinisherOnMap(quest)
+local function OpenQuestMap(quest)
     local spawn, zone = QuestieMap:GetNearestQuestSpawn(quest)
-    if spawn then
-        WorldMapFrame:Show()
-        local uiMapId = ZoneDB:GetUiMapIdByAreaId(zone)
-        WorldMapFrame:SetMapID(uiMapId)
-        TrackerUtils:FlashFinisher(quest)
-    end
+    if not spawn then return false end
+    WorldMapFrame:Show()
+    WorldMapFrame:SetMapID(ZoneDB:GetUiMapIdByAreaId(zone))
+    return true
+end
+
+function TrackerUtils:ShowFinisherOnMap(quest)
+    if OpenQuestMap(quest) then self:FlashFinisher(quest) end
 end
 
 ---@param quest Quest
 function TrackerUtils:ShowQuestOnMap(quest)
-    self:ShowFinisherOnMap(quest)
+    if OpenQuestMap(quest) then
+        MapIconFlash.Pulse(QuestieMap:GetFramesForQuest(quest.Id))
+    end
 end
 
 ---@param objective table The table provided by QuestieDB.GetQuest(questId).Objectives[objective]
@@ -152,12 +155,7 @@ end
 
 ---@param quest table The table provided by QuestieDB.GetQuest(questId)
 function TrackerUtils:FlashFinisher(quest)
-    local frames = {}
-    for _, frameName in pairs(QuestieMap.questIdFrames[quest.Id] or {}) do
-        local frame = _G[frameName]
-        if frame then frames[frame] = frame end
-    end
-    MapIconFlash.FlashFrames(frames)
+    MapIconFlash.FlashFrames(QuestieMap:GetFramesForQuest(quest.Id))
 end
 
 ---@param button string
