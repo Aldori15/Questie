@@ -227,7 +227,7 @@ function QuestieMap:ForQuestFrames(questId, callback)
     return false
 end
 
-local function _SnapshotQuestFrames(questId, iconType, noteType)
+local function _SnapshotQuestFrames(questId, iconType, noteType, localOnly)
     local frameNames = QuestieMap.questIdFrames[questId]
     local frames = {}
     if not frameNames then
@@ -239,11 +239,13 @@ local function _SnapshotQuestFrames(questId, iconType, noteType)
         local data = frame and frame.data
         if not frame then frameNames[name] = nil end
         if frame and data
+            and not (localOnly and data.ObjectiveData and data.ObjectiveData.IsPartyObjective)
             and ((not iconType) or data.Icon == iconType)
             and ((not noteType) or data.Type == noteType) then
             frames[#frames + 1] = {
                 name = name,
                 frame = frame,
+                generation = frame._generation,
                 data = data,
             }
         end
@@ -255,23 +257,25 @@ local function _IsCurrentQuestFrame(questId, frameInfo)
     local frameNames = QuestieMap.questIdFrames[questId]
     return frameNames
         and frameNames[frameInfo.name]
+        and frameInfo.frame._generation == frameInfo.generation
         and frameInfo.frame.data == frameInfo.data
 end
 
 ---@param yieldRefresh (fun(forceYield: boolean): boolean)? Optional shared refresh budget.
-function QuestieMap:UnloadQuestFrames(questId, iconType, noteType, yieldRefresh)
+---@param localOnly boolean? Preserve party objectives when the local player finishes.
+function QuestieMap:UnloadQuestFrames(questId, iconType, noteType, yieldRefresh, localOnly)
     assert(coRunning(), "UnloadQuestFrames must be called from a coroutine")
 
     if QuestieMap.questIdFrames[questId] then
         Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieMap] Unloading quest frames for questid:", questId)
         local yieldCount = 0
-        for _, frameInfo in ipairs(_SnapshotQuestFrames(questId, iconType, noteType)) do
+        for _, frameInfo in ipairs(_SnapshotQuestFrames(questId, iconType, noteType, localOnly)) do
             -- A yield may allow the same frame name to be reused for new data.
             if _IsCurrentQuestFrame(questId, frameInfo) then
                 local objective = frameInfo.data.ObjectiveData
                 QuestieFramePool:UnloadFrame(frameInfo.frame)
 
-                if objective then
+                if objective and not objective.IsPartyObjective and not iconType and not noteType then
                     objective.AlreadySpawned = {}
                 end
 
@@ -286,9 +290,9 @@ function QuestieMap:UnloadQuestFrames(questId, iconType, noteType, yieldRefresh)
                 end
             end
         end
-        if not iconType and not noteType and QuestiePartyObjectives.ScheduleUpdate then
-            QuestiePartyObjectives:ScheduleUpdate(questId)
-        end
+    end
+    if not iconType and not noteType and QuestiePartyObjectives.ScheduleUpdate then
+        QuestiePartyObjectives:ScheduleUpdate(questId)
     end
 end
 

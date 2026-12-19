@@ -294,6 +294,8 @@ do
     s.party:Clear()
     local reused = s.pins[1]
     reused.data = {Id = 99}
+    local mini = s.pins[2]
+    mini._generation = 2
     while true do
         local before = s.unloads
         local amount = s.step()
@@ -303,7 +305,8 @@ do
     s.drain()
     equal(reused.data.Id, 99, "deferred removal cannot unload a reused icon")
     equal(s.active(4), 0, "party clear eventually removes remaining old icons")
-    equal(s.unloads, 119, "all original map and minimap icons except reused icon are removed")
+    assert(mini.data, "a new generation survives even when it has the same data")
+    equal(s.unloads, 118, "all original icons except the two replacements are removed")
 end
 
 do

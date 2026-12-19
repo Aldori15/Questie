@@ -51,15 +51,15 @@ local getProfilerTime = QuestieLoader.GetProfilerTime
 
 ---@param onComplete function?
 ---@param yieldRefresh (fun(forceYield: boolean?): boolean)?
-local function _UnloadQuestFrames(questId, iconType, noteType, onComplete, yieldRefresh)
+local function _UnloadQuestFrames(questId, iconType, noteType, onComplete, yieldRefresh, localOnly)
     if coRunning() then
-        QuestieMap:UnloadQuestFrames(questId, iconType, noteType, yieldRefresh)
+        QuestieMap:UnloadQuestFrames(questId, iconType, noteType, yieldRefresh, localOnly)
         if onComplete then
             onComplete()
         end
     else
         ThreadLib.ThreadCallbackInstant(function()
-            QuestieMap:UnloadQuestFrames(questId, iconType, noteType)
+            QuestieMap:UnloadQuestFrames(questId, iconType, noteType, nil, localOnly)
         end, function(success)
             if success and onComplete then
                 onComplete()
@@ -939,7 +939,7 @@ function AvailableQuests.RemoveQuest(questId, onComplete)
     availableQuests[questId] = nil
     _RemoveQuestFromNpcAvailability(questId, QuestieDB.GetQuestStartInfo(questId))
     QuestieTooltips:RemoveQuest(questId)
-    _UnloadQuestFrames(questId, nil, nil, onComplete)
+    _UnloadQuestFrames(questId, nil, nil, onComplete, nil, true)
 end
 
 --- Clear the NPC validation cache so the next interaction with the same NPC revalidates its quests.

@@ -35,9 +35,12 @@ function QuestLifecycle.GetAcceptance(questId)
     return acceptances[questId]
 end
 
-function QuestLifecycle.IsCurrentAcceptance(questId, acceptance)
+function QuestLifecycle.IsRetained(questId, acceptance)
     return acceptance ~= nil and acceptances[questId] == acceptance
-        and QuestiePlayer.currentQuestlog[questId] ~= nil
+end
+
+function QuestLifecycle.IsCurrentAcceptance(questId, acceptance)
+    return QuestLifecycle.IsRetained(questId, acceptance) and QuestiePlayer.currentQuestlog[questId] ~= nil
 end
 
 function QuestLifecycle.InvalidateQuestWork(questId)

@@ -160,7 +160,7 @@ local function _ProcessUnloads()
     while nextUnload <= stop do
         local pending = pendingUnloads[nextUnload]
         nextUnload = nextUnload + 1
-        if pending[1].data == pending[2] then
+        if pending[1].data == pending[2] and pending[1]._generation == pending[3] then
             local ok, err = pcall(QuestieFramePool.UnloadFrame, QuestieFramePool, pending[1])
             if not ok then pcall(CallErrorHandler, err) end
         end
@@ -177,7 +177,7 @@ local function _UnloadObjectivesLater(objectives)
         for _, spawn in pairs(objective.AlreadySpawned) do
             for _, refs in ipairs({spawn.mapRefs, spawn.minimapRefs}) do
                 for _, icon in pairs(refs) do
-                    pendingUnloads[#pendingUnloads + 1] = {icon, spawn.data}
+                    pendingUnloads[#pendingUnloads + 1] = {icon, spawn.data, icon._generation}
                 end
             end
         end

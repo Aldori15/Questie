@@ -198,9 +198,9 @@ env.QuestieCompat.HBD.GetWorldCoordinatesFromZone = function(_, x, y) return x, 
 modules.QuestieMap.FindClosestStarter = function() return {} end
 modules.QuestieMap.IsLootedObjectSpawn = function() return false end
 modules.QuestieMap.DrawWorldIcon = function(_, data)
-    local frame = {}
+    local frame = {data = data}
     frames[frame] = data
-    return frame, {}
+    return frame, {data = data}
 end
 modules.QuestieFramePool.UnloadFrame = function(_, frame) frames[frame] = nil end
 do

@@ -360,6 +360,10 @@ do
     env.FixtureLog = {GetQuest = function() return state.entry end}
     env.FixtureLog.TryGetQuest = env.FixtureLog.GetQuest
     env.FixturePlayer = {currentQuestlog = {[155] = true}}
+    env.QuestLifecycle = {
+        GetAcceptance = function(id) return env.FixturePlayer.currentQuestlog[id] end,
+        IsCurrentAcceptance = function(id, token) return token and env.FixturePlayer.currentQuestlog[id] == token end,
+    }
     env.FixtureDB = {questEventTooltipTargets = {[155] = {{"monster", 467}}}}
     env.FixtureAvailable = {RemoveQuest = function(_, callback) callback() end}
     env.FixtureLib = {GetFullObjectiveText = function(text) return text end}

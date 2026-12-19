@@ -125,6 +125,21 @@ local function harness()
     return h
 end
 
+do
+    local h = harness()
+    local row = objective("Event", 0, 1)
+    row.type = "event"
+    h:add(1, {row}, 1)
+    h:scan()
+    equal(h.cache.GetQuestObjectives(1)[1].finished, true, "quest flag overrides unfinished event")
+    h.records[1].flag = nil
+    h:scan()
+    equal(h:complete(1), 0, "previous override cannot infer completion")
+    local restored = h.cache.GetQuestObjectives(1)[1]
+    equal(restored.finished, false, "native event status restored")
+    equal(restored.numFulfilled, 0, "native event count restored")
+end
+
 -- Real item losses reopen the quest after the bag has settled, but cursor-held stacks do not.
 do
     local h = harness()

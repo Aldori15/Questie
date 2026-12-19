@@ -174,6 +174,60 @@ for _, history in ipairs({false, true}) do
     tests = tests + 1
 end
 
+for _, inferred in ipairs({false, true}) do
+    local s, cleanups, broadcasts = setup(false), 0, 0
+    local map = s.modules.QuestieMap
+    local unload = map.UnloadQuestFrames
+    map.UnloadQuestFrames = function(self, id, _, _, _, localOnly)
+        assert(localOnly, "completion must preserve party objectives")
+        cleanups = cleanups + 1
+        unload(self, id)
+    end
+    s.env.Questie.SendMessage = function(_, message)
+        if message == "QC_ID_BROADCAST_QUEST_UPDATE" then broadcasts = broadcasts + 1 end
+    end
+    s.finish(inferred)
+    s.finish(inferred)
+    s.runJobs()
+    s.finish(inferred)
+    s.runJobs()
+    equal(cleanups, 1, "repeated completion shares one cleanup")
+    equal(broadcasts, 3, "every completion still broadcasts")
+    equal(s.count("complete"), 2, "one turn-in pair survives repeated completion")
+    tests = tests + 1
+end
+
+do
+    local s = setup(false)
+    s.finish(true)
+    table.remove(s.jobs, 1).callback(false)
+    equal(s.quest.WasComplete, nil, "failed cleanup clears completion")
+    equal(s.quest.isComplete, nil, "failed cleanup clears inferred readiness")
+    s.finish(true)
+    s.runJobs()
+    equal(s.count("complete"), 2, "failed cleanup can retry")
+    tests = tests + 1
+end
+
+do
+    local s = setup(false)
+    s.module:UpdateObjectiveNotes(s.quest)
+    s.runJobs()
+    local objective = s.quest.Objectives[1]
+    local _, spawn = next(objective.AlreadySpawned)
+    local map, mini = spawn.mapRefs[1], spawn.minimapRefs[1]
+    map.data, mini.data = {}, {}
+    s.modules.QuestieFramePool.UnloadFrame = function(_, frame)
+        assert(frame ~= map and frame ~= mini, "stale spawn references must not release replacement pins")
+    end
+    s.setObjectives({{type = "item", text = "Wicked Sun Brooch", raw_text = "Wicked Sun Brooch: 1/1",
+        numFulfilled = 1, numRequired = 1, finished = true}})
+    s.module:SetObjectivesDirty(s.quest.Id)
+    coroutine.wrap(function() s.module:PopulateObjective(s.quest, 1, objective) end)()
+    equal(next(objective.AlreadySpawned), nil, "completed objective discards stale references")
+    tests = tests + 1
+end
+
 -- Old native and inferred completion callbacks cannot finish a new incomplete acceptance.
 for _, inferred in ipairs({false, true}) do
     local s = setup(false)
