@@ -143,6 +143,8 @@ local function FishingState(states)
 end
 
 local function DarkmoonState(states, registrations, holidayActive)
+    -- The announcers spawn during setup, before the main Faire opens.
+    states[7905], states[7926] = Server:IsEventActive(23), Server:IsEventActive(71)
     local locations = {{375, 1}, {374, 2}, {376, 3}}
     local activeLocations = {}
     for _, pair in ipairs(locations) do
@@ -151,11 +153,12 @@ local function DarkmoonState(states, registrations, holidayActive)
         if active then activeLocations[#activeLocations + 1] = pair[2] end
     end
     for id, registration in pairs(registrations) do
-        if registration.name == "Darkmoon Faire" and Event.IsQuestVisibleForExpansion(registration.expansion) then
+        if registration.name == "Darkmoon Faire" then
             states[id] = #activeLocations > 0
         end
     end
-    states[7905], states[7926] = holidayActive(374), holidayActive(375)
+    if states[7905] == nil then states[7905] = holidayActive(374) end
+    if states[7926] == nil then states[7926] = holidayActive(375) end
     return activeLocations
 end
 
@@ -181,7 +184,7 @@ function Integrations:Refresh()
         end
         for id, registration in pairs(registrations) do
             local holiday = holidays[registration.name]
-            if holiday and Event.IsQuestVisibleForExpansion(registration.expansion) then
+            if holiday then
                 if registration.eventId then
                     states[id] = Server:IsEventActive(registration.eventId)
                 elseif registration.startDate or registration.endDate then

@@ -150,6 +150,42 @@ equal(inactive[3861], "HIDE_ON_MAP", "CLUCK! remains searchable")
 equal(inactive[13440], true, "Midsummer quest hidden outside event")
 equal(inactive[11517], true, "Sun's Reach phase controls Nasuun")
 equal(inactive[9319], true, "disabled Midsummer quest remains hidden")
+load("Database/Corrections/QuestieEvent.lua")
+local event = modules.QuestieEvent
+local registrations = event.GetServerQuestRegistrations()
+local registered = {}
+for _, row in ipairs(event.eventQuests) do
+    local id = row[2]
+    assert(not registered[id], "duplicate event quest " .. id)
+    registered[id] = true
+    equal(inactive[id], true, "event quest hidden by default " .. id)
+    equal(registrations[id].name, row[1], "calendar and server event match " .. id)
+    local starters = db.questData[id][db.questKeys.startedBy]
+    assert(starters and next(starters), "event quest has no starter " .. id)
+end
+for _, id in ipairs({9319, 9322, 9323, 9367, 9368, 9386, 9388, 9389, 8767, 8862, 8863, 8864, 8865,
+        8876, 8877, 8878, 8879, 8880, 8881, 8882, 11321, 11392, 11401, 11413, 11419, 11528,
+        11558, 11883, 11976, 12306, 13203}) do
+    equal(inactive[id], true, "unavailable seasonal quest stays hidden " .. id)
+    equal(registrations[id], nil, "event cannot reactivate unavailable quest " .. id)
+end
+equal(registrations[8788].eventId, 52, "Winter Veil gifts")
+equal(registrations[13966].eventId, 52, "Wrath gift")
+equal(registrations[8860].eventId, 6, "New Year celebrations")
+equal(registrations[12286].name, "Hallow's End", "Candy Bucket follows its object spawn")
+equal(registrations[13952].name, "Day of the Dead", "The Grateful Dead follows its starter spawn")
+
+local midsummer = {}
+for id, registration in pairs(registrations) do
+    if registration.name == "Midsummer" then midsummer[id] = true end
+end
+event.SetServerQuestStates(midsummer)
+equal(event:IsEventActiveForQuest(13440), true, "Midsummer opens Desecrate this Fire!")
+equal(event:IsEventQuest(9319), false, "disabled quest stays out of Journey event lists")
+equal(inactive[9319], true, "Midsummer cannot override the server disable")
+event.SetServerQuestStates({})
+equal(inactive[13440], true, "clearing the server restores default visibility")
+
 local itemRules = env.QuestieCorrections.questItemBlacklist
 for _, id in ipairs({1179, 3927, 8932}) do
     equal(itemRules[id], "vendors", "vendor-only item " .. id)

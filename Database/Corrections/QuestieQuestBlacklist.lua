@@ -21,8 +21,13 @@ function QuestieQuestBlacklist:Load()
         [10695] = true, -- One Commendation Signet
         [11072] = true, -- Adversarial Blood
         [11115] = true, -- The Mark of Vashj (FLAG ONLY)
+        [11321] = true, -- Did Someone Say "Souvenir?"
         [11402] = true, -- Clayton's Quest: Extreme!
+        [11413] = true, -- Did Someone Say "Souvenir?"
         [11463] = true, -- Pirates of the North Seas
+        [11558] = true, -- Dangerous Love
+        [11883] = true, -- Fire Dancing?
+        [11976] = true, -- Ice Shards
         [12405] = true, -- Candy Bucket
         [12410] = true, -- Candy Bucket
         [12452] = true, -- zzOLD The Fate of the Ruby Dragonshrine
@@ -187,7 +192,6 @@ function QuestieQuestBlacklist:Load()
         [8746] = true,
         [8762] = true,
         [8763] = true,
-        [8767] = true,
         [8768] = true,
         [8769] = true,
         [8788] = true,
@@ -200,10 +204,6 @@ function QuestieQuestBlacklist:Load()
         [8859] = true,
         [8860] = true,
         [8861] = true,
-        [8862] = true,
-        [8863] = true,
-        [8864] = true,
-        [8865] = true,
         [8866] = true,
         [8867] = true,
         [8868] = true,
@@ -213,13 +213,6 @@ function QuestieQuestBlacklist:Load()
         [8873] = true,
         [8874] = true,
         [8875] = true,
-        [8876] = true,
-        [8877] = true,
-        [8878] = true,
-        [8879] = true,
-        [8880] = true,
-        [8881] = true,
-        [8882] = true,
         [8883] = true,
         [9030] = true,
         [9324] = true,
@@ -255,6 +248,28 @@ function QuestieQuestBlacklist:Load()
         [8225] = true,
         [8228] = true,
         [8229] = true,
+
+        -- Winter Veil gifts without a starter
+        [8767] = true, -- A Gently Shaken Gift
+        [11528] = true, -- A Winter Veil Gift
+        [13203] = true, -- A Winter Veil Gift
+
+        -- Lunar Festival exchanges with finishers only
+        [8862] = true, -- Elune's Candle
+        [8863] = true, -- Festival Dumplings
+        [8864] = true, -- Festive Lunar Dresses
+        [8865] = true, -- Festive Lunar Pant Suits
+        [8876] = true, -- Small Rockets
+        [8877] = true, -- Firework Launcher
+        [8878] = true, -- Festive Recipes
+        [8879] = true, -- Large Rockets
+        [8880] = true, -- Cluster Rockets
+        [8881] = true, -- Large Cluster Rockets
+        [8882] = true, -- Cluster Launcher
+
+        -- Call the Headless Horseman variants without a starter
+        [11392] = true,
+        [11401] = true,
 
         -- Retired Love is in the Air quests
         [8900] = true,
@@ -308,9 +323,6 @@ function QuestieQuestBlacklist:Load()
         [11357] = true,
         [11360] = true,
         [11361] = true,
-        [11392] = true,
-        [11400] = true,
-        [11401] = true,
         [11403] = true,
         [11404] = true,
         [11405] = true,
@@ -328,7 +340,6 @@ function QuestieQuestBlacklist:Load()
         [11449] = true,
         [11450] = true,
         [11454] = true,
-        [11528] = true,
         [11580] = true,
         [11581] = true,
         [11583] = true,
@@ -492,7 +503,6 @@ function QuestieQuestBlacklist:Load()
         [12155] = true,
         [12191] = true,
         [12192] = true,
-        [12278] = true,
         [12286] = true,
         [12318] = true,
         [12331] = true,
@@ -578,7 +588,6 @@ function QuestieQuestBlacklist:Load()
         -- WotLK event quests
 
         -- Winter Veil
-        [13203] = true, -- A Winter Veil Gift
         [13966] = true, -- A Winter Veil Gift
 
         -- Noblegarden
@@ -1255,6 +1264,12 @@ function QuestieQuestBlacklist:Load()
         [7361] = true, -- Favor Amongst the Darkspear
         [7362] = true, -- Ally of the Tauren
         [7424] = true, -- What the Hoof?
+
+        -- Retired Brewfest hand stamps and membership forms
+        [11400] = true, -- Brewfest Riding Rams
+        [11419] = true, -- Brewfest Riding Rams
+        [12278] = true, -- Brew of the Month Club
+        [12306] = true, -- Brew of the Month Club
 
         -- Retired Brewfest chain
         [11486] = true, -- The Best of Brews

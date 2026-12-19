@@ -278,14 +278,14 @@ do
 
         for questId in pairs(QuestieDB.QuestPointers) do
             local hiddenQuest = QuestieCorrections.hiddenQuests[questId]
-            local isCurrentExpansionEventQuest = QuestieEvent:IsEventQuestInCurrentExpansion(questId)
-            if (not hiddenQuest) or isCurrentExpansionEventQuest then
+            local isEventQuest = QuestieEvent:IsEventQuest(questId)
+            if (not hiddenQuest) or isEventQuest then
                 if QuestiePlayer.HasRequiredRace(QuestieDB.QueryQuestSingle(questId, "requiredRaces"))
                     and QuestiePlayer.HasRequiredClass(QuestieDB.QueryQuestSingle(questId, "requiredClasses")) then
 
                     local zoneOrSort = QuestieDB.QueryQuestSingle(questId, "zoneOrSort")
 
-                    local eventSortKey = hiddenQuest and isCurrentExpansionEventQuest and _ZoneDB:GetEventSortKey(QuestieEvent:GetEventNameFor(questId))
+                    local eventSortKey = hiddenQuest and isEventQuest and _ZoneDB:GetEventSortKey(QuestieEvent:GetEventNameFor(questId))
                     if eventSortKey then
                         if (not zoneMap[eventSortKey]) then
                             zoneMap[eventSortKey] = {}

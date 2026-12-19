@@ -1,51 +1,3 @@
---[[
-Feast of Winter Veil    1.2.0    18 December 2004
-Noblegarden    1.3.0    7 March 2005    X
-Children's Week    1.4.0    5 May 2005
-Darkmoon Faire    1.6.0    2 July 2005
-Harvest Festival    1.6.0    2 July 2005    X
-Hallow's End    1.8.0    10 October 2005
-Lunar Festival    1.9.0    3 January 2006    X
-Love is in the Air    1.9.3    7 February 2006
-Midsummer Fire Festival    1.11.0    20 June 2006
-Peon Day    1.12.1    22 August 2006    X
-
-New Year    31st Dec - 1st Jan    New Year's Eve    Gregorian calendar
-Lunar Festival    Varies (Spring)    Lunar New Year    Chinese calendar
-Love is in the Air    7th Feb - 20th Feb    Valentine's Day
-Noblegarden    Varies (Easter)    Easter
-Children's Week    1st May - 7th May    Children's Day - Japan
-Mother's Day - US (and in most other countries, including: Belgium and the Netherlands)
-Midsummer Fire Festival    21st June - 5th July    Midsummer
-Canada Day - CAN
-Independence Day - US    US observed! Fire in the Sky Engineers' Explosive Extravaganza
-Pirates' Day    19th Sept    International Talk Like a Pirate Day    First observed Sept 19th, 2008.
-Brewfest    20th Sept - 4th Oct    Oktoberfest - Germany
-Harvest Festival    27th Sept - 4th Oct    Roughly Thanksgiving - Canada, US (actually celebrated in October and November in Canada and US, respectively)
-Columbus Day - US
-US Stress Test ended: September 12, 2004
-Peon Day    30th Sept    EU Closed Beta began: September 30, 2004    Observed only in Europe[1]
-Hallow's End    18th Oct - 1st Nov    Halloween
-Day of the Dead    1st Nov - 2nd Nov    Day of the Dead
-Pilgrim's Bounty    22nd Nov - 28th Nov    Thanksgiving
-Feast of Winter Veil    15th Dec - 2nd Jan    Christmas
-
-Harvest Festival history:         lunar calendar 15/8 in gregorian calendar:
-2009: Su-Sa 27/9 - 3/10 (wowpedia)    3/10
-2010: Th-We 16/9 - 22/9 (wowpedia)   22/9
-2011: Tu-Mo  6/9 - 12/9 (wowpedia)   12/9
-2012: Mo-Mo 24/9 - 1/10 (wowpedia)   30/9
-2013: Fr-Fr 13/9 - 20/9 (wowpedia)   19/9
-2014: Tu-Tu  2/9 -  9/9 (Blizz post)  8/9
-2015: Mo-Mo 21/9 - 28/9 (wowpedia)   27/9
-2016: Fr-Fr  9/9 - 16/9 (Blizz post) 15/9
-2017: Fr-Fr 29/9 - 6/10 (wowpedia)    4/10
-2018: Tu-Tu 18/9 - 25/9 (wowpedia)   24/9
-2019: Tu-Tu 10/9 - 17/9 (classic Blizz post) 13/9
-2020: Tu-Tu 29/9 - 6/10 (retail Blizz post)   1/10
-2021: Fr-Fr 17/9 - 24/9 (retail Blizz post)  21/9
-]] --
-
 ---@class QuestieEvent
 ---@field public private QuestieEventPrivate
 local QuestieEvent = QuestieLoader:CreateModule("QuestieEvent")
@@ -54,7 +6,6 @@ local _QuestieEvent = QuestieEvent.private
 
 QuestieEvent.activeQuests = {}
 _QuestieEvent.eventNamesForQuests = {}
-_QuestieEvent.eventQuestsInCurrentExpansion = {}
 _QuestieEvent.announcedEvents = {}
 _QuestieEvent.announcedUpcomingEvents = {}
 _QuestieEvent.timedEventLiveStartTimers = {}
@@ -86,7 +37,7 @@ local strfind = string.find
 local _WithinDates, _LoadDarkmoonFaire, _GetDarkmoonFaireLocation,
     _GetDarkmoonFaireLocationForDate, _GetDarkmoonFaireLocationForMonth,
     _GetDarkmoonFaireLocationForCalendarEvent, _GetDarkmoonFaireEventName,
-    _IsEventQuestVisible, _GetCalendarEventName, _GetActiveCalendarEvents,
+    _GetCalendarEventName, _GetActiveCalendarEvents,
     _GetNextCalendarDay,
     _IsCalendarEventMonthPlausible, _IsCalendarEventActiveNow,
     _IsCalendarEventLiveNow, _IsCalendarEventQuestActiveNow,
@@ -159,15 +110,12 @@ function QuestieEvent.SetServerQuestStates(states)
         changed = ApplyQuestState(questId, eventActive, (not active) or nil) or changed
         if serverQuestRegistrations[questId] then
             _QuestieEvent.eventNamesForQuests[questId] = serverQuestRegistrations[questId].name
-            _QuestieEvent.eventQuestsInCurrentExpansion[questId] = true
         end
     end
     if states[8194] ~= nil then
         _QuestieEvent.eventNamesForQuests[8194] = "Stranglethorn Fishing Extravaganza"
-        _QuestieEvent.eventQuestsInCurrentExpansion[8194] = true
     else
         _QuestieEvent.eventNamesForQuests[8194] = nil
-        _QuestieEvent.eventQuestsInCurrentExpansion[8194] = nil
     end
     return changed
 end
@@ -182,10 +130,6 @@ end
 
 function QuestieEvent.RefreshAvailableQuests()
     _RefreshAvailableQuests()
-end
-
-function QuestieEvent.IsQuestVisibleForExpansion(hideQuest)
-    return _IsEventQuestVisible(hideQuest)
 end
 
 local function DarkmoonNpcFixes(location)
@@ -408,24 +352,6 @@ _GetDarkmoonFaireLocationForCalendarEvent = function(texture)
     end
 
     return nil
-end
-
----@param hideQuest boolean|number|nil
----@return boolean
-_IsEventQuestVisible = function(hideQuest)
-    if hideQuest == nil then
-        return true
-    end
-
-    if type(hideQuest) == "boolean" then
-        return not hideQuest
-    end
-
-    if hideQuest == QuestieCorrections.WOTLK_ONLY or hideQuest == QuestieCorrections.TBC_AND_WOTLK then
-        return false
-    end
-
-    return true
 end
 
 _GetCalendarEventName = function(name, texture)
@@ -835,11 +761,8 @@ function QuestieEvent:Load(isFinalPass)
         return
     end
 
-    local year = date("%y")
     local addedActiveQuest = false
 
-    -- We want to replace the Lunar Festival date with the date that we estimate
-    QuestieEvent.eventDates["Lunar Festival"] = QuestieEvent.lunarFestival[year]
     local activeEvents, upcomingEvents, darkmoonLocation, calendarAvailable = _GetActiveCalendarEvents()
 
     if not calendarAvailable then
@@ -847,6 +770,9 @@ function QuestieEvent:Load(isFinalPass)
         -- When the calendar is available, its absence of an event is authoritative because
         -- several events (notably Harvest Festival) have dates that vary from year to year.
         for eventName, eventData in pairs(QuestieEvent.eventDates) do
+            if eventName == "Lunar Festival" then
+                eventData = QuestieEvent.lunarFestival[date("%y")] or eventData
+            end
             local startDay, startMonth = strsplit("/", eventData.startDate)
             local endDay, endMonth = strsplit("/", eventData.endDate)
 
@@ -889,29 +815,25 @@ function QuestieEvent:Load(isFinalPass)
 
         _QuestieEvent.eventNamesForQuests[questId] = eventName
 
-        if _IsEventQuestVisible(questData[5]) then
-            _QuestieEvent.eventQuestsInCurrentExpansion[questId] = true
+        local isPreEventQuest = PRE_EVENT_QUEST_IDS[questId] == true
+        if CALENDAR_EVENT_TIME_WINDOWS[eventName] and not isPreEventQuest then
+            _QuestieEvent.timedEventQuestIds[eventName] = _QuestieEvent.timedEventQuestIds[eventName] or {}
+            _QuestieEvent.timedEventQuestIds[eventName][questId] = true
+        end
 
-            local isPreEventQuest = PRE_EVENT_QUEST_IDS[questId] == true
-            if CALENDAR_EVENT_TIME_WINDOWS[eventName] and not isPreEventQuest then
-                _QuestieEvent.timedEventQuestIds[eventName] = _QuestieEvent.timedEventQuestIds[eventName] or {}
-                _QuestieEvent.timedEventQuestIds[eventName][questId] = true
-            end
-
-            local isActiveEvent
-            if isPreEventQuest then
-                isActiveEvent = upcomingEvents[eventName] == true
-            else
-                isActiveEvent = activeEvents[eventName] == true
-            end
-            local isActiveTimedQuest = isPreEventQuest
-                or (not CALENDAR_EVENT_TIME_WINDOWS[eventName])
-                or _IsCalendarEventQuestActiveNow(eventName, currentDate)
-            if isActiveEvent
-                and isActiveTimedQuest
-                and _WithinDates(startDay, startMonth, endDay, endMonth) then
-                addedActiveQuest = SetEventQuestState(questId, true) or addedActiveQuest
-            end
+        local isActiveEvent
+        if isPreEventQuest then
+            isActiveEvent = upcomingEvents[eventName] == true
+        else
+            isActiveEvent = activeEvents[eventName] == true
+        end
+        local isActiveTimedQuest = isPreEventQuest
+            or (not CALENDAR_EVENT_TIME_WINDOWS[eventName])
+            or _IsCalendarEventQuestActiveNow(eventName, currentDate)
+        if isActiveEvent
+            and isActiveTimedQuest
+            and _WithinDates(startDay, startMonth, endDay, endMonth) then
+            addedActiveQuest = SetEventQuestState(questId, true) or addedActiveQuest
         end
     end
 
@@ -959,8 +881,6 @@ end
 ---@return number
 _GetDarkmoonFaireLocation = function()
     if not CalendarGetMonth then
-        -- This is a band aid fix for private servers which do not support the calendar API.
-        -- They won't see Darkmoon Faire quests, but that's the price to pay.
         return DMF_LOCATIONS.NONE
     end
 
@@ -1066,7 +986,7 @@ _LoadDarkmoonFaire = function(eventLocation)
     addedActiveQuest = SetEventQuestState(hordeAnnouncingQuestId, isInMulgore) or addedActiveQuest
 
     for _, questData in pairs(QuestieEvent.eventQuests) do
-        if questData[1] == "Darkmoon Faire" and _IsEventQuestVisible(questData[5]) then
+        if questData[1] == "Darkmoon Faire" then
             local questId = questData[2]
             addedActiveQuest = SetEventQuestState(questId, true) or addedActiveQuest
         end
@@ -1090,7 +1010,7 @@ _LoadDarkmoonFaire = function(eventLocation)
     return addedActiveQuest
 end
 
---- Checks wheather the current date is within the given date range
+--- Checks whether the current date is within the given date range
 ---@param startDay number?
 ---@param startMonth number?
 ---@param endDay number?
@@ -1123,38 +1043,22 @@ function QuestieEvent:IsEventQuest(questId)
     return _QuestieEvent.eventNamesForQuests[questId] ~= nil
 end
 
-function QuestieEvent:IsEventQuestInCurrentExpansion(questId)
-    return _QuestieEvent.eventQuestsInCurrentExpansion[questId] == true
-end
-
 ---@param questId QuestId
 ---@return boolean @True if the quest is part of an event and the event is currently active, false otherwise
 function QuestieEvent:IsEventActiveForQuest(questId)
     return QuestieEvent.activeQuests[questId] == true
 end
 
--- EUROPEAN FORMAT! NO FUCKING AMERICAN SHIDAZZLE FORMAT!
+-- Calendar fallback dates use day/month.
 QuestieEvent.eventDates = {
-    ["Lunar Festival"] = { -- WARNING THIS DATE VARIES!!!!
-        startDate = "3/2",
-        endDate = "24/2"
-    },
+    ["Lunar Festival"] = {startDate = "3/2", endDate = "24/2"},
     ["Love is in the Air"] = {startDate = "04/2", endDate = "18/2"},
-    ["Noblegarden"] = { -- WARNING THIS DATE VARIES!!!!
-        startDate = "5/4",
-        endDate = "11/4"
-    },
+    ["Noblegarden"] = {startDate = "5/4", endDate = "11/4"},
     ["Children's Week"] = {startDate = "29/4", endDate = "6/5"},
     ["Midsummer"] = {startDate = "21/6", endDate = "4/7"},
-    ["Brewfest"] = {startDate = "20/9", endDate = "5/10"}, -- TODO: This might be different (retail date)
-    ["Harvest Festival"] = { -- WARNING THIS DATE VARIES!!!!
-        startDate = "26/9",
-        endDate = "2/10"
-    },
-    ["Pilgrim's Bounty"] = {
-        startDate = "21/11",
-        endDate = "27/11"
-    },
+    ["Brewfest"] = {startDate = "20/9", endDate = "5/10"},
+    ["Harvest Festival"] = {startDate = "26/9", endDate = "2/10"},
+    ["Pilgrim's Bounty"] = {startDate = "21/11", endDate = "27/11"},
     ["Hallow's End"] = {startDate = "18/10", endDate = "31/10"},
     ["Day of the Dead"] = {startDate = "1/11", endDate = "2/11"},
     ["Winter Veil"] = {startDate = "15/12", endDate = "2/1"}
@@ -1173,7 +1077,8 @@ QuestieEvent.lunarFestival = {
     ["28"] = {startDate = "24/1", endDate = "14/2"}
 }
 
--- This variable will be cleared at the end of the load, do not use, use QuestieEvent.activeQuests.
+-- Calendar input (event, quest, optional start/end dates and AzerothCore event ID).
+-- Use activeQuests after calendar initialization releases this list.
 QuestieEvent.eventQuests = {}
 
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8619}) -- Morndeep the Elder
@@ -1200,7 +1105,7 @@ tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8674}) -- Winterhoof the El
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8675}) -- Skychaser the Elder
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8676}) -- Wildmane the Elder
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8677}) -- Darkhorn the Elder
-tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8678}) -- Proudhorn the Elder
+tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8678}) -- Wheathoof the Elder
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8679}) -- Grimtotem the Elder
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8680}) -- Windtotem the Elder
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8681}) -- Thunderhorn the Elder
@@ -1225,10 +1130,6 @@ tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8724}) -- Morningdew the El
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8725}) -- Riversong the Elder
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8726}) -- Brightspear the Elder
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8727}) -- Farwhisper the Elder
-tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8862, nil, nil, QuestieCorrections.CLASSIC_ONLY}) -- Elune's Candle
-tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8863, nil, nil, QuestieCorrections.CLASSIC_ONLY}) -- Festival Dumplings
-tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8864, nil, nil, QuestieCorrections.CLASSIC_ONLY}) -- Festive Lunar Dresses
-tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8865, nil, nil, QuestieCorrections.CLASSIC_ONLY}) -- Festive Lunar Pant Suits
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8866}) -- Bronzebeard the Elder
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8867}) -- Lunar Fireworks
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8868}) -- Elune's Blessing
@@ -1238,13 +1139,6 @@ tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8872}) -- The Lunar Festiva
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8873}) -- The Lunar Festival
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8874}) -- The Lunar Festival
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8875}) -- The Lunar Festival
-tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8876, nil, nil, QuestieCorrections.CLASSIC_ONLY}) -- Small Rockets
-tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8877, nil, nil, QuestieCorrections.CLASSIC_ONLY}) -- Firework Launcher
-tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8878, nil, nil, QuestieCorrections.CLASSIC_ONLY}) -- Festive Recipes
-tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8879, nil, nil, QuestieCorrections.CLASSIC_ONLY}) -- Large Rockets
-tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8880, nil, nil, QuestieCorrections.CLASSIC_ONLY}) -- Cluster Rockets
-tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8881, nil, nil, QuestieCorrections.CLASSIC_ONLY}) -- Large Cluster Rockets
-tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8882, nil, nil, QuestieCorrections.CLASSIC_ONLY}) -- Cluster Launcher
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 8883}) -- Valadar Starsong
 -- Northrend Elders
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 13012}) -- Sardis the Elder
@@ -1272,30 +1166,6 @@ tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 13033}) -- Arp the Elder
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 13065}) -- Ohanzee the Elder
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 13066}) -- Yurauk the Elder
 tinsert(QuestieEvent.eventQuests, {"Lunar Festival", 13067}) -- Chogan'gada the Elder
-
--- Pre-WotLK Love is in the Air quests
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 8897}) -- Dearest Colara
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 8898}) -- Dearest Colara
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 8899}) -- Dearest Colara
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 8900}) -- Dearest Elenia
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 8901}) -- Dearest Elenia
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 8902}) -- Dearest Elenia
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 8903}) -- Dangerous Love
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 8904}) -- Dangerous Love
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 8979}) -- Fenstad's Hunch
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 8980}) -- Zinge's Assessment
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 8981, nil, nil, QuestieCorrections.CLASSIC_ONLY}) -- Gift Giving
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 8982}) -- Tracing the Source
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 8983}) -- Tracing the Source
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 8984}) -- The Source Revealed
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 8993, nil, nil, QuestieCorrections.CLASSIC_ONLY}) -- Gift Giving
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 9024}) -- Aristan's Hunch
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 9025}) -- Morgan's Discovery
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 9026}) -- Tracing the Source
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 9027}) -- Tracing the Source
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 9028}) -- The Source Revealed
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 9029}) -- A Bubbling Cauldron
---tinsert(QuestieEvent.eventQuests, {"Love is in the Air", 11558}) -- Dangerous Love
 
 tinsert(QuestieEvent.eventQuests, {"Children's Week", 171}) -- A Warden of the Alliance
 tinsert(QuestieEvent.eventQuests, {"Children's Week", 172}) -- Children's Week
@@ -1355,14 +1225,13 @@ tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8746}) -- Metzen the Reindeer
 tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8827}) -- Winter's Presents
 tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8828}) -- Winter's Presents
 
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8744, "25/12", "2/1", nil, WINTER_VEIL_GIFTS_EVENT_ID}) -- A Carefully Wrapped Present
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8767, "25/12", "2/1", nil, WINTER_VEIL_GIFTS_EVENT_ID}) -- A Gently Shaken Gift
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8768, "25/12", "2/1", nil, WINTER_VEIL_GIFTS_EVENT_ID}) -- A Gaily Wrapped Present
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8769, "25/12", "2/1", nil, WINTER_VEIL_GIFTS_EVENT_ID}) -- A Ticking Present
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8788, "25/12", "2/1", nil, WINTER_VEIL_GIFTS_EVENT_ID}) -- A Gently Shaken Gift
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8803, "25/12", "2/1", nil, WINTER_VEIL_GIFTS_EVENT_ID}) -- A Festive Gift
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8860, "31/12", "1/1", nil, NEW_YEAR_EVENT_ID}) -- New Year Celebrations!
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8861, "31/12", "1/1", nil, NEW_YEAR_EVENT_ID}) -- New Year Celebrations!
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8744, "25/12", "2/1", WINTER_VEIL_GIFTS_EVENT_ID}) -- A Carefully Wrapped Present
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8768, "25/12", "2/1", WINTER_VEIL_GIFTS_EVENT_ID}) -- A Gaily Wrapped Present
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8769, "25/12", "2/1", WINTER_VEIL_GIFTS_EVENT_ID}) -- A Ticking Present
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8788, "25/12", "2/1", WINTER_VEIL_GIFTS_EVENT_ID}) -- A Gently Shaken Gift
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8803, "25/12", "2/1", WINTER_VEIL_GIFTS_EVENT_ID}) -- A Festive Gift
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8860, "31/12", "1/1", NEW_YEAR_EVENT_ID}) -- New Year Celebrations!
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 8861, "31/12", "1/1", NEW_YEAR_EVENT_ID}) -- New Year Celebrations!
 
 tinsert(QuestieEvent.eventQuests, {"Darkmoon Faire", 7902}) -- Vibrant Plumes
 tinsert(QuestieEvent.eventQuests, {"Darkmoon Faire", 7903}) -- Evil Bat Eyes
@@ -1417,8 +1286,6 @@ tinsert(QuestieEvent.eventQuests, {"Stranglethorn Fishing Extravaganza", 8225}) 
 tinsert(QuestieEvent.eventQuests, {"Stranglethorn Fishing Extravaganza", 8228}) -- Could I get a Fishing Flier? (Alliance)
 tinsert(QuestieEvent.eventQuests, {"Stranglethorn Fishing Extravaganza", 8229}) -- Could I get a Fishing Flier? (Horde)
 
--- New TBC event quests
-
 tinsert(QuestieEvent.eventQuests, {"Children's Week", 10942}) -- Children's Week
 tinsert(QuestieEvent.eventQuests, {"Children's Week", 10943}) -- Children's Week
 tinsert(QuestieEvent.eventQuests, {"Children's Week", 10945}) -- Hch'uu and the Mushroom People
@@ -1428,7 +1295,6 @@ tinsert(QuestieEvent.eventQuests, {"Children's Week", 10952}) -- A Trip to the D
 tinsert(QuestieEvent.eventQuests, {"Children's Week", 10953}) -- Visit the Throne of the Elements
 tinsert(QuestieEvent.eventQuests, {"Children's Week", 10954}) -- Jheel is at Aeris Landing!
 tinsert(QuestieEvent.eventQuests, {"Children's Week", 10956}) -- The Seat of the Naaru
--- tinsert(QuestieEvent.eventQuests, {"Children's Week", 10960}) -- When I Grow Up... -- Not in the game
 tinsert(QuestieEvent.eventQuests, {"Children's Week", 10962}) -- Time to Visit the Caverns
 tinsert(QuestieEvent.eventQuests, {"Children's Week", 10963}) -- Time to Visit the Caverns
 tinsert(QuestieEvent.eventQuests, {"Children's Week", 10966}) -- Back to the Orphanage
@@ -1450,8 +1316,8 @@ tinsert(QuestieEvent.eventQuests, {"Hallow's End", 11450}) -- Fire Training
 tinsert(QuestieEvent.eventQuests, {"Hallow's End", 11356}) -- Costumed Orphan Matron
 tinsert(QuestieEvent.eventQuests, {"Hallow's End", 11357}) -- Masked Orphan Matron
 tinsert(QuestieEvent.eventQuests, {"Hallow's End", 11131}) -- Stop the Fires!
-tinsert(QuestieEvent.eventQuests, {"Hallow's End", 11135, nil, nil, QuestieCorrections.TBC_ONLY}) -- The Headless Horseman
-tinsert(QuestieEvent.eventQuests, {"Hallow's End", 11220, nil, nil, QuestieCorrections.TBC_ONLY}) -- The Headless Horseman
+tinsert(QuestieEvent.eventQuests, {"Hallow's End", 11135}) -- The Headless Horseman
+tinsert(QuestieEvent.eventQuests, {"Hallow's End", 11220}) -- The Headless Horseman
 tinsert(QuestieEvent.eventQuests, {"Hallow's End", 11219}) -- Stop the Fires!
 tinsert(QuestieEvent.eventQuests, {"Hallow's End", 11361}) -- Fire Training
 tinsert(QuestieEvent.eventQuests, {"Hallow's End", 11360}) -- Fire Brigade Practice
@@ -1536,20 +1402,13 @@ tinsert(QuestieEvent.eventQuests, {"Hallow's End", 12401}) -- Candy Bucket
 tinsert(QuestieEvent.eventQuests, {"Hallow's End", 12402}) -- Candy Bucket
 tinsert(QuestieEvent.eventQuests, {"Hallow's End", 12403}) -- Candy Bucket
 tinsert(QuestieEvent.eventQuests, {"Hallow's End", 12404}) -- Candy Bucket
---tinsert(QuestieEvent.eventQuests, {"Hallow's End", 12405}) -- Candy Bucket -- doesn't exist
 tinsert(QuestieEvent.eventQuests, {"Hallow's End", 12406}) -- Candy Bucket
 tinsert(QuestieEvent.eventQuests, {"Hallow's End", 12407}) -- Candy Bucket
 tinsert(QuestieEvent.eventQuests, {"Hallow's End", 12408}) -- Candy Bucket
 tinsert(QuestieEvent.eventQuests, {"Hallow's End", 12409}) -- Candy Bucket
---tinsert(QuestieEvent.eventQuests, {"Hallow's End", 12410}) -- Candy Bucket -- doesn't exist
-tinsert(QuestieEvent.eventQuests, {"Hallow's End", 11392, nil, nil, QuestieCorrections.TBC_ONLY}) -- Call the Headless Horseman
-tinsert(QuestieEvent.eventQuests, {"Hallow's End", 11401, nil, nil, QuestieCorrections.TBC_ONLY}) -- Call the Headless Horseman
 tinsert(QuestieEvent.eventQuests, {"Hallow's End", 11403}) -- Free at Last!
 tinsert(QuestieEvent.eventQuests, {"Hallow's End", 11242}) -- Free at Last!
---tinsert(QuestieEvent.eventQuests, {"Hallow's End", 11404}) -- Call the Headless Horseman
---tinsert(QuestieEvent.eventQuests, {"Hallow's End", 11405}) -- Call the Headless Horseman
 
---tinsert(QuestieEvent.eventQuests, {"Brewfest", 11127}) -- <NYI>Thunderbrew Secrets
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 12022}) -- Chug and Chuck!
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 11122}) -- There and Back Again
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 11412}) -- There and Back Again
@@ -1557,27 +1416,17 @@ tinsert(QuestieEvent.eventQuests, {"Brewfest", 11117}) -- Catch the Wild Wolpert
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 11431}) -- Catch the Wild Wolpertinger!
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 11318}) -- Now This is Ram Racing... Almost.
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 11409}) -- Now This is Ram Racing... Almost.
---tinsert(QuestieEvent.eventQuests, {"Brewfest", 11438}) -- [PH] Beer Garden B
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 12020}) -- This One Time, When I Was Drunk...
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 12192}) -- This One Time, When I Was Drunk...
---tinsert(QuestieEvent.eventQuests, {"Brewfest", 11437}) -- [PH] Beer Garden A
---tinsert(QuestieEvent.eventQuests, {"Brewfest", 11454}) -- Seek the Saboteurs
---tinsert(QuestieEvent.eventQuests, {"Brewfest", 12278}) -- Brew of the Month Club
---tinsert(QuestieEvent.eventQuests, {"Brewfest", 12306}) -- Brew of the Month Club
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 12420}) -- Brew of the Month Club
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 12421}) -- Brew of the Month Club
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 11120}) -- Pink Elekks On Parade
---tinsert(QuestieEvent.eventQuests, {"Brewfest", 11400}) -- Brewfest Riding Rams
---tinsert(QuestieEvent.eventQuests, {"Brewfest", 11419}) -- Brewfest Riding Rams
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 11442}) -- Welcome to Brewfest!
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 11447}) -- Welcome to Brewfest!
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 11118}) -- Pink Elekks On Parade
---tinsert(QuestieEvent.eventQuests, {"Brewfest", 11320}) -- [NYI] Now this is Ram Racing... Almost.
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 11441}) -- Brewfest!
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 11446}) -- Brewfest!
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 12062}) -- Insult Coren Direbrew
---tinsert(QuestieEvent.eventQuests, {"Brewfest", 12194}) -- Say, There Wouldn't Happen to be a Souvenir This Year, Would There?
---tinsert(QuestieEvent.eventQuests, {"Brewfest", 12193}) -- Say, There Wouldn't Happen to be a Souvenir This Year, Would There?
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 12191}) -- Chug and Chuck!
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 11293}) -- Bark for the Barleybrews!
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 11294}) -- Bark for the Thunderbrews!
@@ -1587,7 +1436,6 @@ tinsert(QuestieEvent.eventQuests, {"Brewfest", 12318}) -- Save Brewfest!
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 12491}) -- Direbrew's Dire Brew
 tinsert(QuestieEvent.eventQuests, {"Brewfest", 12492}) -- Direbrew's Dire Brew
 
-
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 9324}) -- Stealing Orgrimmar's Flame
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 9325}) -- Stealing Thunder Bluff's Flame
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 9326}) -- Stealing the Undercity's Flame
@@ -1596,16 +1444,6 @@ tinsert(QuestieEvent.eventQuests, {"Midsummer", 9331}) -- Stealing Ironforge's F
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 9332}) -- Stealing Darnassus's Flame
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 9339}) -- A Thief's Reward
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 9365}) -- A Thief's Reward
-
--- Removed in TBC
-tinsert(QuestieEvent.eventQuests, {"Midsummer", 9388, nil, nil, QuestieCorrections.TBC_AND_WOTLK}) -- Flickering Flames in Kalimdor
-tinsert(QuestieEvent.eventQuests, {"Midsummer", 9389, nil, nil, QuestieCorrections.TBC_AND_WOTLK}) -- Flickering Flames in the Eastern Kingdoms
-tinsert(QuestieEvent.eventQuests, {"Midsummer", 9319, nil, nil, QuestieCorrections.TBC_AND_WOTLK}) -- A Light in Dark Places
-tinsert(QuestieEvent.eventQuests, {"Midsummer", 9386, nil, nil, QuestieCorrections.TBC_AND_WOTLK}) -- A Light in Dark Places
-tinsert(QuestieEvent.eventQuests, {"Midsummer", 9367, nil, nil, QuestieCorrections.TBC_AND_WOTLK}) -- The Festival of Fire
-tinsert(QuestieEvent.eventQuests, {"Midsummer", 9368, nil, nil, QuestieCorrections.TBC_AND_WOTLK}) -- The Festival of Fire
-tinsert(QuestieEvent.eventQuests, {"Midsummer", 9322, nil, nil, QuestieCorrections.TBC_AND_WOTLK}) -- Wild Fires in Kalimdor
-tinsert(QuestieEvent.eventQuests, {"Midsummer", 9323, nil, nil, QuestieCorrections.TBC_AND_WOTLK}) -- Wild Fires in the Eastern Kingdoms
 
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 11580}) -- Desecrate this Fire!
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 11581}) -- Desecrate this Fire!
@@ -1740,12 +1578,12 @@ tinsert(QuestieEvent.eventQuests, {"Midsummer", 11886}) -- Unusual Activity
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 11891}) -- An Innocent Disguise
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 11915}) -- Playing with Fire
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 11917}) -- Striking Back (level 22)
-tinsert(QuestieEvent.eventQuests, {"Midsummer", 11921}) -- Midsummer
-tinsert(QuestieEvent.eventQuests, {"Midsummer", 11922}) -- Midsummer
+tinsert(QuestieEvent.eventQuests, {"Midsummer", 11921}) -- More Torch Tossing
+tinsert(QuestieEvent.eventQuests, {"Midsummer", 11922}) -- Torch Tossing
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 11923}) -- Torch Catching
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 11924}) -- More Torch Catching
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 11925}) -- More Torch Catching
-tinsert(QuestieEvent.eventQuests, {"Midsummer", 11926}) -- Midsummer
+tinsert(QuestieEvent.eventQuests, {"Midsummer", 11926}) -- More Torch Tossing
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 11933}) -- Stealing the Exodar's Flame
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 11935}) -- Stealing Silvermoon's Flame
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 11947}) -- Striking Back (level 32)
@@ -1761,11 +1599,7 @@ tinsert(QuestieEvent.eventQuests, {"Midsummer", 11970}) -- The Master of Summer 
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 11971}) -- The Spinner of Summer Tales
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 12012}) -- Inform the Elder
 
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 11528, "25/12", "2/1", nil, WINTER_VEIL_GIFTS_EVENT_ID}) -- A Winter Veil Gift
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 13203, "25/12", "2/1", nil, WINTER_VEIL_GIFTS_EVENT_ID}) -- A Winter Veil Gift
-tinsert(QuestieEvent.eventQuests, {"Winter Veil", 13966, "25/12", "2/1", nil, WINTER_VEIL_GIFTS_EVENT_ID}) -- A Winter Veil Gift
-
---- Wotlk event quests
+tinsert(QuestieEvent.eventQuests, {"Winter Veil", 13966, "25/12", "2/1", WINTER_VEIL_GIFTS_EVENT_ID}) -- A Winter Veil Gift
 
 tinsert(QuestieEvent.eventQuests, {"Noblegarden", 13483}) -- Spring Gatherers
 tinsert(QuestieEvent.eventQuests, {"Noblegarden", 13484}) -- Spring Collectors
@@ -1893,7 +1727,7 @@ tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14043}) -- Candied Sweet 
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14044}) -- Undersupplied in the Undercity
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14047}) -- Slow-roasted Turkey
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14048}) -- Can't Get Enough Turkey
-tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14051}) -- Don't Forget The Stuffing
+tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14051}) -- Don't Forget The Stuffing!
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14053}) -- We're Out of Cranberry Chutney Again?
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14054}) -- Easy As Pie
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14055}) -- She Says Potato
@@ -1901,7 +1735,7 @@ tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14058}) -- She Says Potat
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14059}) -- We're Out of Cranberry Chutney Again?
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14060}) -- Easy As Pie
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14061}) -- Can't Get Enough Turkey
-tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14062}) -- Don't Forget The Stuffing
+tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14062}) -- Don't Forget The Stuffing!
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14064}) -- Sharing a Bountiful Feast
 tinsert(QuestieEvent.eventQuests, {"Pilgrim's Bounty", 14065}) -- Sharing a Bountiful Feast
 
@@ -1921,11 +1755,11 @@ tinsert(QuestieEvent.eventQuests, {"Day of the Dead", 14176}) -- The Grateful De
 tinsert(QuestieEvent.eventQuests, {"Day of the Dead", 14177}) -- The Grateful Dead -- Troll
 
 -- Kalu'ak Fishing Derby
-tinsert(QuestieEvent.eventQuests, {"Kalu'ak Fishing Derby", 24803, nil, nil, QuestieCorrections.CLASSIC_AND_TBC}) -- Kalu'ak Fishing Derby
-tinsert(QuestieEvent.eventQuests, {"Kalu'ak Fishing Derby", 24806, nil, nil, QuestieCorrections.CLASSIC_AND_TBC}) -- Better Luck Next Time
+tinsert(QuestieEvent.eventQuests, {"Kalu'ak Fishing Derby", 24803}) -- Kalu'ak Fishing Derby
+tinsert(QuestieEvent.eventQuests, {"Kalu'ak Fishing Derby", 24806}) -- Better Luck Next Time
 
-tinsert(QuestieEvent.eventQuests, {"Brewfest", 13931}) -- Another Year, Another Souvenir. -- Doesn't seem to be in the game
-tinsert(QuestieEvent.eventQuests, {"Brewfest", 13932}) -- Another Year, Another Souvenir. -- Doesn't seem to be in the game
+tinsert(QuestieEvent.eventQuests, {"Brewfest", 13931}) -- Another Year, Another Souvenir.
+tinsert(QuestieEvent.eventQuests, {"Brewfest", 13932}) -- Another Year, Another Souvenir.
 
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 13440}) -- Desecrate this Fire!
 tinsert(QuestieEvent.eventQuests, {"Midsummer", 13441}) -- Desecrate this Fire!
@@ -1966,7 +1800,6 @@ for _, data in ipairs(QuestieEvent.eventQuests) do
         name = data[1],
         startDate = data[3],
         endDate = data[4],
-        expansion = data[5],
-        eventId = data[6],
+        eventId = data[5],
     }
 end

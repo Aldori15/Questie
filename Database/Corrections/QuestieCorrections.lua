@@ -27,13 +27,6 @@ local QuestRuntimeCorrections = QuestieLoader:ImportModule("QuestRuntimeCorrecti
 -- Static data belongs to the generated bases. This module initializes runtime
 -- faction overrides, blacklists, race inference and waypoint optimization.
 
--- Expansion flags used by QuestieEvent.
-QuestieCorrections.TBC_ONLY = 1 -- Hide only in TBC
-QuestieCorrections.CLASSIC_ONLY = 2 -- Hide only in Classic
-QuestieCorrections.WOTLK_ONLY = 3 -- Hide only in Wotlk
-QuestieCorrections.TBC_AND_WOTLK = 4 -- Hide in TBC and Wotlk
-QuestieCorrections.CLASSIC_AND_TBC = 7 -- Hide in both Classic and TBC
-
 QuestieCorrections.killCreditObjectiveFirst = {}
 QuestieCorrections.itemObjectiveFirst = {}
 QuestieCorrections.questTooltipHints = {}

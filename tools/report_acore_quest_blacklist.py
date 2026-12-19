@@ -21,12 +21,6 @@ BLACKLIST_VALUE_PATTERN = re.compile(
     re.MULTILINE,
 )
 
-FULL_WOTLK_BLACKLIST_VALUES = {
-    "true",
-    "QuestieCorrections.WOTLK_ONLY",
-    "QuestieCorrections.TBC_AND_WOTLK",
-}
-
 
 def extract_between(text: str, start_marker: str, end_marker: str) -> str:
     start = text.find(start_marker)
@@ -40,18 +34,6 @@ def extract_between(text: str, start_marker: str, end_marker: str) -> str:
     return text[start:end]
 
 
-def extract_function_body(text: str, start_marker: str, end_marker: str) -> str:
-    start = text.find(start_marker)
-    if start < 0:
-        raise ValueError(f"Missing function marker: {start_marker}")
-
-    end = text.find(end_marker, start)
-    if end < 0:
-        raise ValueError(f"Missing function marker: {end_marker}")
-
-    return text[start:end]
-
-
 def parse_blacklist_entries(text: str):
     return {
         int(match.group("quest_id")): match.group("value").strip()
@@ -60,7 +42,7 @@ def parse_blacklist_entries(text: str):
 
 
 def is_fully_blacklisted_in_wotlk(value: str) -> bool:
-    return value in FULL_WOTLK_BLACKLIST_VALUES
+    return value == "true"
 
 
 def get_quest_names(acore_source: Path):
@@ -117,7 +99,7 @@ def main() -> int:
         parser.error(f"Questie blacklist file does not exist: {blacklist_path}")
 
     blacklist_text = blacklist_path.read_text(encoding="utf-8")
-    load_body = extract_function_body(
+    load_body = extract_between(
         blacklist_text,
         "function QuestieQuestBlacklist:Load()",
         "QuestieQuestBlacklist.AQWarEffortQuests",

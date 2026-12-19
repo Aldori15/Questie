@@ -68,7 +68,6 @@ local function setup()
     }
     modules.QuestieEvent = {
         GetServerQuestRegistrations = function() return {} end,
-        IsQuestVisibleForExpansion = function() return true end,
         IsServerQuestActive = function(id) return states[id] end,
         SetServerQuestStates = function(value)
             local changed = false
@@ -238,7 +237,7 @@ local function availabilitySetup(s, drawStarters)
             if name == "Questiedbcharhidden" then debug.setupvalue(fn, i, env.Questie.db.char.hidden) end
         end
     end
-    modules.QuestieEvent.IsEventQuestInCurrentExpansion = function() return false end
+    modules.QuestieEvent.IsEventQuest = function() return false end
     modules.QuestieQuestBlacklist.AQWarEffortQuests = {}
     modules.QuestieQuestBlacklist.SunsReachQuests = {}
     modules.QuestieLib.GetEffectiveQuestLevel = function() return 80, 1, 0 end
@@ -789,10 +788,18 @@ end
 
 do
     local state = setup()
+    state.reply({"E:23:374:0:1", "E:71:375:0:0", "E:4:374:1:0", "E:5:375:1:1", "E:3:376:1:0"}, "EVENTS,HEARTBEAT")
+    equal(state.gate(7905), true, "Elwynn announcer available during setup")
+    equal(state.gate(7926), false, "Mulgore announcer leaves when the Faire opens")
+    tests = tests + 1
+end
+
+do
+    local state = setup()
     local registrations, calls = {}, {}
-    for id = 100001, 100100 do registrations[id] = {name = "Midsummer", expansion = 1} end
-    for id = 100101, 100120 do registrations[id] = {name = "Winter Veil", expansion = 1} end
-    for id = 100121, 100140 do registrations[id] = {name = "Lunar Festival", expansion = 1} end
+    for id = 100001, 100100 do registrations[id] = {name = "Midsummer"} end
+    for id = 100101, 100120 do registrations[id] = {name = "Winter Veil"} end
+    for id = 100121, 100140 do registrations[id] = {name = "Lunar Festival"} end
     state.modules.QuestieEvent.GetServerQuestRegistrations = function() return registrations end
     local holidayActive = state.server.IsHolidayActive
     state.server.IsHolidayActive = function(self, id)
@@ -1675,6 +1682,24 @@ tests = tests + 1
 
 do
     local s = setup()
+    local env, event = s.env, s.modules.QuestieEvent
+    env.QuestieCompat.C_DateAndTime = {GetCurrentCalendarTime = function() return {month = 2, monthDay = 10} end}
+    env.strsplit = function(_, value) return value:match("(%d+)/(%d+)") end
+    env.Questie.db.profile.announceWorldEvents = false
+    event.private = {}
+    assert(loadfile("Database/Corrections/QuestieEvent.lua", "t", env))()
+    event.eventQuests = {}
+    env.date = function() return "26" end
+    event:Load(false)
+    equal(event.private.announcedEvents["Lunar Festival"], nil, "year-specific dates override the default")
+    env.date = function() return "29" end
+    event:Load(true)
+    equal(event.private.announcedEvents["Lunar Festival"], true, "unlisted year retains the calendar fallback")
+    tests = tests + 1
+end
+
+do
+    local s = setup()
     local env, event, db = s.env, s.modules.QuestieEvent, s.modules.QuestieDB
     env.QuestieCompat.C_DateAndTime = {GetCurrentCalendarTime = function() return {month = 12, monthDay = 20} end}
     env.date = function() return "26" end
@@ -1738,7 +1763,7 @@ do
     for _, id in ipairs(ids) do
         equal(event.IsServerQuestActive(id), true, "active non-holiday gate " .. id)
         equal(event.activeQuests[id], nil, "activation does not bypass ordinary level filters " .. id)
-        equal(event:IsEventQuestInCurrentExpansion(id), false, "not classified as a seasonal quest " .. id)
+        equal(event:IsEventQuest(id), false, "not classified as a seasonal quest " .. id)
     end
     calculate()
     equal(drawn[25444], true, "event start restores eligible starter")
