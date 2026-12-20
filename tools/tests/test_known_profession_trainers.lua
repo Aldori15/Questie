@@ -7,7 +7,8 @@ end
 local env = setmetatable({}, {__index = _G})
 env._G, env.tinsert = env, table.insert
 local modules, hooks, timers, skills = {}, {}, {}, {}
-local skillsCollapsed, expansions, skillResets, questRedraws = true, 0, 0, 0
+local collapsed = {Professions = true}
+local expansions, skillResets, questRedraws = 0, 0, 0
 local skillEvent
 local function module(name)
     if not modules[name] then modules[name] = {private = {}} end
@@ -29,15 +30,35 @@ env.AbandonSkill, env.UIDropDownMenu_AddButton = noop, noop
 env.ExpandSkillHeader = function(index)
     equal(index, 0, "all skill headers expand together")
     expansions = expansions + 1
-    skillsCollapsed = false
+    collapsed = {}
     if skillEvent then skillEvent("SKILL_LINES_CHANGED") end
 end
 env.IsSpellKnown = function() return false end
-env.GetNumSkillLines = function() return skillsCollapsed and 1 or #skills + 1 end
+local function visibleSkills()
+    local lines = {}
+    local function section(name, entries)
+        lines[#lines + 1] = {name, true, not collapsed[name]}
+        if not collapsed[name] then
+            for _, skill in ipairs(entries) do
+                lines[#lines + 1] = {skill[1], false, nil, skill[2]}
+            end
+        end
+    end
+    section("Professions", skills)
+    section("Weapon Skills", {{"Axes", 10}})
+    section("Languages", {{"Orcish", 300}})
+    return lines
+end
+env.GetNumSkillLines = function() return #visibleSkills() end
 env.GetSkillLineInfo = function(index)
-    if index == 1 then return "Professions", true, not skillsCollapsed end
-    local skill = not skillsCollapsed and skills[index - 1]
-    if skill then return skill[1], false, nil, skill[2] end
+    local line = visibleSkills()[index]
+    if line then return line[1], line[2], line[3], line[4] end
+end
+env.CollapseSkillHeader = function(index)
+    local name, header, expanded = env.GetSkillLineInfo(index)
+    assert(header and expanded, "only expanded headers can be restored")
+    collapsed[name] = true
+    if skillEvent then skillEvent("SKILL_LINES_CHANGED") end
 end
 env.UnitFactionGroup = function() return "Horde" end
 env.Questie = {Debug = noop, Colorize = function(_, text) return text end,
@@ -147,6 +168,8 @@ end
 
 setSkills(alchemy, mining, cooking)
 equal(expansions, 1, "collapsed profession header is expanded once")
+assert(collapsed.Professions, "direct scan restores collapsed professions")
+collapsed.Professions = nil
 local initialResets = skillResets
 local initialUpdate, initialLearned = professions:Update()
 assert(not initialUpdate and not initialLearned, "unchanged profession snapshot reports no change")
@@ -335,10 +358,12 @@ equal(questRedraws, redraws, "unchanged event snapshot does not redraw quests")
 equal(expansions, expanded, "unchanged event snapshot leaves expanded headers alone")
 equal(#scheduled, 0, "unchanged skill event bucket settles")
 
-skillsCollapsed = true
+collapsed = {Professions = true, Languages = true}
 skillEvent("SKILL_LINES_CHANGED")
 advance(6)
 equal(expansions, expanded + 1, "collapsed header expands once during the native event refresh")
+assert(collapsed.Professions and collapsed.Languages, "both collapsed headers restored after scan")
+assert(not collapsed["Weapon Skills"], "open header stays open")
 equal(updates, 2, "header expansion event does not create repeating profession scans")
 equal(#scheduled, 0, "header expansion feedback settles")
 equal(questRedraws, redraws, "header expansion alone does not redraw quests")
@@ -440,6 +465,7 @@ equal(shown.Moonwell[19549], nil, "station absent from the object index never re
 
 skills = {{professions:GetProfessionName(mining), 1}}
 skillEvent("SKILL_LINES_CHANGED")
+professions:Update() -- A direct scan must not consume the pending station refresh.
 advance(6)
 equal(visible("Anvil"), false, "unlearning engineering hides anvils")
 equal(visible("Alchemy Lab"), false, "unlearning alchemy hides labs")

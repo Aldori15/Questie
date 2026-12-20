@@ -16,7 +16,8 @@ local professionNames = {}
 local specializationNames = {}
 
 -- Fast local references
-local ExpandSkillHeader, GetNumSkillLines, GetSkillLineInfo, IsSpellKnown = ExpandSkillHeader, GetNumSkillLines, GetSkillLineInfo, IsSpellKnown
+local ExpandSkillHeader, CollapseSkillHeader = ExpandSkillHeader, CollapseSkillHeader
+local GetNumSkillLines, GetSkillLineInfo, IsSpellKnown = GetNumSkillLines, GetSkillLineInfo, IsSpellKnown
 
 hooksecurefunc("AbandonSkill", function(skillIndex)
     local skillName = GetSkillLineInfo(skillIndex)
@@ -48,32 +49,50 @@ function QuestieProfessions:Init()
     end
 end
 
+local function ExpandCollapsedSkillHeaders()
+    local collapsed
+    for i = 1, GetNumSkillLines() do
+        local name, isHeader, isExpanded = GetSkillLineInfo(i)
+        if isHeader and not isExpanded then
+            collapsed = collapsed or {}
+            collapsed[name] = true
+        end
+    end
+    if collapsed then
+        ExpandSkillHeader(0)
+    end
+    return collapsed
+end
+
+local function RestoreCollapsedSkillHeaders(collapsed)
+    -- Collapsing a header shifts the lines below it.
+    for i = GetNumSkillLines(), 1, -1 do
+        local name, isHeader = GetSkillLineInfo(i)
+        if isHeader and collapsed[name] then
+            CollapseSkillHeader(i)
+        end
+    end
+end
+
 --- Reports skill increases and professions learned or removed.
 ---@return boolean HasProfessionUpdate @Returns true if profession requirements may have changed
 ---@return boolean HasNewProfession @Returns true if the player has learned a new profession
 function QuestieProfessions:Update()
     Questie.Debug(Questie.DEBUG_DEVELOP, "QuestieProfession: Update")
-    -- Expanding fires SKILL_LINES_CHANGED; leave already expanded headers alone.
-    for i = 1, GetNumSkillLines() do
-        local _, isHeader, isExpanded = GetSkillLineInfo(i)
-        if isHeader and not isExpanded then
-            ExpandSkillHeader(0)
-            break
-        end
-    end
     local hasProfessionUpdate = false
     local hasNewProfession = false
 
-    --- Used to compare to be able to detect if a profession has been learned
     local temporaryPlayerProfessions = {}
-
-    for i=1, GetNumSkillLines() do
-        if i > 14 then break; end -- We don't have to go through all the weapon skills
-
-        local skillName, isHeader, _, skillRank, _, _, _, _, _, _, _, _, _ = GetSkillLineInfo(i)
-        if (not isHeader) and professionTable[skillName] then
-            temporaryPlayerProfessions[professionTable[skillName]] = {skillName, skillRank}
+    local collapsed = ExpandCollapsedSkillHeaders()
+    for i = 1, math.min(GetNumSkillLines(), 14) do
+        local skillName, isHeader, _, skillRank = GetSkillLineInfo(i)
+        local professionId = professionTable[skillName]
+        if not isHeader and professionId then
+            temporaryPlayerProfessions[professionId] = {skillName, skillRank}
         end
+    end
+    if collapsed then
+        RestoreCollapsedSkillHeaders(collapsed)
     end
 
     for professionId, _ in pairs(temporaryPlayerProfessions) do
