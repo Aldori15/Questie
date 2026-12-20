@@ -152,6 +152,18 @@ for _, mini in ipairs({false, true}) do
     assert(not table.concat(tip.lines, "\n"):find("Wrong"))
 end
 
+for _, case in ipairs({
+    {{83, 83, 3}, "Target (??) (Boss)"},
+    {{80, 80, 1}, "Target (80+)"},
+    {{70, 71, 0}, "Target (70-71)"},
+}) do
+    local s = setup()
+    s.shift = true
+    s.modules.QuestieDB.GetCreatureLevels = function() return {Target = case[1]} end
+    s.show(s.icon(1, false))
+    contains(s.env.WorldMapTooltip, case[2])
+end
+
 -- Overlapping pins can arrive in any order, including two copies of a standalone guide.
 for _, mini in ipairs({false, true}) do
     local s = setup()

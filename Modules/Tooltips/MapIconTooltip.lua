@@ -66,6 +66,20 @@ local function FormatLabelWithColon(label)
     end
 end
 
+local function FormatCreatureLevel(name, levels)
+    if not levels then
+        return name
+    end
+
+    local minLevel, maxLevel, rank = levels[1], levels[2], levels[3]
+    if rank == 3 then
+        return name .. " " .. l10n("(??) (Boss)")
+    end
+
+    local level = minLevel == maxLevel and minLevel or minLevel .. "-" .. maxLevel
+    return name .. " (" .. level .. (rank == 1 and "+" or "") .. ")"
+end
+
 local function GetSortedQuests(quests)
     local sortedQuests, ids, ranks = {}, {}, {}
     for _, quest in pairs(quests) do
@@ -502,27 +516,6 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
                 end
             end
 
-            local function _GetLevelString(creatureLevels, name)
-                local levelString = name
-                if creatureLevels[name] then
-                    local minLevel = creatureLevels[name][1]
-                    local maxLevel = creatureLevels[name][2]
-                    local rank = creatureLevels[name][3]
-                    if minLevel == maxLevel then
-                        levelString = name .. " (" .. minLevel
-                    else
-                        levelString = name .. " (" .. minLevel .. "-" .. maxLevel
-                    end
-
-                    if rank and rank == 1 then
-                        levelString = levelString .. "+"
-                    end
-
-                    levelString = levelString .. ")"
-                end
-                return levelString
-            end
-
             -- Used to get the white color for the quests which don't have anything to collect
             local defaultQuestColor = QuestieLib:GetRGBForObjective({})
 
@@ -544,7 +537,7 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
                     for name in pairs(row.names) do
                         if not addedCreatureNames[name] then
                             addedCreatureNames[name] = true
-                            tooltipRows:AddLine("   |cFFDDDDDD" .. _GetLevelString(creatureLevels, name))
+                            tooltipRows:AddLine("   |cFFDDDDDD" .. FormatCreatureLevel(name, creatureLevels[name]))
                         end
                     end
                     tooltipRows:AddLine("      " .. defaultQuestColor .. row.text)
