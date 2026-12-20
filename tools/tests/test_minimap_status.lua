@@ -102,7 +102,7 @@ local function setup(lazy)
         if name == "LibDBIcon-1.0" then return iconLib end
         return {NewDataObject = function(_, _, object) return object end}
     end
-    env.QuestieCompat = {ReleaseCorrectionRegistries = noop, C_Timer = {
+    env.QuestieCompat = {C_Timer = {
         After = noop,
         NewTicker = function(_, callback)
             local timer = {tick = callback, Cancel = function(self) self.cancelled = true end}

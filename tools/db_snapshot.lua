@@ -124,10 +124,6 @@ local function environment(root, paths, context)
             error("missing Questie icon constant: " .. key, 2)
         end
     end})
-    local compat = read(root .. "/Compat/Compat.lua")
-    local registry = assert(compat:match("(local correctionsRegistry = {}.-)\nfunction QuestieCompat:ADDON_LOADED"),
-        "compatibility registry boundary changed; update capture adapter")
-    compile(registry, "@Compat/Compat.lua correction registry", env)()
     for _, path in ipairs(paths) do
         compile(read(root .. "/" .. path), "@" .. path, env)()
     end

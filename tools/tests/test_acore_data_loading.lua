@@ -46,10 +46,6 @@ env.QuestieDB = env.QuestieLoader:ImportModule("QuestieDB")
 env.UnitFactionGroup = function() return "Alliance" end
 env.QuestieProfessions = env.QuestieLoader:ImportModule("QuestieProfessions")
 env.QuestieCorrections = env.QuestieLoader:ImportModule("QuestieCorrections")
-local registry = assert(read("Compat/Compat.lua"):match(
-    "(local correctionsRegistry = {}.-)\nfunction QuestieCompat:ADDON_LOADED"))
-compile(registry, "@Compat/Compat.lua")()
-load("Compat/Corrections.lua")
 local manifest = read("Database/AzerothCore/AzerothCore.xml")
 local count = 0
 for name in manifest:gmatch('<Script file="([^"]+)"') do
@@ -96,7 +92,6 @@ local function run(fn)
         assert(ok, err)
     until coroutine.status(thread) == "dead"
 end
-local function noStatic() error("legacy static correction was applied", 2) end
 local function empty() return {} end
 for _, name in ipairs({"ItemRuntimeCorrections", "NPCRuntimeCorrections",
     "ObjectRuntimeCorrections", "QuestRuntimeCorrections"}) do
@@ -108,7 +103,6 @@ modules.QuestRuntimeCorrections.LoadEventTooltipTargets = empty
 load("Database/Corrections/QuestieItemBlacklist.lua")
 load("Database/Corrections/QuestieNPCBlacklist.lua")
 load("Database/Corrections/QuestieQuestBlacklist.lua")
-env.QuestieCompat.LoadCorrections = noStatic
 load("Database/Corrections/QuestieCorrections.lua")
 -- Exercise the real pre-compilation startup path. Locale/UI work and waypoint
 -- optimization have separate tests; source loading and corrections remain real.
@@ -124,6 +118,16 @@ local initialize = compile('local QuestieInit, QuestieCorrections = QuestieLoade
     .. 'local coYield = coroutine.yield\n' .. fullLoader .. '\nreturn loadFullDatabase',
     "@QuestieInit full database loader")()
 run(initialize)
+equal(db.npcData[27575][db.npcKeys.name], "Lord Afrasastrasz", "Wyrmrest commander")
+equal(db.questData[12435][db.questKeys.name], "Report to Lord Afrasastrasz", "Wyrmrest report title")
+equal(db.questData[12435][db.questKeys.objectivesText][1],
+    "Speak with Lord Afrasastrasz at Wyrmrest Temple.", "Wyrmrest report objective")
+equal(db.questData[12372][db.questKeys.objectivesText][1],
+    "Afrasastrasz at Wyrmrest Temple has asked you to slay 3 Azure Dragons, slay 5 Azure Drakes, "
+    .. "and to destabilize the Azure Dragonshrine while riding a Wyrmrest Defender into battle.",
+    "Defending Wyrmrest Temple objective")
+equal(db.questData[24656][db.questKeys.objectives][6][1][1], 71522, "Alliance Pilfering Perfume spell")
+equal(db.questData[24541][db.questKeys.objectives][6][1][1], 71539, "Horde Pilfering Perfume spell")
 equal(db.questData[12541][db.questKeys.parentQuest], 0, "quest zero correction baked into base")
 equal(db.npcData[1][db.npcKeys.maxLevel], 80, "NPC max-level correction baked into base")
 equal(db.itemData[25][db.itemKeys.npcDrops][1], 19994, "item drop baked into base")

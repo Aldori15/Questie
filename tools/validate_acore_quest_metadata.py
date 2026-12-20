@@ -3576,7 +3576,6 @@ def build_lua_suggestions(mismatches, acore_metadata, constants):
 
     lines = [
         "-- Generated from AzerothCore quest_template and quest_template_addon metadata.",
-        "-- This fragment should be wrapped by the metadata generator into a QuestieCompat.RegisterCorrection module.",
         "",
     ]
 

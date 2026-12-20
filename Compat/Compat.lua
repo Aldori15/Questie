@@ -3,8 +3,6 @@ QuestieCompat = setmetatable({}, {__index = _G})
 
 ---@type QuestieLib
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
----@type QuestieDB
-local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
 ---@type ZoneDB
@@ -372,28 +370,6 @@ local townsfolk_texturemap = {
     ["Spirit Healer"] = "Interface\\Addons\\"..QuestieCompat.addonName.."\\Icons\\Raid-Icon-Rez.blp",
     ["Portal Trainer"] = "Interface\\Addons\\"..QuestieCompat.addonName.."\\Icons\\Vehicle-AllianceMagePortal.blp",
 }
-
-local correctionsRegistry = {}
-
-function QuestieCompat.RegisterCorrection(dbName, corrections)
-    correctionsRegistry[dbName] = correctionsRegistry[dbName] or {}
-    table.insert(correctionsRegistry[dbName], corrections)
-end
-
-function QuestieCompat.LoadCorrections(_LoadCorrections, validationTables)
-    for dbName in pairs(correctionsRegistry) do
-        local dbKeysReversed = QuestieDB[dbName:sub(1, -5).."KeysReversed"]
-        for i, corrections in ipairs(correctionsRegistry[dbName]) do
-            _LoadCorrections(dbName, corrections(), dbKeysReversed, validationTables)
-            correctionsRegistry[dbName][i] = nil
-        end
-        correctionsRegistry[dbName] = nil
-    end
-end
-
-function QuestieCompat.ReleaseCorrectionRegistries()
-    correctionsRegistry = {}
-end
 
 function QuestieCompat.Merge(target, source, override)
 	if type(target) ~= "table" then target = {} end

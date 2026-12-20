@@ -5,7 +5,6 @@
     <Script file="Timers.lua"/>
     <Script file="Calendar.lua"/>
     <Script file="ProtectedCall.lua"/>
-    <Script file="Corrections.lua"/>
     <Script file="FactionId.lua"/>
     <Script file="QuestTag.lua"/>
     <Script file="QuestReward.lua"/>
