@@ -44,11 +44,10 @@ local function setup()
         s.mapCalls = s.mapCalls + 1
     end
     module("MapIconVisibility").RefreshQuestIconVisibility = function() s.refreshes = s.refreshes + 1 end
-    module("QuestieTracker").Update = function(_, force)
-        equal(force, true, "button bypasses the normal layout throttle")
-        s.updates = s.updates + 1
+    module("QuestieTracker").QueueUpdate = function(mode)
+        equal(mode, "force", "button bypasses the normal layout throttle")
+        s.queued[#s.queued + 1] = function() s.updates = s.updates + 1 end
     end
-    module("QuestieCombatQueue").Queue = function(_, callback) s.queued[#s.queued + 1] = callback end
     module("TrackerFadeTicker").Unfade = function() s.unfades = s.unfades + 1 end
     module("TrackerFadeTicker").Fade = function() s.fades = s.fades + 1 end
     module("QuestieLib").AddonPath = "Interface\\AddOns\\Questie-335\\"

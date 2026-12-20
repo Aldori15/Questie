@@ -196,6 +196,9 @@ env.IsItemInRange = function(itemId)
 end
 env.GetItemInfo = function(itemId) return itemNames[itemId] end
 local queued, delayed, trackerUpdates = {}, {}, 0
+loader:ImportModule("QuestieTracker").QueueUpdate = function(mode)
+    queued[#queued + 1] = function() loader:ImportModule("QuestieTracker"):Update(mode == "force") end
+end
 loader:ImportModule("QuestieTracker").Update = function() trackerUpdates = trackerUpdates + 1 end
 loader:ImportModule("QuestieCombatQueue").Queue = function(_, callback) queued[#queued + 1] = callback end
 env.QuestieCompat.C_Timer.After = function(delay, callback)

@@ -20,8 +20,6 @@ local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
 local MapIconVisibility = QuestieLoader:ImportModule("MapIconVisibility")
 ---@type QuestieMap
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
----@type QuestieCombatQueue
-local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 ---@type QuestieLib
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 local TrackerData = QuestieLoader:ImportModule("TrackerData")
@@ -41,7 +39,7 @@ local tinsert = table.insert
 
 local function _RefreshFocus(previousFocus)
     MapIconVisibility.RefreshQuestIconVisibility(previousFocus)
-    QuestieCombatQueue:Queue(function() QuestieTracker:Update(true) end)
+    QuestieTracker.QueueUpdate("force")
 end
 
 -- Create local Quest Menu functions
@@ -99,9 +97,7 @@ TrackerMenu.minMaxQuestOption = function(menu, quest)
             func = function()
                 Questie.db.char.collapsedQuests[quest.Id] = false
 
-                QuestieCombatQueue:Queue(function()
-                    QuestieTracker:Update()
-                end)
+                QuestieTracker.QueueUpdate()
             end
         })
     else
@@ -110,9 +106,7 @@ TrackerMenu.minMaxQuestOption = function(menu, quest)
             func = function()
                 Questie.db.char.collapsedQuests[quest.Id] = true
 
-                QuestieCombatQueue:Queue(function()
-                    QuestieTracker:Update()
-                end)
+                QuestieTracker.QueueUpdate()
             end
         })
     end
@@ -189,7 +183,7 @@ TrackerMenu.addShowObjectivesOnMapOption = function(menu, quest, objective)
 
             if needHiddenUpdate then
                 QuestieQuest.ToggleQuestNotes(true)
-                QuestieCombatQueue:Queue(function() QuestieTracker:Update(true) end)
+                QuestieTracker.QueueUpdate("force")
             end
 
             TrackerUtils:ShowObjectiveOnMap(objective)
@@ -247,7 +241,7 @@ TrackerMenu.addShowQuestObjectivesOnMapOption = function(menu, quest)
 
             if needHiddenUpdate then
                 QuestieQuest.ToggleQuestNotes(true)
-                QuestieCombatQueue:Queue(function() QuestieTracker:Update(true) end)
+                QuestieTracker.QueueUpdate("force")
             end
             TrackerUtils:ShowQuestObjectivesOnMap(objectives)
         end

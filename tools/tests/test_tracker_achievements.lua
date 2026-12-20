@@ -77,7 +77,7 @@ local function setup(nativeIds, savedIds, options)
     local loader = env.QuestieLoader
     local l10n = loader:CreateModule("l10n")
     setmetatable(l10n, {__call = function(_, text) return text end})
-    loader:CreateModule("QuestieCombatQueue").Queue = function(_, callback) s.queued[#s.queued + 1] = callback end
+    loader:CreateModule("QuestieCombatQueue").Queue = function(_, callback) s.queued[#s.queued + 1] = callback; return true end
     loader:CreateModule("TrackerQuestTimers").HideBlizzardTimer = noop
     s.tracker = loader:ImportModule("QuestieTracker")
     -- Native Wrath can report membership through TRACKED_ACHIEVEMENT_UPDATE too.
@@ -111,11 +111,13 @@ local function setup(nativeIds, savedIds, options)
     loadModule("Modules/Tracker/TrackerAchievements.lua", env)
     loadModule("Modules/Tracker/QuestieTracker.lua", env)
     s.controller = loader:ImportModule("TrackerAchievements")
+    s.realUpdate = s.tracker.Update
     s.tracker.Update = function() s.updates = s.updates + 1 end
     if not options.skipHook then
         s.tracker:HookBaseTracker()
         s.tracker.started = true
-        s.timers, s.queued = {}, {} -- Discard the unrelated initial quest redraw.
+        while #s.queued > 0 do table.remove(s.queued, 1)() end
+        s.timers, s.updates = {}, 0 -- Discard the initial redraw after releasing its queue slot.
     end
     function s.settle()
         for _ = 1, 20 do
@@ -393,8 +395,16 @@ for _, disable in ipairs({"profile", "hooks"}) do
     s.env.AddTrackedAchievement(978)
     if disable == "profile" then s.env.Questie.db.profile.trackerEnabled = false
     else s.tracker:Unhook() end
+    -- Exercise the shared redraw's disabled guard before it can reach TrackerData.Refresh.
+    local countUpdate = s.tracker.Update
+    s.env.InCombatLockdown = function() return false end
+    s.env.GetTime = function() return 11 end
+    s.env.QuestieLoader:ImportModule("TrackerData").Refresh = function()
+        error("Disabled tracker started a layout")
+    end
+    s.tracker.Update = s.realUpdate
     s.settle()
-    equal(s.updates, 0, disable .. " disabling before queued work prevents a stale redraw")
+    s.tracker.Update = countUpdate
     equal(s.watched(978), true, disable .. " disabling preserves native watches")
     s.env.Questie.db.profile = {trackerEnabled = false}
     s.env.AddTrackedAchievement(979)

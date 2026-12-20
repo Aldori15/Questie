@@ -53,7 +53,7 @@ local function setup()
     module("MapIconVisibility").RefreshQuestIconVisibility = noop
     module("QuestieTooltips").RemoveQuest = noop
     module("QuestieCombatQueue").Queue = function(_, callback) callback() end
-    module("QuestieTracker").Update, module("QuestieTracker").RemoveQuest = noop, noop
+    module("QuestieTracker").QueueUpdate, module("QuestieTracker").RemoveQuest = noop, noop
     module("CommsVisibility").ScheduleSnapshot = noop
     module("AutoRoute").ScheduleUpdate = noop
     module("AvailableQuests").RemoveQuest = function(_, callback) if callback then callback() end end
