@@ -95,6 +95,18 @@ env.trackerMarginLeft, env.trackerMarginRight = 2, 2
 env.lastTrackerUpdate, env.isFirstRun = 0, false
 env.trackerBaseFrame = {IsShown = function() return false end}
 env.QuestieCombatQueue = {Queue = function(_, fn) fn() end}
+local retry
+env.C_Timer.NewTimer = function(delay, callback)
+    assert(not retry, "only one redraw timer may be pending")
+    retry = {delay = delay, callback = callback, Cancel = function() retry = nil end}
+    return retry
+end
+local function fireRetry()
+    local timer = assert(retry)
+    retry = nil
+    clock = clock + timer.delay
+    timer.callback()
+end
 local source = read("Modules/Tracker/QuestieTracker.lua")
 run(assert(source:match("(local layoutRevision.-)\nfunction QuestieTracker:UpdateFormatting")))
 local function check() clock = clock + 1; tracker:UpdateFromQuestLog() end
@@ -185,6 +197,45 @@ equal(layouts, oldLayouts + 1, "restored tracker skips unchanged events")
 -- Real event coalescing must retain force priority and allow the next update to queue.
 local queue, requests = {}, {}
 env.QuestieCombatQueue.Queue = function(_, fn) queue[#queue + 1] = fn; return true end
+-- No later event should be needed to recover a throttled request.
+tracker:Update(true)
+before = layouts
+clock = clock + 0.05
+tracker.QueueUpdate()
+table.remove(queue, 1)()
+assert(math.abs(retry.delay - 0.05) < 0.0001, "retry waits only for the remaining window")
+tracker:UpdateFromQuestLog()
+fireRetry()
+equal(layouts, before + 1, "full redraw survives a later log check")
+tracker:UpdateFromQuestLog()
+fireRetry()
+equal(layouts, before + 1, "log-only retry skips an unchanged layout")
+
+tracker:Update(true)
+tracker:UpdateFromQuestLog()
+tracker:Update()
+before = layouts
+combat = true
+fireRetry()
+equal(layouts, before, "timer cannot draw in combat")
+tracker.QueueUpdate("log")
+equal(#queue, 1, "combat retry and log check merge")
+combat = false
+table.remove(queue, 1)()
+equal(layouts, before + 1, "combat retry retains upgraded full redraw")
+
+tracker:Update()
+assert(retry)
+tracker:Update(true)
+equal(retry, nil, "forced layout cancels the retry")
+tracker:Update()
+tracker.QueueUpdate("force")
+fireRetry()
+equal(#queue, 1, "retry merges with a pending forced update")
+equal(layouts, before + 2, "timer leaves the forced update to the queue")
+table.remove(queue, 1)()
+equal(layouts, before + 3, "queued force runs once")
+
 local oldUpdate, oldCheck = tracker.Update, tracker.UpdateFromQuestLog
 tracker.Update = function(_, force) requests[#requests + 1] = force and "forced" or "explicit" end
 tracker.UpdateFromQuestLog = function() requests[#requests + 1] = "check" end

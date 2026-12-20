@@ -678,13 +678,42 @@ end
 
 -- Only a completed layout is current. Explicit requests invalidate before throttling.
 local layoutRevision
+local pendingUpdate
+local throttleTimer, throttledLogOnly
+
+local function RetryThrottledUpdate()
+    local logOnly = throttledLogOnly
+    throttleTimer, throttledLogOnly = nil, nil
+    if InCombatLockdown() or pendingUpdate then
+        QuestieTracker.QueueUpdate(logOnly and "log" or nil)
+    elseif logOnly then
+        QuestieTracker:UpdateFromQuestLog()
+    else
+        QuestieTracker:Update()
+    end
+end
 
 local function _Update(self, force, onlyIfChanged)
     if not onlyIfChanged then layoutRevision = nil end
-    -- Prevents calling the tracker too often, especially when the QuestieCombatQueue empties after combat ends
+    if not QuestieTracker.started or InCombatLockdown() then return end
+
     local now = GetTime()
-    if (not QuestieTracker.started) or InCombatLockdown() or ((not force) and (now - lastTrackerUpdate) < 0.1) then
+    local remaining = lastTrackerUpdate + 0.1 - now
+    if not force and remaining > 0 then
+        if not throttleTimer then
+            throttledLogOnly = onlyIfChanged
+            throttleTimer = C_Timer.NewTimer(remaining, RetryThrottledUpdate)
+        elseif not onlyIfChanged then
+            throttledLogOnly = false
+        end
         return
+    end
+
+    -- A refresh reaching the layout now also satisfies the pending retry.
+    if throttleTimer then
+        throttleTimer:Cancel()
+        onlyIfChanged = onlyIfChanged and throttledLogOnly
+        throttleTimer, throttledLogOnly = nil, nil
     end
 
     -- Tracker has started but not enabled, hide the frames
@@ -1560,8 +1589,6 @@ end
 function QuestieTracker:UpdateFromQuestLog()
     _Update(self, false, true)
 end
-
-local pendingUpdate
 
 local function RunQueuedUpdate()
     local mode = pendingUpdate
