@@ -200,6 +200,7 @@ Modules\Journey\JourneyEntityData.lua
 Modules\Journey\QuestieSearchResults.lua
 Modules\Journey\JourneyBrowser.lua
 Modules\Journey\JourneyList.lua
+Modules\Journey\JourneyHints.lua
 Modules\Journey\JourneyWindow.lua
 
 # Tracker

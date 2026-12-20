@@ -261,6 +261,13 @@ local function CloseFullscreenWorldMap()
     end
 end
 
+function WorldMapButton.OpenJourney()
+    local uiMapId = QuestieCompat.GetCurrentUiMapID()
+    local ok, areaId = pcall(ZoneDB.GetAreaIdByUiMapId, ZoneDB, uiMapId)
+    CloseFullscreenWorldMap()
+    QuestieJourney:OpenZone(ok and areaId or nil)
+end
+
 QuestieWorldMapButtonMixin = {
     OnLoad = function() end,
     OnHide = function() end,
@@ -280,10 +287,7 @@ QuestieWorldMapButtonMixin = {
                 return
             end
 
-            local uiMapId = QuestieCompat.GetCurrentUiMapID()
-            local ok, areaId = pcall(ZoneDB.GetAreaIdByUiMapId, ZoneDB, uiMapId)
-            CloseFullscreenWorldMap()
-            QuestieJourney:OpenZone(ok and areaId or nil)
+            WorldMapButton.OpenJourney()
         elseif button == "RightButton" then
             if IsControlKeyDown() then
                 MapIconVisibility.ToggleMapIcons(false)

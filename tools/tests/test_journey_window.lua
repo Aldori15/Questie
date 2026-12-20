@@ -33,6 +33,13 @@ env.GameTooltip = {GetOwner = noop}
 
 local methods = {}
 function methods:SetScript(key, callback) self.scripts[key] = callback end
+function methods:HookScript(key, callback)
+    local original = self.scripts[key]
+    self.scripts[key] = function(...)
+        if original then original(...) end
+        callback(...)
+    end
+end
 function methods:GetScript(key) return self.scripts[key] end
 function methods:Fire(key, ...) if self.scripts[key] then self.scripts[key](self, ...) end end
 function methods:GetParent() return self.parent end
@@ -125,7 +132,7 @@ modules.JourneyEntityData.Color = function() return 1, 1, 1 end
 
 assert(loadfile("Modules/Map/InstanceLocations.lua", "t", env))()
 assert(loadfile("Database/Zones/zoneDB.lua", "t", env))()
-for _, file in ipairs({"QuestieJourney", "QuestieJourneyUtils", "JourneyBrowser", "JourneyList", "JourneyWindow"}) do
+for _, file in ipairs({"QuestieJourney", "QuestieJourneyUtils", "JourneyBrowser", "JourneyList", "JourneyHints", "JourneyWindow"}) do
     assert(loadfile("Modules/Journey/" .. file .. ".lua", "t", env))()
 end
 do
@@ -529,4 +536,127 @@ end
 journey:HideJourneyWindow()
 equal(window:IsShown(), false, "Journey closes through its normal entry point")
 equal(window:GetScript("OnUpdate"), nil, "closing removes the background job")
+do
+    local hints, hint = modules.JourneyHints, modules.TutorialHint
+    local global = env.Questie.db.global
+    local minimap, map, choice = create("Button"), create("Button"), create("Frame")
+    env.QuestieTutorialChooseObjectiveType = choice
+    env.Questie.minimapConfigIcon = {GetMinimapButton = function() return minimap end}
+    env.Questie.WorldMap = {Button = map}
+    methods.IsVisible = methods.IsShown
+    function methods:UnregisterAllEvents() self.event = nil end
+    local shown, accept, skip
+    function hint.Hide() shown, accept, skip = nil, nil, nil end
+    function hint.Show(anchor, text, side, gotIt, dismiss)
+        assert(anchor:IsVisible() and text and not env.combat)
+        shown, accept, skip = anchor, gotIt, dismiss
+        return true
+    end
+    map:Hide()
+    global.journeyHint = "entry"
+    hints.Initialize()
+    local events = native[#native]
+    assert(not shown, "objective selection takes priority")
+    choice:Hide()
+    equal(shown, minimap, "minimap entry")
+    minimap:Hide()
+    assert(not shown)
+    map:Show()
+    equal(shown, map, "world map fallback")
+    skip()
+    map:Hide()
+    minimap:Show()
+    hints.Initialize()
+    assert(not shown and global.journeyHint == "done" and not events.event)
+
+    hints.Replay()
+    equal(shown, minimap, "replay after skip")
+    accept()
+    drain(window)
+    equal(shown, FindButton("Quests"), "zone step")
+    shown:Fire("OnClick")
+    equal(shown, search, "search step")
+    window:Hide()
+    assert(not shown and global.journeyHint == "search")
+    journey:Show()
+    equal(shown, search, "resume on reopening")
+    search:Fire("OnEditFocusGained")
+    equal(shown, FindButton("+"), "search focus advances")
+    shown:Fire("OnClick")
+    drain(window)
+    equal(global.journeyHint, "categories", "overview opened")
+    equal(shown, assert(FindRow("group:5")), "point at the Dungeons row")
+    local list = scroll:GetParent()
+    local height = list:GetHeight()
+    list:SetHeight(175)
+    list:Fire("OnSizeChanged")
+    scroll:SetValue(1)
+    equal(shown, assert(FindRow("group:5")), "follow the category when its row changes")
+    scroll:SetValue(99)
+    assert(not shown, "never point at a recycled row after Dungeons scrolls out")
+    scroll:SetValue(0)
+    list:SetHeight(height)
+    list:Fire("OnSizeChanged")
+    equal(shown, assert(FindRow("group:5")), "restore the category hint on scrolling back")
+    shown:Fire("OnClick")
+    drain(window)
+    equal(global.journeyHint, "dungeon", "dungeons opened")
+    equal(shown, assert(FindRow("zone:206")), "point at the first dungeon row")
+    shown:Fire("OnClick")
+    drain(window)
+    equal(shown, FindButton("My Journey"), "dungeon selected")
+    shown:Fire("OnClick")
+    equal(shown, FindButton("Questie Options"), "history opened")
+    modules.QuestieOptions.OpenConfigWindow = noop
+    shown:Fire("OnClick")
+    assert(not shown and global.journeyHint == "done" and not events.event)
+    hints.Replay()
+    journey:OpenZone()
+    env.combat = true
+    hint.Hide()
+    events:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+    assert(not shown)
+    env.combat = false
+    events:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+    equal(shown, FindButton("Quests"), "resume after combat")
+    accept()
+    accept()
+    accept()
+    drain(window)
+    equal(global.journeyHint, "categories", "Got it opens Overview")
+    accept()
+    drain(window)
+    equal(global.journeyHint, "dungeon", "Got it opens Dungeons")
+    window:Hide()
+    hints.Initialize()
+    journey:OpenZone(12)
+    equal(global.journeyHint, "dungeon", "returning in another zone preserves the dungeon step")
+    equal(shown, FindButton("+"), "resume prompt points to navigation")
+    accept()
+    drain(window)
+    assert(FindRow("zone:206"), "resume restores the dungeon directory")
+    equal(global.journeyHint, "dungeon", "resume does not acknowledge the pending step")
+    accept()
+    accept()
+    accept()
+    assert(not shown and global.journeyHint == "done")
+
+    window:Hide()
+    minimap:Hide()
+    map:Show()
+    local openedMap
+    modules.WorldMapButton.OpenJourney = function()
+        openedMap = true
+        map:Hide()
+        journey:OpenZone(12)
+    end
+    hints.Replay()
+    accept()
+    assert(openedMap and global.journeyHint == "zone")
+    skip()
+    window:Hide()
+    hints.Replay()
+    assert(window:IsShown() and global.journeyHint == "zone", "replay without either map button")
+    skip()
+end
 print("Journey window regressions passed (navigation, combat, pooled rows, search cancellation and saved history)")

@@ -168,6 +168,15 @@ function JourneyList.Create(parent, onClick)
             end
         end
         for index = count + 1, #frames do frames[index]:Hide() end
+        if list.onRowsChanged then list.onRowsChanged() end
+    end
+
+    function list:GetVisibleRow(key)
+        for _, row in ipairs(frames) do
+            if row:IsShown() and row.data and (not key or row.data.key == key) then
+                return row
+            end
+        end
     end
 
     function list:SetRows(newRows, selectedKey, scroll)

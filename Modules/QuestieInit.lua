@@ -482,6 +482,7 @@ QuestieInit.Stages[3] = function() -- run as a coroutine
 
     if startupFailed then return end
     Questie.started = true
+    QuestieLoader:ImportModule("JourneyHints").Initialize()
     QuestieQuest:ResumeLootedSpawns()
     AutoRoute.RestoreSavedWaypoint()
     AutoRoute.PruneRoute()

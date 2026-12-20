@@ -121,7 +121,9 @@ equal(env.QuestieConfigFrame, nil, "no legacy settings frame is published")
 equal(next(env.UISpecialFrames), nil, "controller does not register an obsolete Escape frame")
 equal(options.OpenOldConfigWindow, nil, "obsolete settings command method is absent")
 
-local instant = registered.args.general_tab.args.interface_options_group.args.instantQuest
+local interface = registered.args.general_tab.args.interface_options_group.args
+equal(interface.replayJourneyTutorial.width, 1.2, "compact tutorial button in Interface Options")
+local instant = interface.instantQuest
 local nameplate = registered.args.nameplate_tab.args.nameplate_options_group.args.nameplateEnabled
 local unexplored = registered.args.icons_tab.args.map_settings_group.args.hideUnexploredMapIconsToggle
 local advanced = registered.args.advanced_tab.args

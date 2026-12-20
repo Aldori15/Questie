@@ -296,6 +296,7 @@ function QuestieOptionsDefaults:Load()
         global = {
             questieLocale = 'enUS',
             questieLocaleDiff = false,
+            journeyHint = "entry",
             journeyKeybindDefaultApplied = false,
         }
     }
