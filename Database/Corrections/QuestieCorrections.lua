@@ -37,7 +37,6 @@ end
 
 -- Both fresh and cached databases need the current faction and event data.
 function QuestieCorrections:MinimalInit()
-    self.killCreditObjectiveFirst = QuestRuntimeCorrections.killCreditObjectiveFirst
     self.questTooltipHints = QuestRuntimeCorrections.questTooltipHints
     self.objectiveTooltipHints = QuestRuntimeCorrections.objectiveTooltipHints
     self.triggerEndTooltipTargets = QuestieDB.questEventTooltipTargets or {}

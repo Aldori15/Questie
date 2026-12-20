@@ -9141,6 +9141,20 @@ return {
 }]====],
 }
 
+-- Grouped kill credits occupying the first AzerothCore objective slot.
+QuestieDB.killCreditObjectiveFirst = {
+    [10503] = true,
+    [11153] = true,
+    [12100] = true,
+    [12546] = true,
+    [12561] = true,
+    [12762] = true,
+    [12779] = true,
+    [12919] = true,
+    [13374] = true,
+    [13381] = true,
+}
+
 -- Event actors verified against current AC scripts.
 QuestieDB.questEventTooltipTargets = {
     [155] = {[1]={[1]="monster",[2]=467}},

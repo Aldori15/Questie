@@ -2333,7 +2333,7 @@ function QuestieDB.GetQuest(questId) -- /dump QuestieDB.GetQuest(867)
                 ---@type KillObjective
                 local killCreditObjective = _CreateKillCreditObjective(creditObjective)
 
-                if QuestieCorrections.killCreditObjectiveFirst[questId] then
+                if QuestieDB.killCreditObjectiveFirst and QuestieDB.killCreditObjectiveFirst[questId] then
                     tinsert(QO.ObjectiveData, 1, killCreditObjective)
                 else
                     tinsert(QO.ObjectiveData, killCreditObjective)

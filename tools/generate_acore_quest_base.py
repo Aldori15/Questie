@@ -422,6 +422,24 @@ def build_prev_quest_handoffs(source, records, candidates, excluded=()):
     return result
 
 
+def build_kill_credit_first(source, records):
+    """Restore a leading NPC slot moved into Questie's grouped credit category."""
+    result = []
+    for quest_id, row in records.items():
+        objectives = row.get("s:objectives") or {}
+        credits = objectives.get("n:5") or {}
+        if len(credits) != 1 or not (objectives.get("n:1") or objectives.get("n:3")):
+            continue
+        # Normalization separates NPCs from objects and loses their relative order.
+        slots = source.get(quest_id, {}).get("s:objectives") or {}
+        if slots.get("n:2") or objectives.get("n:2"):
+            continue
+        first = slots.get("n:1", {}).get("n:1", {}).get("n:1")
+        if first and credits["n:1"]["n:2"] == first:
+            result.append(quest_id)
+    return sorted(result)
+
+
 def apply_spell_credit_icons(records, packet):
     for proof in packet.get("spellCreditIcons", ()):
         row = records.get(proof["questId"], {})
@@ -469,7 +487,7 @@ def compact_guide_labels(row):
 
 
 def write_stream(stream, records, starter_selections=None, event_tooltips=None, optional_objectives=None,
-                 display_chain_links=None, group_prerequisite_alternatives=None):
+                 display_chain_links=None, group_prerequisite_alternatives=None, kill_credit_first=()):
     stream.write('-- Generated from AzerothCore source and explicit Questie compatibility data.\n')
     stream.write('-- Generator: tools/generate_acore_quest_base.py\n')
     stream.write('local QuestieDB = QuestieLoader:ImportModule("QuestieDB")\n\nQuestieDB.questKeys = {\n')
@@ -480,6 +498,12 @@ def write_stream(stream, records, starter_selections=None, event_tooltips=None, 
     for quest_id, row in sorted(records.items()):
         writer.write(f'[{quest_id}]={row_to_lua(compact_guide_labels(row), KEYS)},\n')
     writer.finish()
+    if kill_credit_first:
+        stream.write('\n-- Grouped kill credits occupying the first AzerothCore objective slot.\n')
+        stream.write('QuestieDB.killCreditObjectiveFirst = {\n')
+        for quest_id in kill_credit_first:
+            stream.write(f'    [{quest_id}] = true,\n')
+        stream.write('}\n')
     if event_tooltips is not None:
         stream.write('\n-- Event actors verified against current AC scripts.\n')
         stream.write('QuestieDB.questEventTooltipTargets = {\n')
@@ -515,7 +539,7 @@ def write_stream(stream, records, starter_selections=None, event_tooltips=None, 
 
 
 def candidate_size(records, starter_selections=None, event_tooltips=None, optional_objectives=None,
-                   display_chain_links=None, group_prerequisite_alternatives=None):
+                   display_chain_links=None, group_prerequisite_alternatives=None, kill_credit_first=()):
     class ByteCounter:
         size = 0
 
@@ -523,7 +547,7 @@ def candidate_size(records, starter_selections=None, event_tooltips=None, option
             self.size += len(value.encode("utf-8"))
     counter = ByteCounter()
     write_stream(counter, records, starter_selections, event_tooltips, optional_objectives, display_chain_links,
-                 group_prerequisite_alternatives)
+                 group_prerequisite_alternatives, kill_credit_first)
     return counter.size
 
 
@@ -600,6 +624,7 @@ def main(argv=None):
                             saved.get("objectiveSpellSources"))
     extra = saved.get("questGuides", {}).get("extra", {})
     apply_spell_credit_icons(records, extra)
+    kill_credit_first = build_kill_credit_first(model, records)
     optional_objectives = build_optional_extra_objectives(records, extra)
     event_tooltips = {int(key): actors for key, actors in saved.get("objectiveEventSources", {}).items()}
     starter_selections = build_starter_selections(model, records, saved.get("starterTeams", {}),
@@ -629,7 +654,7 @@ def main(argv=None):
         ids = [row["questId"] for row in comparison["differences"][:20]]
         raise ValueError(f"Quest candidate differs from baseline ({comparison['changedRecords']} records; IDs {ids}); no candidate or manifest published")
     if candidate_size(records, starter_selections, event_tooltips, optional_objectives, display_chain_links,
-                      group_prerequisite_alternatives) > manifest["limits"]["maxOutputBytes"]:
+                      group_prerequisite_alternatives, kill_credit_first) > manifest["limits"]["maxOutputBytes"]:
         raise ValueError("Quest candidate exceeds its baseline size budget")
     if audit.source_signature(source, spell, args.spell_table, tool_candidates, creature_sql, area_group_dbc) != signature:
         raise ValueError("Quest source inputs changed during generation")
@@ -641,6 +666,7 @@ def main(argv=None):
                "parityScope": "shared quest rows; faction selections require runtime snapshot review",
                 "factionStarterQuests": starter_ids, "factionChainQuests": sorted(chain_selections["Alliance"]),
                 "displayChainQuests": sorted(display_chain_links),
+                "killCreditObjectiveFirst": kill_credit_first,
                 "alternateGroupPrerequisiteQuests": sorted(group_prerequisite_alternatives),
                 "optionalTravelQuests": sorted(optional_objectives)}
     if args.command == "bootstrap":
@@ -657,7 +683,7 @@ def main(argv=None):
             candidate = directory / "acoreQuestDB.lua"
             with candidate.open("w", encoding="utf-8", newline="\n") as stream:
                 write_stream(stream, records, starter_selections, event_tooltips, optional_objectives,
-                             display_chain_links, group_prerequisite_alternatives)
+                             display_chain_links, group_prerequisite_alternatives, kill_credit_first)
             if candidate.stat().st_size > manifest["limits"]["maxOutputBytes"]:
                 raise ValueError("Serialized quest candidate exceeds size budget")
             shared.write_json(report, {"sourceInputs": signature, "manifestSha256": manifest_sha,

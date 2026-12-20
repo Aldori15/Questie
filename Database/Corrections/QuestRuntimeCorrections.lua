@@ -3,17 +3,6 @@ local QuestRuntimeCorrections = QuestieLoader:CreateModule("QuestRuntimeCorrecti
 
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 
--- These grouped credits precede regular objectives in AzerothCore's quest slots.
-QuestRuntimeCorrections.killCreditObjectiveFirst = {
-    [10503] = true, -- The Bladespire Threat
-    [12100] = true, -- Containing the Rot
-    [12546] = true, -- Reclamation
-    [12561] = true, -- An Issue of Trust
-    [12762] = true, -- Power of the Great Ones
-    [12779] = true, -- An End To All Things...
-    [12919] = true, -- The Storm King's Vengeance
-}
-
 QuestRuntimeCorrections.questTooltipHints = {
     [6681] = "Speak to the npc and select \"<Take the letter>\", then read the letter to start the quest.",
     [9212] = "Inside the Amani Catacombs.  Entrances to the NW and NE.",

@@ -142,7 +142,6 @@ modules.QuestieDB.scriptedSpawnSources = nil
 ok, failure = pcall(apply)
 assert(not ok and tostring(failure):find("regenerate acoreNpcDB.lua", 1, true), "missing scripted spawn sources went unnoticed")
 local helpers = modules.QuestieCorrections
-assert(helpers.killCreditObjectiveFirst == modules.QuestRuntimeCorrections.killCreditObjectiveFirst)
 assert(helpers.triggerEndTooltipTargets[155][1][1] == "monster"
     and helpers.triggerEndTooltipTargets[155][1][2] == 467
     and helpers.triggerEndTooltipTargets[8149][1][1] == "object"

@@ -563,7 +563,7 @@ for _, entry in ipairs({{1141, 12238, 148, 35.71, 44.68}, {1579, 6717, 148, 35.7
     env.QuestieCompat.HBD.GetWorldDistance = function(_, _, x, y, a, b) return math.abs(a - x) + math.abs(b - y) end
     modules.QuestieLib.GetEffectiveQuestLevel = function() return 70, 70 end
     modules.ZoneDB.zoneIDs = {ICECROWN = 210}
-    modules.QuestieCorrections = {hiddenQuests = {}, killCreditObjectiveFirst = {},
+    modules.QuestieCorrections = {hiddenQuests = {},
         triggerEndTooltipTargets = {}, questItemBlacklist = {}, questNPCBlacklist = {}}
     assert(loadfile("Database/QuestieDB.lua", "t", env))()
     assert(loadfile("Database/questDB.lua", "t", env))()

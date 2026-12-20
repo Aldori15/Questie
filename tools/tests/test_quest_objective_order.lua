@@ -133,9 +133,7 @@ for _, kind in ipairs(kinds) do
 end
 roundTrip(mixed, "mixed synthetic quest")
 local corrections = modules.QuestieCorrections
-loadModule("Database/Corrections/QuestRuntimeCorrections.lua")
 corrections.hiddenQuests = {}
-corrections.killCreditObjectiveFirst = modules.QuestRuntimeCorrections.killCreditObjectiveFirst
 corrections.triggerEndTooltipTargets, corrections.questNPCBlacklist = {}, {}
 modules.QuestieLib.GetEffectiveQuestLevel = function() return 36, 32 end
 modules.QuestieLib.GetFullObjectiveText = function(value) return value end
@@ -159,10 +157,14 @@ db.GetItem = function() return nil end
 db.QueryQuest = function(id) return rows[id] end
 db.QueryQuestSingle = function(id, key) return rows[id] and rows[id][db.questKeys[key]] end
 db.QuestPointers = rows
-for id, root in pairs({[10503] = 19995, [12100] = 26874, [12546] = 28271, [12561] = 28101,
-    [12762] = 28078, [12779] = 29150, [12919] = 29943}) do
+for id, root in pairs({[10503] = 19995, [11153] = 23755, [12100] = 26874, [12546] = 28271, [12561] = 28101,
+    [12762] = 28078, [12779] = 29150, [12919] = 29943,
+    [13374] = 32399, [13381] = 32399}) do
     equal(db.GetQuest(id).ObjectiveData[1].RootId, root, "first grouped credit " .. id)
 end
+equal(db.GetQuest(11153).ObjectiveData[2].Id, 23771, "cannons after pirates")
+equal(db.GetQuest(12052).ObjectiveData[1].Id, 26578, "Mistress before harpies")
+equal(db.GetQuest(12052).ObjectiveData[2].RootId, 26577, "harpies stay second")
 equal(db.GetQuest(9935).ObjectiveData[1].Id, 18391, "normal objective before grouped credit")
 equal(db.GetQuest(503).ObjectiveData[1].Id, 3704, "item before event")
 equal(db.GetQuest(5088).ObjectiveData[1].Id, 12925, "single item")
