@@ -100,9 +100,9 @@ for _, name in ipairs({"ItemRuntimeCorrections", "NPCRuntimeCorrections",
 end
 -- Runtime helper behavior is covered by test_runtime_corrections.lua.
 modules.QuestRuntimeCorrections.LoadEventTooltipTargets = empty
-load("Database/Corrections/QuestieItemBlacklist.lua")
-load("Database/Corrections/QuestieNPCBlacklist.lua")
-load("Database/Corrections/QuestieQuestBlacklist.lua")
+load("Database/Blacklists/QuestieItemBlacklist.lua")
+load("Database/Blacklists/QuestieNPCBlacklist.lua")
+load("Database/Blacklists/QuestieQuestBlacklist.lua")
 load("Database/Corrections/QuestieCorrections.lua")
 -- Exercise the real pre-compilation startup path. Locale/UI work and waypoint
 -- optimization have separate tests; source loading and corrections remain real.
@@ -154,8 +154,8 @@ equal(inactive[3861], "HIDE_ON_MAP", "CLUCK! remains searchable")
 equal(inactive[13440], true, "Midsummer quest hidden outside event")
 equal(inactive[11517], true, "Sun's Reach phase controls Nasuun")
 equal(inactive[9319], true, "disabled Midsummer quest remains hidden")
-load("Database/Corrections/QuestieEventQuests.lua")
-load("Database/Corrections/QuestieEvent.lua")
+load("Database/Events/QuestieEventQuests.lua")
+load("Database/Events/QuestieEvent.lua")
 local event = modules.QuestieEvent
 local registrations = event.GetServerQuestRegistrations()
 local registered = {}

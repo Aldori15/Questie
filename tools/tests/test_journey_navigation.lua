@@ -85,7 +85,7 @@ module("QuestieJourneyUtils").Spacer = noop
 module("QuestieOptionsEngine").StyleActionButton = noop
 module("QuestieServerProgress").AddQuestDetails = noop
 module("QuestieCorrections").hiddenQuests = {}
-loadModule("Database/Corrections/QuestieItemBlacklist.lua")
+loadModule("Database/Blacklists/QuestieItemBlacklist.lua")
 module("QuestieCorrections").questItemBlacklist = module("QuestieItemBlacklist"):Load()
 module("QuestieReputation").GetReputationReward = noop
 local journey = module("QuestieJourney")

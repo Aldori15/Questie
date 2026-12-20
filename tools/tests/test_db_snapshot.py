@@ -134,8 +134,8 @@ class SnapshotComparisonTests(unittest.TestCase):
             self.assertIn(f"Database/AzerothCore/acore{kind}DB.lua", paths)
         self.assertNotIn("Database/AzerothCore/AzerothCoreQuestCorrections.lua", paths)
         self.assertNotIn("Database/Corrections/Automatic/itemStartFixes.lua", paths)
-        self.assertLess(paths.index("Database/Corrections/QuestieEventQuests.lua"),
-                        paths.index("Database/Corrections/QuestieEvent.lua"))
+        self.assertLess(paths.index("Database/Events/QuestieEventQuests.lua"),
+                        paths.index("Database/Events/QuestieEvent.lua"))
         self.assertIn("Modules/QuestieInit.lua", dependencies)
         self.assertNotIn("Database/compiler.lua", paths)
 

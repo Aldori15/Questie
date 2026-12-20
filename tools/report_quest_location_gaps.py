@@ -224,7 +224,7 @@ def main(argv=None):
     for kind in ("quest", "npc", "object", "item"):
         parser.add_argument("--" + kind + "-db", type=Path,
                             default=ROOT / "Database/AzerothCore" / ("acore" + kind.title() + "DB.lua"))
-    parser.add_argument("--blacklist", type=Path, default=ROOT / "Database/Corrections/QuestieQuestBlacklist.lua")
+    parser.add_argument("--blacklist", type=Path, default=ROOT / "Database/Blacklists/QuestieQuestBlacklist.lua")
     parser.add_argument("--npc-source-cache", type=Path)
     parser.add_argument("--quest-source-cache", type=Path)
     parser.add_argument("--report", type=Path, default=ROOT / "tools/reports/quest-location-coverage.json")

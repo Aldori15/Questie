@@ -106,7 +106,7 @@ def compare(before, merged, current, hidden):
 
 def main():
     lua = snapshot.lua_executable()
-    blacklist = parse_blacklist_entries((ROOT / "Database/Corrections/QuestieQuestBlacklist.lua").read_text(
+    blacklist = parse_blacklist_entries((ROOT / "Database/Blacklists/QuestieQuestBlacklist.lua").read_text(
         encoding="utf-8-sig"))
     hidden = {int(q) for q, v in blacklist.items() if v is True or
               isinstance(v, str) and is_fully_blacklisted_in_wotlk(v)}

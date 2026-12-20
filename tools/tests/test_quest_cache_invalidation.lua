@@ -144,8 +144,8 @@ modules.NPCRuntimeCorrections = {LoadDarkmoonFixes = function(_, location)
     return {[npcId] = {[n.spawns] = {[location == 0 and 215 or 12] = {{50 + location, 60}}}},
         [99] = {[n.spawns] = {[12] = {{30, 40}}}}}
 end}
-loadModule("Database/Corrections/QuestieEventQuests.lua")
-loadModule("Database/Corrections/QuestieEvent.lua")
+loadModule("Database/Events/QuestieEventQuests.lua")
+loadModule("Database/Events/QuestieEvent.lua")
 local event = modules.QuestieEvent
 
 -- Load the unmodified guard used by asynchronous objective drawing.
@@ -265,7 +265,7 @@ end
 env.Questie.db.profile.objectiveFilterDistance = 0
 env.Questie.db.profile.hideUntrackedQuestsMapIcons = true
 modules.QuestieCorrections.questNPCBlacklist = {}
-loadModule("Database/Corrections/QuestieItemBlacklist.lua")
+loadModule("Database/Blacklists/QuestieItemBlacklist.lua")
 modules.QuestieCorrections.questItemBlacklist = modules.QuestieItemBlacklist:Load()
 modules.QuestieLib.ColorWheel = function() return {} end
 modules.QuestieLib.Euclid = function(_, _, _, x, y) return x + y end

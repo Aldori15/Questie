@@ -1516,7 +1516,7 @@ env.unpack = table.unpack
 env.Questie.Colorize = function(_, text) return text end
 assert(loadfile("Localization/l10n.lua", "t", env))()
 assert(loadfile("Localization/Translations/ServerProgress.lua", "t", env))()
-assert(loadfile("Database/Corrections/QuestieQuestBlacklist.lua", "t", env))()
+assert(loadfile("Database/Blacklists/QuestieQuestBlacklist.lua", "t", env))()
 modules.QuestieJourneyUtils = {GetZoneName = function(_, id) return "Zone " .. id end}
 assert(loadfile("Modules/Network/QuestieServerProgress.lua", "t", env))()
 local progress = modules.QuestieServerProgress
@@ -1687,8 +1687,8 @@ do
     env.strsplit = function(_, value) return value:match("(%d+)/(%d+)") end
     env.Questie.db.profile.announceWorldEvents = false
     event.private = {}
-    assert(loadfile("Database/Corrections/QuestieEventQuests.lua", "t", env))()
-    assert(loadfile("Database/Corrections/QuestieEvent.lua", "t", env))()
+    assert(loadfile("Database/Events/QuestieEventQuests.lua", "t", env))()
+    assert(loadfile("Database/Events/QuestieEvent.lua", "t", env))()
     event.eventQuests = {}
     env.date = function() return "26" end
     event:Load(false)
@@ -1710,8 +1710,8 @@ do
     env.CalendarGetHolidayInfo = function() return "Feast of Winter Veil", "", "" end
     s.modules.l10n = setmetatable({}, {__call = function(_, value) return value end})
     event.private = {}
-    assert(loadfile("Database/Corrections/QuestieEventQuests.lua", "t", env))()
-    assert(loadfile("Database/Corrections/QuestieEvent.lua", "t", env))()
+    assert(loadfile("Database/Events/QuestieEventQuests.lua", "t", env))()
+    assert(loadfile("Database/Events/QuestieEvent.lua", "t", env))()
     event.eventQuests = {}
     db.seasonalVendorEvents = {[13418] = {2}, [14844] = {3, 4, 5}}
     db.npcKeys = {spawns = 7, waypoints = 8}
@@ -1739,8 +1739,8 @@ do
     local event = s.modules.QuestieEvent
     local corrections = s.modules.QuestieCorrections
     event.private = {}
-    assert(loadfile("Database/Corrections/QuestieEventQuests.lua", "t", s.env))()
-    assert(loadfile("Database/Corrections/QuestieEvent.lua", "t", s.env))()
+    assert(loadfile("Database/Events/QuestieEventQuests.lua", "t", s.env))()
+    assert(loadfile("Database/Events/QuestieEvent.lua", "t", s.env))()
     local ids = {25444, 25445, 25446, 25461, 25470, 25480, 25495}
     for _, id in ipairs(ids) do db.questData[id] = true end
     db.questData[999] = true

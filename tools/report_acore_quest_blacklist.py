@@ -80,7 +80,7 @@ def main() -> int:
     parser.add_argument(
         "--blacklist",
         type=Path,
-        default=Path("Database/Corrections/QuestieQuestBlacklist.lua"),
+        default=Path("Database/Blacklists/QuestieQuestBlacklist.lua"),
         help="Path to QuestieQuestBlacklist.lua",
     )
     parser.add_argument(
