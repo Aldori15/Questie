@@ -2316,12 +2316,7 @@ function QuestieDB.GetQuest(questId) -- /dump QuestieDB.GetQuest(867)
             for _, itemObjective in ipairs(objectives[3]) do
                 if itemObjective then
                     ---@type ItemObjective
-                    local itemObjectiveData = _CreateObjectiveData("item", itemObjective)
-                    if QuestieCorrections.itemObjectiveFirst[questId] then
-                        tinsert(QO.ObjectiveData, 1, itemObjectiveData)
-                    else
-                        tinsert(QO.ObjectiveData, itemObjectiveData)
-                    end
+                    QO.ObjectiveData[#QO.ObjectiveData+1] = _CreateObjectiveData("item", itemObjective)
                 end
             end
         end
@@ -2338,12 +2333,10 @@ function QuestieDB.GetQuest(questId) -- /dump QuestieDB.GetQuest(867)
                 ---@type KillObjective
                 local killCreditObjective = _CreateKillCreditObjective(creditObjective)
 
-                --? There are quest(s) which have the killCredit at first so we need to switch them
-                -- Place the kill credit objective first
                 if QuestieCorrections.killCreditObjectiveFirst[questId] then
-                    tinsert(QO.ObjectiveData, 1, killCreditObjective);
+                    tinsert(QO.ObjectiveData, 1, killCreditObjective)
                 else
-                    tinsert(QO.ObjectiveData, killCreditObjective);
+                    tinsert(QO.ObjectiveData, killCreditObjective)
                 end
             end
         end

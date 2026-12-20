@@ -25,7 +25,7 @@ env.QuestieCompat = {C_QuestLog = {}, C_Timer = {After = function(delay, callbac
 end}, C_DateAndTime = {}}
 modules.ZoneDB = {zoneIDs = {ICECROWN = 210}}
 modules.l10n = setmetatable({}, {__call = function(_, text) return text end})
-modules.QuestieCorrections = {hiddenQuests = {}, itemObjectiveFirst = {}}
+modules.QuestieCorrections = {hiddenQuests = {}}
 modules.AvailableQuests = {RemoveAvailableQuest = noop}
 modules.QuestiePlayer = {currentQuestlog = {}, faction = "Alliance",
     HasRequiredRace = function() return true end, HasRequiredClass = function() return true end}

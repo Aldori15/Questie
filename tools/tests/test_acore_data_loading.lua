@@ -92,18 +92,13 @@ local function run(fn)
         assert(ok, err)
     until coroutine.status(thread) == "dead"
 end
-local function empty() return {} end
-for _, name in ipairs({"ItemRuntimeCorrections", "NPCRuntimeCorrections",
-    "ObjectRuntimeCorrections", "QuestRuntimeCorrections"}) do
-    local mod = env.QuestieLoader:ImportModule(name)
-    mod.ApplyFactionFixes = empty
+load("Database/Corrections/QuestieCorrections.lua")
+for _, kind in ipairs({"Item", "NPC", "Object", "Quest"}) do
+    load("Database/Corrections/" .. kind .. "RuntimeCorrections.lua")
 end
--- Runtime helper behavior is covered by test_runtime_corrections.lua.
-modules.QuestRuntimeCorrections.LoadEventTooltipTargets = empty
 load("Database/Blacklists/QuestieItemBlacklist.lua")
 load("Database/Blacklists/QuestieNPCBlacklist.lua")
 load("Database/Blacklists/QuestieQuestBlacklist.lua")
-load("Database/Corrections/QuestieCorrections.lua")
 -- Exercise the real pre-compilation startup path. Locale/UI work and waypoint
 -- optimization have separate tests; source loading and corrections remain real.
 modules.Townsfolk = {Initialize = function() end}

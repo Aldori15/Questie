@@ -23,57 +23,36 @@ local ObjectRuntimeCorrections = QuestieLoader:ImportModule("ObjectRuntimeCorrec
 ---@type QuestRuntimeCorrections
 local QuestRuntimeCorrections = QuestieLoader:ImportModule("QuestRuntimeCorrections")
 
-
--- Static data belongs to the generated bases. This module initializes runtime
--- faction overrides, blacklists, race inference and waypoint optimization.
-
-QuestieCorrections.killCreditObjectiveFirst = {}
-QuestieCorrections.itemObjectiveFirst = {}
-QuestieCorrections.questTooltipHints = {}
-QuestieCorrections.objectiveTooltipHints = {}
----@type table<QuestId, table<integer, { [1]: "monster"|"object"|"item", [2]: number }>>
-QuestieCorrections.triggerEndTooltipTargets = {}
-
-do
-    local type, assert = type, assert
-    --- Add runtime overrides for the database
-    ---@param override_table table<number, table<number, string|table|number>>
-    ---@param new_overrides table<number, table<number, string|table|number>>
-    local function addOverride(override_table, new_overrides)
-        assert(type(override_table) == "table", "Override table must be a table!")
-        assert(type(new_overrides) == "table", "New overrides must be a table!")
-        for id, data in pairs(new_overrides) do
-            assert(type(id) == "number", "Override id must be a number!")
-            assert(type(data) == "table", "Override data must be a table!")
-            -- If no override exist assign it
-            if not override_table[id] then
-                override_table[id] = data
-            else
-                -- Override already exists, merge the new data
-                for key, value in pairs(data) do
-                    override_table[id][key] = value
-                end
-            end
+local function addOverride(overrides, entries)
+    for id, fields in pairs(entries) do
+        assert(type(id) == "number" and type(fields) == "table", "Invalid runtime override")
+        -- Keep merged rows independent of the generated faction tables.
+        local row = overrides[id] or {}
+        for key, value in pairs(fields) do
+            row[key] = value
         end
-    end
-
-    function QuestieCorrections:MinimalInit() -- db already compiled
-        QuestRuntimeCorrections:LoadEventTooltipTargets()
-        ItemRuntimeCorrections:ApplyFactionFixes(QuestieDB.itemDataOverrides, addOverride)
-        NPCRuntimeCorrections:ApplyFactionFixes(QuestieDB.npcDataOverrides, addOverride)
-        ObjectRuntimeCorrections:ApplyFactionFixes(QuestieDB.objectDataOverrides, addOverride)
-        QuestRuntimeCorrections:ApplyFactionFixes(QuestieDB.questDataOverrides, addOverride)
-
-        QuestieCorrections.questItemBlacklist = QuestieItemBlacklist:Load()
-        QuestieCorrections.questNPCBlacklist = QuestieNPCBlacklist:Load()
-        QuestieCorrections.hiddenQuests = QuestieQuestBlacklist:Load()
+        overrides[id] = row
     end
 end
 
-function QuestieCorrections:Initialize()
-    -- Static corrections are included in the generated base databases.
-    -- MinimalInit retains faction overrides and blacklists on fresh and cached startup.
+-- Both fresh and cached databases need the current faction and event data.
+function QuestieCorrections:MinimalInit()
+    self.killCreditObjectiveFirst = QuestRuntimeCorrections.killCreditObjectiveFirst
+    self.questTooltipHints = QuestRuntimeCorrections.questTooltipHints
+    self.objectiveTooltipHints = QuestRuntimeCorrections.objectiveTooltipHints
+    self.triggerEndTooltipTargets = QuestieDB.questEventTooltipTargets or {}
 
+    ItemRuntimeCorrections:ApplyFactionFixes(QuestieDB.itemDataOverrides, addOverride)
+    NPCRuntimeCorrections:ApplyFactionFixes(QuestieDB.npcDataOverrides, addOverride)
+    ObjectRuntimeCorrections:ApplyFactionFixes(QuestieDB.objectDataOverrides, addOverride)
+    QuestRuntimeCorrections:ApplyFactionFixes(QuestieDB.questDataOverrides, addOverride)
+
+    QuestieCorrections.questItemBlacklist = QuestieItemBlacklist:Load()
+    QuestieCorrections.questNPCBlacklist = QuestieNPCBlacklist:Load()
+    QuestieCorrections.hiddenQuests = QuestieQuestBlacklist:Load()
+end
+
+function QuestieCorrections:Initialize()
     QuestieDB.requiredItemConditionQuestIds = {}
     for questId, quest in pairs(QuestieDB.questData) do
         local requiredItemConditions = quest[QuestieDB.questKeys.requiredItemConditions]

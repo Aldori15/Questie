@@ -133,7 +133,9 @@ for _, kind in ipairs(kinds) do
 end
 roundTrip(mixed, "mixed synthetic quest")
 local corrections = modules.QuestieCorrections
-corrections.hiddenQuests, corrections.itemObjectiveFirst, corrections.killCreditObjectiveFirst = {}, {}, {}
+loadModule("Database/Corrections/QuestRuntimeCorrections.lua")
+corrections.hiddenQuests = {}
+corrections.killCreditObjectiveFirst = modules.QuestRuntimeCorrections.killCreditObjectiveFirst
 corrections.triggerEndTooltipTargets, corrections.questNPCBlacklist = {}, {}
 modules.QuestieLib.GetEffectiveQuestLevel = function() return 36, 32 end
 modules.QuestieLib.GetFullObjectiveText = function(value) return value end
@@ -157,6 +159,14 @@ db.GetItem = function() return nil end
 db.QueryQuest = function(id) return rows[id] end
 db.QueryQuestSingle = function(id, key) return rows[id] and rows[id][db.questKeys[key]] end
 db.QuestPointers = rows
+for id, root in pairs({[10503] = 19995, [12100] = 26874, [12546] = 28271, [12561] = 28101,
+    [12762] = 28078, [12779] = 29150, [12919] = 29943}) do
+    equal(db.GetQuest(id).ObjectiveData[1].RootId, root, "first grouped credit " .. id)
+end
+equal(db.GetQuest(9935).ObjectiveData[1].Id, 18391, "normal objective before grouped credit")
+equal(db.GetQuest(503).ObjectiveData[1].Id, 3704, "item before event")
+equal(db.GetQuest(5088).ObjectiveData[1].Id, 12925, "single item")
+
 local fixture = {name = "Ordered objectives", startedBy = {}, finishedBy = {}, sourceItemId = 0,
     specialFlags = 0, objectives = mixed}
 rows[999999] = {}
