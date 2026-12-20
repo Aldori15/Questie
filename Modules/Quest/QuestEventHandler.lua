@@ -617,6 +617,9 @@ function _QuestEventHandler:UpdateAllQuests(confirmItemRegressions)
     end
 
     if next(changes) then
+        if InCombatLockdown() then
+            QuestieTracker.UpdateCombatProgress(changes)
+        end
         local nativeChanged, mappedChanged = false, false
         for questId in pairs(changes) do
             if QuestieDB.HasQuestData(questId) then

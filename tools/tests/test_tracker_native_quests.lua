@@ -424,6 +424,8 @@ tracker.UpdateFromQuestLog = function(self) self:Update() end
 local function drain()
     while #queue > 0 do table.remove(queue, 1)() end
 end
+local combat = false
+env.InCombatLockdown = function() return combat end
 loadModule("Modules/Quest/QuestEventHandler.lua")
 local events = module("QuestEventHandler").private
 tracker:Update(true)
@@ -437,10 +439,19 @@ drain() -- Same timestamp: ordinary redraws are throttled, native readiness must
 equal(renderedObjectives, 1, "Accepted native objectives appear without manual tracker toggling")
 equal(renderedProgress, 0, "New acceptance displays 0/8")
 equal(forcedRenders, 2, "Readiness schedules one forced redraw")
+combat = true
+local combatUpdates = 0
+tracker.UpdateCombatProgress = function(changes)
+    assert(changes[900004])
+    combatUpdates = combatUpdates + 1
+    equal(cache[900004].objectives[1].numFulfilled, progress, "combat text sees current progress")
+end
 progress = 1
 events:UpdateAllQuests()
 progress = 2
 events:UpdateAllQuests()
+equal(combatUpdates, 2, "combat counters refresh before the queued layout")
+combat = false
 equal(#queue, 1, "Rapid native progress changes share a single queued redraw")
 drain()
 equal(renderedProgress, 2, "Queued redraw reads the latest collar count")

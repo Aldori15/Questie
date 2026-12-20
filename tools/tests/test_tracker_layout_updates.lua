@@ -194,6 +194,51 @@ equal(layouts, oldLayouts + 1, "showing the tracker restores the layout")
 check()
 equal(layouts, oldLayouts + 1, "restored tracker skips unchanged events")
 
+-- Reuse the rendered row while the structural redraw is held in combat.
+do
+    run(read("Modules/Tracker/TrackerObjectiveText.lua"))
+    env.TrackerObjectiveText = module("TrackerObjectiveText")
+    env.QuestLogCache, env.QuestieLib = module("QuestLogCache"), module("QuestieLib")
+    env.QuestieLib.GetObjectiveDescription = function(_, obj) return obj.Description end
+    env.QuestieLib.GetRGBForObjective = function() return "" end
+    local objective = {Index = 1, Description = "Kobold Worker", Collected = 1, Needed = 8,
+        NativeText = "Kobold Worker: 1/8", HasCounter = true}
+    local live = {numFulfilled = 2, numRequired = 8}
+    cache[15] = {objectives = {live, [3] = {numFulfilled = 4, numRequired = 5}}}
+    local writes, text = 0
+    local line = {Quest = {Id = 15}, Objective = objective, IsVisible = function() return true end,
+        label = {GetText = function() return text end, SetText = function(_, value) writes, text = writes + 1, value end}}
+    env.TrackerLinePool.UpdateObjectiveLines = function(callback)
+        callback(line)
+        callback({Objective = "objective"}) -- Achievement
+        callback({}) -- Timer or completion text
+        callback({Objective = {IsRequiredSourceItem = true}})
+    end
+    local before = layouts
+    combat = true
+    tracker.UpdateCombatProgress({[15] = {1}})
+    assert(text:find("Kobold Worker: 2/8", 1, true))
+    tracker.UpdateCombatProgress({[15] = {1}})
+    equal(writes, 1, "unchanged text is left alone")
+    live.numFulfilled = 3
+    tracker.UpdateCombatProgress({[16] = {1}})
+    equal(writes, 1, "another quest cannot update this row")
+    tracker.UpdateCombatProgress({[15] = {1}})
+    assert(text:find("3/8", 1, true))
+    equal(objective.Collected, 1, "display does not mutate quest state")
+    line.Objective = {NativeOnly = true, NativeIndex = 3, Index = 1, NativeText = "Token: 0/5", HasCounter = true}
+    tracker.UpdateCombatProgress({[15] = {3}})
+    assert(text:find("Token: 4/5", 1, true))
+    line.IsVisible = function() return false end
+    live.numFulfilled = 6
+    line.Objective = objective
+    tracker.UpdateCombatProgress({[15] = {1}})
+    equal(writes, 3, "hidden labels are untouched")
+    equal(layouts, before, "combat progress never lays out the tracker")
+    combat = false
+    cache[15] = nil
+end
+
 -- Real event coalescing must retain force priority and allow the next update to queue.
 local queue, requests = {}, {}
 env.QuestieCombatQueue.Queue = function(_, fn) queue[#queue + 1] = fn; return true end

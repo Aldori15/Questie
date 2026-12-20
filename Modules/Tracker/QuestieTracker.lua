@@ -1041,6 +1041,7 @@ local function _Update(self, force, onlyIfChanged)
                             line:SetMode("objective")
                             line:SetOnClick("quest")
                             line:SetQuest(quest)
+                            line:SetObjective(nil)
                             line.expandZone:Hide()
                             line.expandQuest:Hide()
                             line.criteriaMark:Hide()
@@ -1198,6 +1199,7 @@ local function _Update(self, force, onlyIfChanged)
                             line:SetMode("objective")
                             line:SetOnClick("quest")
                             line:SetQuest(quest)
+                            line:SetObjective(nil)
                             line.expandZone:Hide()
                             line.expandQuest:Hide()
                             line.criteriaMark:Hide()
@@ -1580,6 +1582,29 @@ local function _Update(self, force, onlyIfChanged)
     end
 end
 
+-- Only update existing counters. Row visibility, sizing and secure buttons wait for the queued layout.
+function QuestieTracker.UpdateCombatProgress(changes)
+    if not QuestieTracker.started or not Questie.db.profile.trackerEnabled or QuestieTracker.disableHooks then return end
+    TrackerLinePool.UpdateObjectiveLines(function(line)
+        local objective = line.Objective
+        if type(objective) ~= "table" or objective.IsRequiredSourceItem or not line:IsVisible() then return end
+        local id = line.Quest.Id
+        if not changes[id] or (objective.NativeText and not objective.HasCounter) then return end
+
+        local cached = QuestLogCache.questLog_DO_NOT_MODIFY[id]
+        local live = cached and cached.objectives and cached.objectives[objective.NativeIndex or objective.Index]
+        if not live or type(live.numFulfilled) ~= "number" or type(live.numRequired) ~= "number" or live.numRequired <= 0 then return end
+
+        local progress = {
+            Collected = live.numFulfilled, Needed = live.numRequired,
+            NativeOnly = objective.NativeOnly, NativeText = objective.NativeText,
+            HasCounter = objective.HasCounter, Completed = live.raw_finished,
+        }
+        local text = TrackerObjectiveText.GetQuestObjectiveText(progress, QuestieLib:GetObjectiveDescription(objective))
+        if line.label:GetText() ~= text then line.label:SetText(text) end
+    end)
+end
+
 ---Explicit requests always lay out; true retains the legacy throttle bypass.
 function QuestieTracker:Update(force)
     _Update(self, force, false)
@@ -1655,8 +1680,7 @@ function QuestieTracker:UpdateFormatting()
 
         QuestieTracker:UpdateWidth(trackerVarsCombined)
 
-        -- Expand all objective line labels to the full available tracker width. Since widths are not updated during combat (only text is via UpdateQuestLines),
-        -- giving lines the maximum width here prevents text cutoff until the next full Update().
+        -- Reserve the full width for counter changes during combat.
         TrackerLinePool.UpdateObjectiveLines(function(line)
             local margin = objectiveMarginLeft + trackerMarginRight
             line.label:SetWidth(trackerBaseFrame:GetWidth() - margin)

@@ -24,6 +24,7 @@ local function harness()
         accepts = 0, abandons = 0}
     env.QuestieLoader = {CreateModule = function(_, name) return module(name) end,
         ImportModule = function(_, name) return module(name) end}
+    env.InCombatLockdown = function() return false end
     env.GetTime = function() return 0 end
     env.CreateFrame = function() return {} end
     env.GetCursorInfo = noop
