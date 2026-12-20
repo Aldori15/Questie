@@ -2,6 +2,30 @@
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local tutorialLocals = {
+    ["Got it"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Verstanden",
+        ["esES"] = "Entendido",
+        ["esMX"] = "Entendido",
+        ["frFR"] = "Compris",
+        ["koKR"] = "확인",
+        ["ptBR"] = "Entendi",
+        ["ruRU"] = "Понятно",
+        ["zhCN"] = "知道了",
+        ["zhTW"] = "知道了",
+    },
+    ["Skip tutorial"] = {
+        ["enUS"] = true,
+        ["deDE"] = "Tutorial überspringen",
+        ["esES"] = "Saltar tutorial",
+        ["esMX"] = "Saltar tutorial",
+        ["frFR"] = "Passer le tutoriel",
+        ["koKR"] = "튜토리얼 건너뛰기",
+        ["ptBR"] = "Pular tutorial",
+        ["ruRU"] = "Пропустить обучение",
+        ["zhCN"] = "跳过教程",
+        ["zhTW"] = "略過教學",
+    },
     ["Welcome to Questie"] = {
         ["ptBR"] = "Bem-vindo ao Questie",
         ["ruRU"] = "Добро пожаловать в Questie",

@@ -228,6 +228,7 @@ Modules\Tracker\TrackerQuestItemButtons.lua
 Modules\Tracker\TrackerLinePool.lua
 
 # Tutorial
+Modules\Tutorial\TutorialHint.lua
 Modules\Tutorial\ChooseObjectiveType.lua
 Modules\Tutorial\Tutorial.lua
 
