@@ -174,12 +174,28 @@ modules.QuestieDB.questData = {
     [8] = {startedBy = {nil, {100}}, requiredRaces = 0},
     [9] = {startedBy = {{1}}, finishedBy = {nil, {100}}, requiredRaces = 0},
     [10] = {startedBy = {{1, 99}}, requiredRaces = 0},
+    [11] = {finishedBy = {{1}}, requiredRaces = 0, requiredItemConditions = {42}},
+    [12] = {startedBy = {{1, 2}}, requiredRaces = 0, requiredItemConditions = {}},
 }
 modules.QuestieCorrections:Initialize()
 local quests = modules.QuestieDB.questData
 assert(quests[1].requiredRaces == 1101 and quests[7].requiredRaces == 690)
 assert(quests[6].requiredRaces == 77, "AC's explicit race mask was replaced")
-for _, id in ipairs({2, 3, 4, 5, 8, 9, 10}) do
+for _, id in ipairs({2, 3, 4, 5, 8, 9, 10, 11, 12}) do
     assert(quests[id].requiredRaces == 0, "Uncertain endpoints became a race restriction: " .. id)
 end
+local indexed = modules.QuestieDB.requiredItemConditionQuestIds
+assert(indexed[11] and not indexed[12], "Required item condition index is incorrect")
+
+loadFile("Modules/Libs/RamerDouglasPeucker.lua")
+local paths = {
+    [12] = {{1, 1}, {2, 1}, {4, 1}},
+    STORMWIND_CITY = {{{1, 1}, {4, 1}}, {{8, 8}}},
+}
+modules.QuestieDB.npcData = {[1] = {waypoints = paths}}
+modules.QuestieCorrections:PreCompile()
+local optimized = modules.QuestieDB.npcData[1].waypoints
+assert(#optimized[12][1] == 3 and optimized[12][1][2][1] == 2.5, "Flat path subdivision changed")
+assert(#optimized.STORMWIND_CITY[1] == 5 and optimized.STORMWIND_CITY[1][2][1] == 1.75)
+assert(optimized.STORMWIND_CITY[2][1][1] == 8, "Separate path lost its position")
 print("Runtime correction consolidation tests passed")
