@@ -5,9 +5,8 @@ local source = file:read("*a"):gsub("\r\n", "\n")
 file:close()
 local first = assert(source:find("-- Unknown/empty database rows", 1, true))
 source = source:sub(1, first - 1)
-source = source:gsub("IsInGroup = function%(%) return false end",
-    "LE_PARTY_CATEGORY_INSTANCE = 2, IsInGroup = function(category) return category == nil end", 1)
 source = source .. [[
+grouped = true
 profile.questAnnounceChannel = "party"
 profile.questAnnounceObjectiveProgress = true
 profile.questAnnounceAccepted, profile.questAnnounceAbandoned = false, false

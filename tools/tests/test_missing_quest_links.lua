@@ -47,7 +47,8 @@ env.ItemRefTooltip, env.GameTooltip = {SetHyperlink = noop}, {SetHyperlink = noo
 env.ChatFrame_AddMessageEventFilter, env.ChatFrame_RemoveMessageEventFilter = noop, noop
 env.GetItemInfo = function() return "Quest item", "[Quest item]" end
 env.SelectQuestLogEntry, env.SetAbandonQuest, env.AbandonQuest = noop, noop, noop
-env.QuestieCompat = {IsInGroup = function() return false end, IsInRaid = function() return false end, C_Timer = {}}
+local grouped, raid = false, false
+env.QuestieCompat = {IsInGroup = function() return grouped end, IsInRaid = function() return raid end, C_Timer = {}}
 local db, lib = module("QuestieDB"), module("QuestieLib")
 db.QueryQuestSingle = function(id, field) if field == "name" then return names[id] end end
 db.QuestPointers = {[1] = true, [3] = true, [6] = true}
@@ -197,5 +198,30 @@ equal(progressLine(), " - Wool Cloth: 2/5|r", "synthetic source items cannot bor
 objective.IsRequiredSourceItem = nil
 objective.Type, objective.Needed, native.type, native.raw_text = "event", 0, "event", "Read the note."
 equal(progressLine(), " - Read the note.|r", "action instructions keep their text without a fabricated counter")
+
+local sent = {}
+env.SendChatMessage = function(message, channel)
+    assert(message:find("{rt1} Questie: ", 1, true) == 1)
+    sent[#sent + 1] = channel
+end
+local function checkChannel(setting, expected, locally)
+    profile.questAnnounceChannel, profile.questAnnounceLocally = setting, locally
+    local before, localBefore = #sent, #printed
+    for i = 1, 2 do
+        announce:AnnounceObjectiveToChannel(2, setting .. tostring(raid) .. tostring(grouped), "1/1")
+    end
+    equal(#printed, localBefore + (locally and 1 or 0), "local output and duplicate suppression")
+    equal(#sent, before + (expected and 1 or 0), "group output and duplicate suppression")
+    equal(sent[before + 1], expected, "announcement channel")
+end
+checkChannel("both", nil, true)
+grouped = true
+checkChannel("both", "PARTY", true)
+checkChannel("party", "PARTY", false)
+checkChannel("raid", nil, false)
+raid = true
+checkChannel("both", "RAID", true)
+checkChannel("party", nil, true)
+checkChannel("raid", "RAID", false)
 
 print("Missing quest links: native fallbacks, chat preservation, announcement formats and item settings passed")
