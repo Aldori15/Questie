@@ -60,8 +60,15 @@ module("QuestiePlayer").currentQuestlog = {[1] = known}
 module("QuestiePlayer").GetPlayerLevel = function() return playerLevel end
 module("QuestieDB").HasQuestData = function(id) return id == 1 end
 module("QuestieDB").QueryQuestSingle = function() end
-module("QuestieDB").QueryItemSingle = function(id)
-    if id ~= 999 then return 12 end -- The native-only quest's item is absent from QuestieDB.
+local flags = {[11617] = 4, [8049] = 2052, [11172] = 0}
+env.bit = bit or bit32 or {band = function(value, mask)
+    assert(mask == 4)
+    return math.floor(value / 4) % 2 * 4
+end}
+module("QuestieDB").QueryItemSingle = function(id, field)
+    if id == 999 then return end -- Native-only item absent from QuestieDB.
+    if field == "class" then return id == 25 and 2 or 12 end
+    if field == "flags" then return flags[id] end
 end
 local cache = {[2] = {objectives = {{type = "item", text = "Crystal", raw_text = "Crystal: 0/8",
     numFulfilled = 0, numRequired = 8, raw_finished = false}}}}
@@ -335,6 +342,67 @@ equal(#queue, 1, "geometry refresh waits in combat queue")
 table.remove(queue, 1)()
 equal(requests[#requests], "forced", "geometry refresh bypasses unchanged-data check")
 equal(events.UI_SCALE_CHANGED, nil, "no unsupported native event")
+
+do
+    itemReady = false
+    env.QuestieDB = module("QuestieDB")
+    env.QuestieDB.requiredItemConditionQuestIds = {}
+    env.GetItemInfo = noop
+    env.GetCursorInfo = noop
+    local regression, scans = false, 0
+    env.QuestLogCache = {HasPendingItemRegression = function() return regression end}
+    env._QuestEventHandler = {UpdateAllQuests = function(_, confirm)
+        equal(confirm, regression, "preserve item regression checks")
+        scans = scans + 1
+    end}
+    run(assert(source:match("(local pendingQuestLoot.-)\nfunction QuestieTracker:HasQuest")))
+    run("local requiredItemConditionUpdatePending = false\n" .. assert(read("Modules/Quest/QuestEventHandler.lua")
+        :match("(function _QuestEventHandler:BagUpdate%(%).-\nend)")))
+    local function settle()
+        env._QuestEventHandler:BagUpdate()
+        equal(#delayed, 1, "loot and bag events share one timer")
+        table.remove(delayed, 1)()
+    end
+
+    local q = {Id = 4005, sourceItemId = 11617, requiredSourceItems = {11172, 11617}, Objectives = {}}
+    tracker:QuestItemLooted("item:11617", false)
+    tracker:QuestItemLooted("item:25", true)
+    equal(#delayed, 0, "ignore party loot and non-quest items")
+    tracker:QuestItemLooted("item:11617", true)
+    tracker:QuestItemLooted("item:8049", true)
+    settle()
+    equal(#queue, 0, "loot messages before bag contents")
+    equal(#env.TrackerUtils:GetUsableQuestItemIds(q), 0, "missing container")
+    bags[11617], bags[11172] = 1, 11
+    settle()
+    equal(#queue, 1, "late container queues a tracker update")
+    local ids, complete = env.TrackerUtils:GetQuestItemButtonState(q, 1)
+    assert(#ids == 1 and ids[1] == 11617 and complete, "deduplicate source container and exclude collection items")
+    bags[8049] = 1
+    regression = true
+    settle()
+    equal(scans, 2, "combined flags and pending regression share a scan")
+    equal(#queue, 1, "both arrivals share one combat-safe redraw")
+    table.remove(queue, 1)()
+    regression = false
+    settle()
+    equal(scans, 2, "settled loot is consumed once")
+    tracker:QuestItemLooted("item:11172", true)
+    settle()
+    equal(#queue, 0, "no button for ordinary quest loot")
+    bags[11617] = nil
+    equal(#env.TrackerUtils:GetUsableQuestItemIds(q), 0, "opened container no longer displayed")
+    tracker:QuestItemLooted("item:11617", true)
+    clock = clock + 6
+    bags[11617] = 1
+    settle()
+    equal(#queue, 0, "stale loot request expires")
+    tracker:QuestItemLooted("item:11617", true)
+    table.remove(delayed, 1)()
+    equal(#queue, 1, "loot chat after the bag event needs no further trigger")
+    table.remove(queue, 1)()
+end
+
 tracker.Update, tracker.UpdateFromQuestLog = oldUpdate, oldCheck
 
 -- The event fixture skips row creation. Reuse the full renderer fixture to observe

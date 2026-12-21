@@ -737,10 +737,12 @@ function _QuestEventHandler:BagUpdate()
             AvailableQuests.RebuildAll(nil, true)
         end
 
-        local cursorType = GetCursorInfo()
-        if cursorType ~= "item" and QuestLogCache.HasPendingItemRegression() then
-            _QuestEventHandler:UpdateAllQuests(true)
+        local lootChanged = QuestieTracker.ConsumeQuestLoot()
+        local confirmRegression = GetCursorInfo() ~= "item" and QuestLogCache.HasPendingItemRegression()
+        if lootChanged or confirmRegression then
+            _QuestEventHandler:UpdateAllQuests(confirmRegression)
         end
+        if lootChanged then QuestieTracker.QueueUpdate() end
     end)
 end
 

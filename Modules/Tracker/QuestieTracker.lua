@@ -439,44 +439,38 @@ function QuestieTracker:UpdateVoiceOverFrame()
     end
 end
 
--- If the player loots a "Quest Item" then this triggers a Tracker Update so the
--- Quest Item Button can be switched on and appear in the tracker.
+local pendingQuestLoot = {}
+
 ---@param text string
 ---@param isOwnLoot boolean
 function QuestieTracker:QuestItemLooted(text, isOwnLoot)
     if not isOwnLoot then return end
-    local itemId = tonumber(string.match(text, "item:(%d+)"))
-
-    if itemId then
+    local itemId = tonumber(text:match("item:(%d+)"))
+    if not itemId then return end
+    local itemClass = QuestieDB.QueryItemSingle(itemId, "class")
+    if not itemClass then
         local _, _, _, _, _, itemType, _, _, _, _, _, classID = GetItemInfo(itemId)
-        local usableItem = TrackerUtils:IsQuestItemUsable(itemId)
+        if itemType ~= "Quest" and classID ~= 12 then return end
+    elseif itemClass ~= 12 then
+        return
+    end
 
-        if (itemType == "Quest" or classID == 12 or QuestieDB.QueryItemSingle(itemId, "class") == 12) and usableItem then
-            Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieTracker] - Quest Item Detected (itemId) - ", itemId)
+    -- Loot chat and BAG_UPDATE can arrive in either order.
+    pendingQuestLoot[itemId] = GetTime() + 5
+    _QuestEventHandler:BagUpdate()
+end
 
-            C_Timer.After(0.25, function()
-                _QuestEventHandler:UpdateAllQuests()
-                Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieTracker] - Callback --> QuestEventHandler:UpdateAllQuests()")
-            end)
-
-            if GetItemCount(itemId) == 0 then
-                -- If the item is not fully in the bag yet, we need to wait for it to be added
-                Questie:RegisterEvent("BAG_UPDATE_DELAYED", function()
-                    if GetItemCount(itemId) > 0 then
-                        -- API recognizes the item is in the bag now
-                        Questie:UnregisterEvent("BAG_UPDATE_DELAYED")
-                        QuestieTracker.QueueUpdate()
-                    end
-                end)
-            else
-                QuestieCombatQueue:Queue(function()
-                    C_Timer.After(0.5, function()
-                        QuestieTracker:Update()
-                    end)
-                end)
-            end
+function QuestieTracker.ConsumeQuestLoot()
+    local changed = false
+    for itemId, expires in pairs(pendingQuestLoot) do
+        if GetTime() >= expires then
+            pendingQuestLoot[itemId] = nil
+        elseif GetItemCount(itemId) > 0 then
+            pendingQuestLoot[itemId] = nil
+            if TrackerUtils:IsQuestItemUsable(itemId) then changed = true end
         end
     end
+    return changed
 end
 
 function QuestieTracker:HasQuest()
