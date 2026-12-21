@@ -167,6 +167,44 @@ local function clickWorldPath(canvas, button)
     if onClick then onClick(owner, button) end
 end
 
+-- The patrol tooltip is its own GameTooltip frame, so ElvUI doesn't skin it by itself.
+local function SkinPatrolTooltip(tt)
+    if not (IsAddOnLoaded and IsAddOnLoaded("ElvUI")) then return end
+    local E = _G.ElvUI and _G.ElvUI[1]
+    if not E then return end
+
+    local skins = E.private and E.private.skins and E.private.skins.blizzard
+    if not (skins and skins.enable and skins.tooltip) then return end
+
+    local TT = E.GetModule and E:GetModule("Tooltip", true)
+    if not (TT and TT.SetStyle) then return end
+
+    -- GameTooltip resets its backdrop every time it is shown, so re-apply on each show
+    tt:HookScript("OnShow", function(self) TT:SetStyle(self) end)
+end
+
+local function SetupPatrolTooltip(tt)
+    -- Rebuild the tooltip one frame after its first show to correct its initial width.
+    local relayoutFrame
+    tt:HookScript("OnShow", function(self)
+        if relayoutFrame then return end
+
+        self:SetAlpha(0)
+        relayoutFrame = CreateFrame("Frame")
+        relayoutFrame:SetScript("OnUpdate", function(frame)
+            frame:Hide()
+            if self:IsShown() and self._Rebuild then
+                self:ClearLines()
+                self:_Rebuild()
+                self:Show()
+            end
+            self:SetAlpha(1)
+        end)
+    end)
+
+    SkinPatrolTooltip(tt)
+end
+
 local function updateHover()
     local world, mini = layers.world, layers.mini
     local path, kind
@@ -193,7 +231,10 @@ local function updateHover()
     Waypoints.EndHover()
     if not path then return end
     hovered, hoveredKind, hoveredRoot, hoverShift = path, kind, root, shift
-    if not tooltip then tooltip = CreateFrame("GameTooltip", "QuestiePatrolTooltip", UIParent, "GameTooltipTemplate") end
+    if not tooltip then
+        tooltip = CreateFrame("GameTooltip", "QuestiePatrolTooltip", UIParent, "GameTooltipTemplate")
+        SetupPatrolTooltip(tooltip)
+    end
     local icons, seen = {}, {}
     for copy in pairs(paths) do
         if copy.entity == path.entity and alpha(copy, kind == "mini") then
