@@ -437,18 +437,38 @@ assert(not entry("Healbot"), "snapshot-only bridge did not clean departed bot")
 comms:ResetAll(); loadAddon()
 receive("CAPS_BEGIN"); receive("CAPS~INVENTORY_OPEN_V1"); receive("CAPS_END")
 local beforeUnsupported = #sent
+roster = {}
+frame.OnEvent(frame, "PARTY_MEMBERS_CHANGED")
 advance(31)
+roster = {"Human"}
+frame.OnEvent(frame, "PARTY_MEMBERS_CHANGED")
 assert(#sent == beforeUnsupported, "unsupported bridge was probed again")
 
 -- Without any bridge answer, HELLO is retried only a few times.
 local beforeSilent = #sent
 comms:ResetAll(); loadAddon()
-for _=1,5 do advance(31) end
-local hellos = 0
-for i=beforeSilent+1,#sent do
-    if sent[i].message == "HELLO~1" then hellos = hellos + 1 end
+for i=1,120 do
+    advance(1)
+    frame.OnEvent(frame, "PARTY_MEMBERS_CHANGED")
+    frame.OnEvent(frame, "RAID_ROSTER_UPDATE")
+    assert(#sent - beforeSilent == math.min(4, 1 + math.floor(i / 30)), "roster event bypassed discovery limits")
 end
-assert(hellos == 4, "realm without a bridge kept receiving HELLO probes")
+raidRoster = {"Owner", "Human", "Tankbot"}
+frame.OnEvent(frame, "RAID_ROSTER_UPDATE")
+assert(#sent == beforeSilent + 4, "raid conversion restarted discovery")
+raidRoster, roster = nil, {}
+frame.OnEvent(frame, "PARTY_MEMBERS_CHANGED")
+roster = {"Human"}
+frame.OnEvent(frame, "PARTY_MEMBERS_CHANGED")
+assert(#sent == beforeSilent + 5 and sent[#sent].channel == "PARTY", "new group did not restart discovery")
+advance(4)
+roster = {}
+frame.OnEvent(frame, "PARTY_MEMBERS_CHANGED")
+roster = {"Human"}
+frame.OnEvent(frame, "PARTY_MEMBERS_CHANGED")
+assert(#sent == beforeSilent + 5, "rejoining bypassed the cooldown")
+advance(26)
+assert(#sent == beforeSilent + 6, "deferred discovery did not resume")
 
 -- Loading inside PvP defers discovery without using the normal retry budget.
 local beforePvP = #sent
