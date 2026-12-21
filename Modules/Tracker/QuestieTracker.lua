@@ -439,46 +439,38 @@ function QuestieTracker:UpdateVoiceOverFrame()
     end
 end
 
--- If the player loots a "Quest Item" then this triggers a Tracker Update so the
--- Quest Item Button can be switched on and appear in the tracker.
+local pendingQuestLoot = {}
+
 ---@param text string
 ---@param isOwnLoot boolean
 function QuestieTracker:QuestItemLooted(text, isOwnLoot)
     if not isOwnLoot then return end
-    local itemId = tonumber(string.match(text, "item:(%d+)"))
-
-    if itemId then
+    local itemId = tonumber(text:match("item:(%d+)"))
+    if not itemId then return end
+    local itemClass = QuestieDB.QueryItemSingle(itemId, "class")
+    if not itemClass then
         local _, _, _, _, _, itemType, _, _, _, _, _, classID = GetItemInfo(itemId)
-        local usableItem = TrackerUtils:IsQuestItemUsable(itemId)
+        if itemType ~= "Quest" and classID ~= 12 then return end
+    elseif itemClass ~= 12 then
+        return
+    end
 
-        if (itemType == "Quest" or classID == 12 or QuestieDB.QueryItemSingle(itemId, "class") == 12) and usableItem then
-            Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieTracker] - Quest Item Detected (itemId) - ", itemId)
+    -- Loot chat and BAG_UPDATE can arrive in either order.
+    pendingQuestLoot[itemId] = GetTime() + 5
+    _QuestEventHandler:BagUpdate()
+end
 
-            C_Timer.After(0.25, function()
-                _QuestEventHandler:UpdateAllQuests()
-                Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieTracker] - Callback --> QuestEventHandler:UpdateAllQuests()")
-            end)
-
-            if GetItemCount(itemId) == 0 then
-                -- If the item is not fully in the bag yet, we need to wait for it to be added
-                Questie:RegisterEvent("BAG_UPDATE_DELAYED", function()
-                    if GetItemCount(itemId) > 0 then
-                        -- API recognizes the item is in the bag now
-                        Questie:UnregisterEvent("BAG_UPDATE_DELAYED")
-                        QuestieCombatQueue:Queue(function()
-                            QuestieTracker:Update()
-                        end)
-                    end
-                end)
-            else
-                QuestieCombatQueue:Queue(function()
-                    C_Timer.After(0.5, function()
-                        QuestieTracker:Update()
-                    end)
-                end)
-            end
+function QuestieTracker.ConsumeQuestLoot()
+    local changed = false
+    for itemId, expires in pairs(pendingQuestLoot) do
+        if GetTime() >= expires then
+            pendingQuestLoot[itemId] = nil
+        elseif GetItemCount(itemId) > 0 then
+            pendingQuestLoot[itemId] = nil
+            if TrackerUtils:IsQuestItemUsable(itemId) then changed = true end
         end
     end
+    return changed
 end
 
 function QuestieTracker:HasQuest()
@@ -490,12 +482,26 @@ function QuestieTracker:Enable()
     StaticPopup_Show("QUESTIE_RELOAD")
 end
 
+local function _GetFocusedQuestId()
+    local focus = Questie.db.char.TrackerFocus
+    if type(focus) == "number" then return focus end
+    if type(focus) == "string" then return tonumber(focus:match("^(%d+)%s")) end
+end
+
+local function _ClearTrackerFocus()
+    local focus = Questie.db.char.TrackerFocus
+    if not focus then return end
+    TrackerUtils:UnFocus()
+    MapIconVisibility.RefreshQuestIconVisibility(focus)
+end
+
 function QuestieTracker:Disable()
     Questie.db.profile.trackerEnabled = false
     QuestieTracker:ResetDurabilityFrame()
     QuestieTracker:ResetVoiceOverFrame()
     Questie.db.char.TrackedQuests = {}
     Questie.db.char.AutoUntrackedQuests = {}
+    _ClearTrackerFocus()
 
     StaticPopup_Show("QUESTIE_RELOAD")
 end
@@ -505,6 +511,7 @@ function QuestieTracker:Toggle()
     if Questie.db.profile.trackerEnabled then
         Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieTracker:Toggle] - Tracker Disabled.")
         Questie.db.profile.trackerEnabled = false
+        _ClearTrackerFocus()
     else
         Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieTracker:Toggle] - Tracker Enabled.")
         Questie.db.profile.trackerEnabled = true
@@ -549,9 +556,7 @@ function QuestieTracker:Show()
             trackerBaseFrame:Show()
         end
 
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate("force")
     end
 end
 
@@ -667,13 +672,42 @@ end
 
 -- Only a completed layout is current. Explicit requests invalidate before throttling.
 local layoutRevision
+local pendingUpdate
+local throttleTimer, throttledLogOnly
+
+local function RetryThrottledUpdate()
+    local logOnly = throttledLogOnly
+    throttleTimer, throttledLogOnly = nil, nil
+    if InCombatLockdown() or pendingUpdate then
+        QuestieTracker.QueueUpdate(logOnly and "log" or nil)
+    elseif logOnly then
+        QuestieTracker:UpdateFromQuestLog()
+    else
+        QuestieTracker:Update()
+    end
+end
 
 local function _Update(self, force, onlyIfChanged)
     if not onlyIfChanged then layoutRevision = nil end
-    -- Prevents calling the tracker too often, especially when the QuestieCombatQueue empties after combat ends
+    if not QuestieTracker.started or InCombatLockdown() then return end
+
     local now = GetTime()
-    if (not QuestieTracker.started) or InCombatLockdown() or ((not force) and (now - lastTrackerUpdate) < 0.1) then
+    local remaining = lastTrackerUpdate + 0.1 - now
+    if not force and remaining > 0 then
+        if not throttleTimer then
+            throttledLogOnly = onlyIfChanged
+            throttleTimer = C_Timer.NewTimer(remaining, RetryThrottledUpdate)
+        elseif not onlyIfChanged then
+            throttledLogOnly = false
+        end
         return
+    end
+
+    -- A refresh reaching the layout now also satisfies the pending retry.
+    if throttleTimer then
+        throttleTimer:Cancel()
+        onlyIfChanged = onlyIfChanged and throttledLogOnly
+        throttleTimer, throttledLogOnly = nil, nil
     end
 
     -- Tracker has started but not enabled, hide the frames
@@ -700,9 +734,15 @@ local function _Update(self, force, onlyIfChanged)
         Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieTracker:Update]")
     end
 
-    local quests = TrackerData.Refresh()
+    if not isFirstRun and TrackerVisibility.IsHidden() then
+        layoutRevision = nil
+        return
+    end
+
+    local logIndices = {}
+    local quests = TrackerData.Refresh(logIndices)
     local zoneMatches = Questie.db.profile.trackerShowOnlyCurrentZoneQuests and TrackerData.GetCurrentZoneMatches(quests)
-    local revision = TrackerData.GetLayoutRevision(quests, zoneMatches)
+    local revision = TrackerData.GetLayoutRevision(quests, zoneMatches, logIndices)
     if onlyIfChanged and revision == layoutRevision then return end
     -- No-change checks must not throttle the next explicit update.
     lastTrackerUpdate = now
@@ -718,6 +758,15 @@ local function _Update(self, force, onlyIfChanged)
     trackerLineWidth = 0
     questItemMinWidth = 0
     requestedWidth = nil
+
+    if allowFormattingUpdate and Questie.db.profile.trackerHeaderEnabled and not Questie.db.char.isTrackerExpanded then
+        QuestieTracker:UpdateFormatting()
+        QuestieTracker:UpdateWidth(0)
+        QuestieTracker:UpdateHeight()
+        TrackerLinePool.RefreshHighlight()
+        layoutRevision = revision
+        return
+    end
 
     -- Setup local QuestieTracker:Update vars
     local sortedQuestIds, questDetails, flatQuestGroup = TrackerQuestOrder:GetSortedQuestIds(quests, zoneMatches)
@@ -755,7 +804,7 @@ local function _Update(self, force, onlyIfChanged)
             local cachedObjectives = QuestLogCache.questLog_DO_NOT_MODIFY[questId] and QuestLogCache.questLog_DO_NOT_MODIFY[questId].objectives
             local complete = quest:IsComplete()
             local zoneName = questDetails[questId].zoneName
-            local timeRemainingString, timeRemaining = TrackerQuestTimers:GetRemainingTime(quest, nil, true)
+            local timeRemainingString, timeRemaining = TrackerQuestTimers:GetRemainingTime(quest, nil, true, logIndices[questId])
             local timedQuest = quest.trackTimedQuest
 
             do
@@ -863,7 +912,7 @@ local function _Update(self, force, onlyIfChanged)
 
 
                     -- Set Completion Text
-                    local completionText = TrackerUtils:GetCompletionText(quest)
+                    local completionText = TrackerUtils:GetCompletionText(quest, logIndices[questId])
 
                     -- Clear Blizzard Completion Text
                     if (Questie.db.profile.hideBlizzardCompletionText or objectiveColor == "minimal") and (not timedQuest or complete ~= 0) or complete == -1 then
@@ -986,6 +1035,7 @@ local function _Update(self, force, onlyIfChanged)
                             line:SetMode("objective")
                             line:SetOnClick("quest")
                             line:SetQuest(quest)
+                            line:SetObjective(nil)
                             line.expandZone:Hide()
                             line.expandQuest:Hide()
                             line.criteriaMark:Hide()
@@ -1143,6 +1193,7 @@ local function _Update(self, force, onlyIfChanged)
                             line:SetMode("objective")
                             line:SetOnClick("quest")
                             line:SetQuest(quest)
+                            line:SetObjective(nil)
                             line.expandZone:Hide()
                             line.expandQuest:Hide()
                             line.criteriaMark:Hide()
@@ -1525,6 +1576,29 @@ local function _Update(self, force, onlyIfChanged)
     end
 end
 
+-- Only update existing counters. Row visibility, sizing and secure buttons wait for the queued layout.
+function QuestieTracker.UpdateCombatProgress(changes)
+    if not QuestieTracker.started or not Questie.db.profile.trackerEnabled or QuestieTracker.disableHooks then return end
+    TrackerLinePool.UpdateObjectiveLines(function(line)
+        local objective = line.Objective
+        if type(objective) ~= "table" or objective.IsRequiredSourceItem or not line:IsVisible() then return end
+        local id = line.Quest.Id
+        if not changes[id] or (objective.NativeText and not objective.HasCounter) then return end
+
+        local cached = QuestLogCache.questLog_DO_NOT_MODIFY[id]
+        local live = cached and cached.objectives and cached.objectives[objective.NativeIndex or objective.Index]
+        if not live or type(live.numFulfilled) ~= "number" or type(live.numRequired) ~= "number" or live.numRequired <= 0 then return end
+
+        local progress = {
+            Collected = live.numFulfilled, Needed = live.numRequired,
+            NativeOnly = objective.NativeOnly, NativeText = objective.NativeText,
+            HasCounter = objective.HasCounter, Completed = live.raw_finished,
+        }
+        local text = TrackerObjectiveText.GetQuestObjectiveText(progress, QuestieLib:GetObjectiveDescription(objective))
+        if line.label:GetText() ~= text then line.label:SetText(text) end
+    end)
+end
+
 ---Explicit requests always lay out; true retains the legacy throttle bypass.
 function QuestieTracker:Update(force)
     _Update(self, force, false)
@@ -1533,6 +1607,28 @@ end
 ---Quest-log events refresh data but only lay out when display inputs changed.
 function QuestieTracker:UpdateFromQuestLog()
     _Update(self, false, true)
+end
+
+local function RunQueuedUpdate()
+    local mode = pendingUpdate
+    pendingUpdate = nil
+    if mode == "log" then
+        QuestieTracker:UpdateFromQuestLog()
+    else
+        QuestieTracker:Update(mode == "force")
+    end
+end
+
+---A full refresh supersedes a log check, and a forced refresh bypasses throttling.
+---@param mode "log"|"force"|nil
+function QuestieTracker.QueueUpdate(mode)
+    if pendingUpdate then
+        if pendingUpdate == "log" or mode == "force" then
+            pendingUpdate = mode or "full"
+        end
+    elseif QuestieCombatQueue:Queue(RunQueuedUpdate) then
+        pendingUpdate = mode or "full"
+    end
 end
 
 function QuestieTracker:UpdateFormatting()
@@ -1578,8 +1674,7 @@ function QuestieTracker:UpdateFormatting()
 
         QuestieTracker:UpdateWidth(trackerVarsCombined)
 
-        -- Expand all objective line labels to the full available tracker width. Since widths are not updated during combat (only text is via UpdateQuestLines),
-        -- giving lines the maximum width here prevents text cutoff until the next full Update().
+        -- Reserve the full width for counter changes during combat.
         TrackerLinePool.UpdateObjectiveLines(function(line)
             local margin = objectiveMarginLeft + trackerMarginRight
             line.label:SetWidth(trackerBaseFrame:GetWidth() - margin)
@@ -1614,7 +1709,8 @@ function QuestieTracker:UpdateWidth(trackerVarsCombined)
     local trackerWidthByRatio = GetScreenWidth() * Questie.db.profile.trackerWidthRatio
     local trackerWidthByManual = Questie.db.profile.TrackerWidth
     local trackerHeaderFrameWidth = (trackerHeaderFrame:GetWidth() + Questie.db.profile.trackerFontSizeHeader + 10)
-    local trackerHeaderlessWidth = (TrackerLinePool.GetFirstLine().label:GetUnboundedStringWidth() + 30)
+    local firstLine = TrackerLinePool.GetFirstLine()
+    local trackerHeaderlessWidth = firstLine and firstLine.label:GetUnboundedStringWidth() + 30 or 0
 
     local headerShown = Questie.db.profile.trackerHeaderEnabled or (Questie.db.profile.alwaysShowTracker and (not TrackerUtils.HasQuest()))
     local trackerWidthCheck
@@ -1854,9 +1950,7 @@ function QuestieTracker:HookBaseTracker()
     TrackerQuestTimers:HideBlizzardTimer()
 
     QuestieTracker.alreadyHooked = true
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end
 
 function QuestieTracker:RemoveQuest(questId)
@@ -1873,18 +1967,9 @@ function QuestieTracker:RemoveQuest(questId)
     Questie.db.char.AutoUntrackedQuests[questId] = nil
     Questie.db.char.TrackedQuests[questId] = nil
 
-    if Questie.db.char.TrackerFocus then
-        local focusedQuestId
-        if type(Questie.db.char.TrackerFocus) == "number" then
-            focusedQuestId = Questie.db.char.TrackerFocus
-        elseif type(Questie.db.char.TrackerFocus) == "string" then
-            focusedQuestId = tonumber(Questie.db.char.TrackerFocus:match("^(%d+)%s"))
-        end
-
-        if focusedQuestId == questId then
-            TrackerUtils:UnFocus()
-            QuestieQuest:ToggleNotes(true)
-        end
+    if _GetFocusedQuestId() == questId then
+        TrackerUtils:UnFocus()
+        QuestieQuest:ToggleNotes(true)
     end
 end
 
@@ -1918,6 +2003,9 @@ function QuestieTracker:UntrackQuestId(questId)
         Questie.db.char.TrackedQuests[questId] = nil
     end
     Questie.db.char.AutoUntrackedQuests[questId] = true
+    if _GetFocusedQuestId() == questId then
+        _ClearTrackerFocus()
+    end
     AutoRoute.ScheduleUpdate()
 
     CommsVisibility:ScheduleSnapshot("UNTRACK_QUEST")
@@ -1931,9 +2019,7 @@ function QuestieTracker:UntrackQuestId(questId)
         end)
     end
 
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end
 
 ---@param keepCollapsed boolean? Preserve saved collapse state when importing native watches.
@@ -2026,9 +2112,7 @@ function QuestieTracker:AQW_Insert(index, expire, keepCollapsed)
             end
         end
     end
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end
 
 -- Preserve the entry points used by tracker menus, pooled rows, and events.

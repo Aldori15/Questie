@@ -674,6 +674,18 @@ local genericsLocales = {
         ["zhCN"] = "任务",
         ["zhTW"] = "任務",
     },
+    ["(??) (Boss)"] = {
+        ["enUS"] = true,
+        ["deDE"] = true,
+        ["esES"] = "(??) (Jefe)",
+        ["esMX"] = "(??) (Jefe)",
+        ["frFR"] = true,
+        ["koKR"] = "(??) (우두머리)",
+        ["ptBR"] = "(??) (Chefe)",
+        ["ruRU"] = "(??) (Босс)",
+        ["zhCN"] = "（??）（首领）",
+        ["zhTW"] = "（??）（首領）",
+    },
     ["No matching options"] = {
         ["enUS"] = true,
         ["deDE"] = "Keine passenden Optionen",

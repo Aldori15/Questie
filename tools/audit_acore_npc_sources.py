@@ -23,7 +23,8 @@ import acore_scripted_geometry
 
 
 ROOT = Path(__file__).resolve().parents[1]
-TABLES = ("creature_template", "creature_classlevelstats", "creature_queststarter", "game_event_creature_quest", "creature_questender",
+TABLES = ("instance_template", "vehicle_template_accessory", "areatrigger_scripts",
+          "creature_template", "creature_classlevelstats", "creature_queststarter", "game_event_creature_quest", "creature_questender",
           "factiontemplate_dbc", "creature_addon", "creature_template_addon", "waypoint_data", "waypoints", "smart_scripts",
           "event_scripts", "game_event_creature", "game_event_gameobject", "gameobject", "gameobject_template")
 ANCHORS = {1, 3, 4, 115, 1629, 2, 5, 6, 116, 1610}
@@ -32,7 +33,7 @@ REPO_INPUTS = ("Database/Zones/zoneTables.lua", "Compat/UiMapData.lua", "Modules
                "tools/acore_item_source_reader.py", "tools/validate_acore_quest_metadata.py",
                "tools/acore_scripted_geometry.py", "tools/acore_cpp_geometry.py", "tools/acore_runtime_geometry.py",
                "tools/acore_npc_health.py", "tools/acore_transport_geometry.py", "tools/acore_quest_compatibility.py",
-               "tools/audit_acore_npc_sources.py")
+               "tools/acore_vmap_floors.py", "tools/audit_acore_npc_sources.py")
 
 
 def typed(value):
@@ -56,7 +57,7 @@ def source_signature(source, repo, creature, multispawn, difficulty, wdm, gameob
     paths.update(source / name for name in acore_cpp_geometry.SOURCE_FILES)
     paths.update(source / name for name in acore_scripted_geometry.NPC_SCRIPT_SOURCE_FILES)
     paths.update(source / name for name in acore_npc_health.SOURCE_FILES)
-    external = [creature, multispawn, difficulty,
+    external = [creature, multispawn, difficulty, *reader.vmap_inputs(wdm, difficulty),
                 wdm / "patch-enUS-M extracted/DBFilesClient/DungeonMap.csv",
                 wdm / "patch-enUS-M extracted/DBFilesClient/DungeonMapChunk.csv"]
     if gameobject_sql:

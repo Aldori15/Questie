@@ -20,6 +20,7 @@ _GetAutoAcceptSettings = function()
             trivial = Questie.db.profile.acceptTrivial or false,
             repeatable = true,
             pvp = true,
+            dungeon = true,
             rejectSharedInBattleground = Questie.db.profile.autoreject_battleground or false,
             abandonBreadcrumbFollowup = false,
         }
@@ -37,6 +38,9 @@ _GetAutoAcceptSettings = function()
     end
     if autoAccept.pvp == nil then
         autoAccept.pvp = true
+    end
+    if autoAccept.dungeon == nil then
+        autoAccept.dungeon = true
     end
     if autoAccept.rejectSharedInBattleground == nil then
         autoAccept.rejectSharedInBattleground = Questie.db.profile.autoreject_battleground or false
@@ -145,13 +149,9 @@ function QuestieOptions.tabs.auto:Initialize()
                         name = function() return l10n('Dungeon/Raid Quests'); end,
                         desc = function() return l10n('Automatically accept dungeon and raid quests from NPCs.'); end,
                         width = 1,
-                        -- AUTO 1.0
-                        disabled = true,
-                        get = function () return true; end,
-                        -- -- AUTO 2.0
-                        -- get = function () return Questie.db.profile.autoaccept_npc_dungeon; end,
-                        set = function (info, value)
-                            Questie.db.profile.autoaccept_npc_dungeon = value
+                        get = function () return _GetAutoAcceptSettings().dungeon; end,
+                        set = function (_, value)
+                            _GetAutoAcceptSettings().dungeon = value
                             Questie.Debug(Questie.DEBUG_DEVELOP, "Auto Accept NPC Dungeon toggled to:", value)
                         end,
                     },

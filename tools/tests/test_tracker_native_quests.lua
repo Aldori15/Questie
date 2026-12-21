@@ -378,7 +378,7 @@ names[5] = nil
 -- must survive a preceding title-only render at the same timestamp.
 local queue, delayed, ready, progress = {}, {}, false, 0
 local renderedObjectives, renderedProgress, lastRender, forcedRenders = nil, nil, nil, 0
-module("QuestieCombatQueue").Queue = function(_, callback) queue[#queue + 1] = callback end
+module("QuestieCombatQueue").Queue = function(_, callback) queue[#queue + 1] = callback; return true end
 env.QuestieCompat.C_Timer.After = function(_, callback) delayed[#delayed + 1] = callback end
 env.QuestieCompat.C_Timer.NewTimer = function() return {Cancel = noop} end
 env.Questie.Error = function(...) error("Unexpected native-quest error: " .. tostring(select(1, ...))) end
@@ -424,6 +424,8 @@ tracker.UpdateFromQuestLog = function(self) self:Update() end
 local function drain()
     while #queue > 0 do table.remove(queue, 1)() end
 end
+local combat = false
+env.InCombatLockdown = function() return combat end
 loadModule("Modules/Quest/QuestEventHandler.lua")
 local events = module("QuestEventHandler").private
 tracker:Update(true)
@@ -437,10 +439,19 @@ drain() -- Same timestamp: ordinary redraws are throttled, native readiness must
 equal(renderedObjectives, 1, "Accepted native objectives appear without manual tracker toggling")
 equal(renderedProgress, 0, "New acceptance displays 0/8")
 equal(forcedRenders, 2, "Readiness schedules one forced redraw")
+combat = true
+local combatUpdates = 0
+tracker.UpdateCombatProgress = function(changes)
+    assert(changes[900004])
+    combatUpdates = combatUpdates + 1
+    equal(cache[900004].objectives[1].numFulfilled, progress, "combat text sees current progress")
+end
 progress = 1
 events:UpdateAllQuests()
 progress = 2
 events:UpdateAllQuests()
+equal(combatUpdates, 2, "combat counters refresh before the queued layout")
+combat = false
 equal(#queue, 1, "Rapid native progress changes share a single queued redraw")
 drain()
 equal(renderedProgress, 2, "Queued redraw reads the latest collar count")
@@ -487,4 +498,35 @@ equal(mapped[1].type, "item", "Mapped quest retains existing objective ordering"
 local partial = env.QuestieCompat.C_QuestLog.GetQuestObjectives(5, 7)
 equal(#partial, 3, "Correction-only quest retains native instruction rows")
 equal(partial[1].type, "event", "Correction-only quest retains native objective order")
+do
+    local refreshes = 0
+    module("MapIconVisibility").RefreshQuestIconVisibility = function()
+        equal(char.TrackerFocus, nil, "Focus cleared before refreshing icons")
+        refreshes = refreshes + 1
+    end
+    known.SpecialObjectives = {}
+    char.TrackerHiddenQuests, char.TrackerHiddenObjectives = {}, {}
+    tracker.Update, tracker.ResetDurabilityFrame, tracker.ResetVoiceOverFrame = noop, noop, noop
+    env.StaticPopup_Show = noop
+
+    char.TrackerFocus = "100 1"
+    tracker:UntrackQuestId(900001)
+    equal(char.TrackerFocus, "100 1", "Untracking another quest preserves focus")
+    equal(refreshes, 0, "Unrelated untracking skips focus refresh")
+    for _, focus in ipairs({100, "100 1"}) do
+        char.TrackerFocus, known.FadeIcons = focus, true
+        tracker:UntrackQuestId(100)
+        equal(char.TrackerFocus, nil, "Untracking clears matching focus")
+        equal(known.FadeIcons, nil, "Untracking resets icon fading")
+    end
+    equal(refreshes, 2, "Quest and objective untracking refresh icons")
+
+    profile.trackerEnabled, char.TrackerFocus = true, 100
+    tracker:Toggle()
+    equal(refreshes, 3, "Toggling off restores icons")
+    tracker:Toggle()
+    char.TrackerFocus = "100 1"
+    tracker:Disable()
+    equal(refreshes, 4, "Disabling restores icons without a reload")
+end
 print("Native quest tracker regressions passed")

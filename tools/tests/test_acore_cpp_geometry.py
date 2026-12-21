@@ -12,6 +12,51 @@ import acore_npc_source_reader as reader
 
 
 class CppGeometryTests(unittest.TestCase):
+    def test_raid_sites_use_summon_landing_and_unique_spawner(self):
+        files = {
+            cpp.MC + "molten_core.h": "NPC_RAGNAROS=11502,",
+            cpp.MC + "boss_majordomo_executus.cpp": """
+                Position const RagnarosSummonPos = {1.5f,2,3,4};
+                caster->SummonCreature(NPC_RAGNAROS,RagnarosSummonPos,mode);""",
+            cpp.BWL + "blackwing_lair.h": "NPC_NEFARIAN=11583,",
+            cpp.BWL + "boss_nefarian.cpp": """
+                NEFARIAN_PATH=123, me->SummonCreature(NPC_NEFARIAN,NefarianSpawn);
+                nefarian->GetMotionMaster()->MoveWaypoint(NEFARIAN_PATH,false);
+                Position land=me->GetPosition(); me->GetMotionMaster()->MoveLand(0,land,8.5f);""",
+            cpp.AQ + "temple_of_ahnqiraj.h": "NPC_OURO=15517,NPC_OURO_SPAWNER=15957,",
+            cpp.AQ + "boss_ouro.cpp": """
+                SPELL_SUMMON_OURO=26061, DoCastSelf(SPELL_SUMMON_OURO); hasSummoned=true;
+                if (creature->GetEntry()==NPC_OURO) { creature->SetInCombatWithZone(); }""",
+        }
+        templates = {entry: dict(ScriptName=name) for entry, name in (
+            (11502, "boss_ragnaros"), (11583, "boss_nefarian"), (15517, "boss_ouro"), (15957, "npc_ouro_spawner"))}
+        instances = {409: dict(script="instance_molten_core"), 469: dict(script="instance_blackwing_lair"),
+                     531: dict(script="instance_temple_of_ahnqiraj")}
+        areas = "MAP_MOLTEN_CORE=409, MAP_BLACKWING_LAIR=469, MAP_AHN_QIRAJ_TEMPLE=531,"
+        sites = {15957: [dict(guid=1, map=531, phaseMask=1, position_x=7, position_y=8, position_z=9)]}
+        path = [dict(point=i, position_x=i, position_y=5, position_z=6) for i in range(1, 10)]
+        with temporary_directory(ADDON_ROOT / "tools/reports") as root:
+            for name, content in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(content)
+            def points():
+                return [r[3] for r in cpp._raid_boss_sites(root, templates, sites, {123: path}, instances, areas)]
+            self.assertEqual(points(), [[1.5, 2, 3, 4], [9, 5, 6], [7, 8, 9]])
+            with patch.dict(sites, {15957: sites[15957] * 2}), self.assertRaises(ValueError):
+                points()
+            path.pop()
+            with self.assertRaises(ValueError):
+                points()
+
+    def test_flight_requires_stationary_position_from_transform_trigger(self):
+        path = [dict(point=i, position_x=min(i, 6), position_y=1, position_z=2) for i in range(1, 9)]
+        self.assertEqual(cpp._stationary_endpoint(path, 6), [6, 1, 2])
+        with self.assertRaises(ValueError):
+            cpp._stationary_endpoint(path[6:], 6)
+        path[-1]["position_z"] += 1
+        with self.assertRaises(ValueError):
+            cpp._stationary_endpoint(path, 6)
+
     def fixture(self):
         return {
             cpp.HOR + "halls_of_reflection.h": """
@@ -41,6 +86,7 @@ class CppGeometryTests(unittest.TestCase):
                 }
             """,
             cpp.AV + "BattlegroundAV.h": """
+                AV_STATICCPLACE_MAX = 3,
                 const uint32 BG_AV_StaticCreatureInfo[2] = {777, 12051};
                 const float BG_AV_StaticCreaturePos[3][5] = {
                     {1.f, 2.f, 3.f, 0.f, 0},
@@ -48,10 +94,15 @@ class CppGeometryTests(unittest.TestCase):
                     {41.f, 51.f, 61.f, 0.f, 1}};
             """,
             cpp.AV + "BattlegroundAV.cpp": """
+                Creature* BattlegroundAV::AddAVCreature(uint16 cinfoid, uint16 type) {
+                if (type >= AV_CPLACE_MAX) {
+                type -= AV_CPLACE_MAX;
                 cinfoid = uint16(BG_AV_StaticCreaturePos[type][4]);
                 creature = AddCreature(BG_AV_StaticCreatureInfo[cinfoid], type + AV_CPLACE_MAX,
                     BG_AV_StaticCreaturePos[type][0], BG_AV_StaticCreaturePos[type][1],
                     BG_AV_StaticCreaturePos[type][2], BG_AV_StaticCreaturePos[type][3]);
+                isStatic = true;
+                }}
                 for (i = 0; i < AV_STATICCPLACE_MAX; i++) AddAVCreature(0, i + AV_CPLACE_MAX);
             """,
             cpp.SOURCE_FILES[-1]: """
@@ -120,6 +171,102 @@ class CppGeometryTests(unittest.TestCase):
         entries, _ = self.collect(self.fixture(), gap=True)
         self.assertTrue(entries["36955"]["failures"]["waypoints"])
         self.assertFalse(entries["36955"]["waypoints"])
+
+    def test_transformations_follow_entry_cases_and_each_instances_header(self):
+        script = """
+            void OnCreatureCreate(Creature* creature) override {
+                switch (creature->GetEntry()) {
+                    case NPC_ORIGINAL:
+                        creature->SetVisible(false);
+                        if (GetTeamIdInInstance() == TEAM_ALLIANCE)
+                            creature->UpdateEntry(NPC_REPLACEMENT);
+                        break;
+                    case NPC_OTHER:
+                        // creature->UpdateEntry(NPC_UNUSED);
+                        break;
+                }
+            }
+            void Reset() { creature->UpdateEntry(NPC_UNUSED); }
+        """
+        with temporary_directory(ADDON_ROOT / "tools/reports") as root:
+            for (folder, name, *_), target in zip(cpp.FROZEN_HALLS, [30, 30, 20]):
+                (root / folder).mkdir(parents=True)
+                (root / folder / (name + ".h")).write_text(f"NPC_ORIGINAL = 10, NPC_REPLACEMENT = {target},")
+                (root / folder / ("instance_" + name + ".cpp")).write_text(script)
+            self.assertEqual(cpp.npc_transformations(root, {10, 20, 30}), {"10": [20, 30]})
+            with self.assertRaisesRegex(ValueError, "Invalid .* replacement"):
+                cpp.npc_transformations(root, {10, 30})
+        with self.assertRaisesRegex(ValueError, "Unsupported"):
+            list(cpp._alliance_swaps(script.replace("TEAM_ALLIANCE", "TEAM_HORDE"), ""))
+
+    def test_frozen_halls_uses_alliance_swaps_fight_and_questgiver_positions(self):
+        files = {cpp.SOURCE_FILES[-1]: "MAP_THE_FORGE_OF_SOULS=632, MAP_PIT_OF_SARON=658, MAP_HALLS_OF_REFLECTION=668,"}
+        templates, spawns, instances = {}, {}, {}
+        for folder, name, world, key, horde, alliance, script in (
+                (cpp.FOS, "forge_of_souls", 632, "MAP_THE_FORGE_OF_SOULS", 37596, 37597, "npc_fos_leader"),
+                (cpp.POS, "pit_of_saron", 658, "MAP_PIT_OF_SARON", 36990, 36993, "npc_pos_leader"),
+                (cpp.HOR, "halls_of_reflection", 668, "MAP_HALLS_OF_REFLECTION", 37223, 37221, "npc_hor_leader")):
+            instances[world] = {"script": "instance_" + name}
+            templates[alliance] = templates[horde] = {"ScriptName": script}
+            spawns[horde] = [dict(map=world, guid=horde, phaseMask=1, position_x=10, position_y=20, position_z=30)]
+            files[folder + name + ".h"] = f"NPC_SYLVANAS_PART1={horde}, NPC_JAINA_PART1={alliance},"
+            files[folder + "instance_" + name + ".cpp"] = (
+                f'InstanceMapScript("instance_{name}", {key}) '
+                "case NPC_SYLVANAS_PART1: if (GetTeamIdInInstance() == TEAM_ALLIANCE) creature->UpdateEntry(NPC_JAINA_PART1); break;")
+        files[cpp.HOR + "instance_halls_of_reflection.cpp"] += "RegisterInstanceScript(instance_halls_of_reflection, MAP_HALLS_OF_REFLECTION);"
+        files[cpp.HOR + "halls_of_reflection.h"] += "SpawnPos = {40,50,60,0};"
+        files[cpp.HOR + "halls_of_reflection.cpp"] = """
+            me->GetMotionMaster()->MovePoint(0, SpawnPos);
+            case EVENT_PRE_INTRO_3: me->SetNpcFlag(UNIT_NPC_FLAG_GOSSIP | UNIT_NPC_FLAG_QUESTGIVER);"""
+        files[cpp.POS + "pit_of_saron.h"] += """
+            NPC_RIMEFANG=36661, NPC_TYRANNUS=36658, NPC_JAINA_PART2=38188, NPC_SYLVANAS_PART2=38189,
+            #define PATH_BEGIN_VALUE 3000200"""
+        files[cpp.POS + "instance_pit_of_saron.cpp"] += """
+            if (data == DONE) instance->SummonCreature(NPC_SYLVANAS_PART2, TSLeaderSpawnPos);
+            case NPC_SYLVANAS_PART2: if (GetTeamIdInInstance() == TEAM_ALLIANCE) creature->UpdateEntry(NPC_JAINA_PART2);"""
+        files[cpp.POS + "boss_scourgelord_tyrannus.cpp"] = """
+            boss_tyrannus() : CreatureScript("boss_tyrannus")
+            Position exitPos = {11,12,13,0};
+            me->SetHomePosition(exitPos); me->GetMotionMaster()->MoveJump(exitPos, 10.0f, 2.0f);"""
+        files[cpp.POS + "pit_of_saron.cpp"] = """
+            me->GetMotionMaster()->MoveWaypoint(me->GetEntry() == NPC_JAINA_PART2 ? PATH_BEGIN_VALUE + 16 : PATH_BEGIN_VALUE + 17, false);
+            case 7: me->SetNpcFlag(UNIT_NPC_FLAG_QUESTGIVER);"""
+        templates[36658] = {"ScriptName": "boss_tyrannus"}
+        templates[38188] = templates[38189] = {"ScriptName": "npc_pos_leader_second"}
+        spawns[36661] = [dict(map=658, phaseMask=1)]
+        paths = {path: [dict(point=i, position_x=i, position_y=path, position_z=5) for i in range(1, 8)]
+                 for path in (3000216, 3000217)}
+        seats = [dict(entry=36661, accessory_entry=36658, seat_id=0)]
+        with temporary_directory(ADDON_ROOT / "tools/reports") as root:
+            for key, text in files.items():
+                (root / key).parent.mkdir(parents=True, exist_ok=True)
+                (root / key).write_text(text, encoding="utf-8")
+
+            def sites():
+                return {i: point[:3] for i, _, _, point, _ in cpp._frozen_halls_sites(
+                    root, templates, spawns, paths, instances, seats)}
+
+            self.assertEqual(sites(), {37597: [10, 20, 30], 36993: [10, 20, 30], 37221: [40, 50, 60],
+                                       36658: [11, 12, 13], 38188: [7, 3000216, 5], 38189: [7, 3000217, 5]})
+            paths[3000216].pop()
+            with self.assertRaisesRegex(ValueError, "route changed"):
+                sites()
+            seats.clear()
+            with self.assertRaisesRegex(ValueError, "vehicle binding"):
+                sites()
+            instances[632]["script"] = ""
+            with self.assertRaisesRegex(ValueError, "instance or leader"):
+                sites()
+
+    def test_av_quest_actors_follow_their_own_static_entry_index(self):
+        files = self.fixture()
+        path = cpp.AV + "BattlegroundAV.h"
+        files[path] = files[path].replace("777", "12096")
+        entries, _ = self.collect(files)
+        self.assertEqual(entries["12096"]["spawns"]["n:2597"], {"n:1": {"n:1": 1, "n:2": 2}})
+        self.assertTrue(entries["12097"]["failures"]["spawns"])
+        files[path] = files[path].replace("AV_STATICCPLACE_MAX = 3", "AV_STATICCPLACE_MAX = 4")
+        self.assertFalse(self.collect(files)[0]["12096"]["spawns"])
 
     def test_changed_av_entry_index_and_removed_spawn_loop_require_review(self):
         for path, old, new in [(cpp.AV + "BattlegroundAV.h", "60.f, 0.f, 1", "60.f, 0.f, 9"),

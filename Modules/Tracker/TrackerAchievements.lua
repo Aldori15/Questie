@@ -3,11 +3,8 @@ local TrackerAchievements = QuestieLoader:CreateModule("TrackerAchievements")
 
 ---@type QuestieTracker
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
----@type QuestieCombatQueue
-local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 
 local initialized = false
-local refreshQueued = false
 local blizzardAchievementHandler
 local dragonUITracker
 
@@ -103,13 +100,6 @@ function TrackerAchievements.RestoreBlizzardAchievements()
     blizzardAchievementHandler = nil
 end
 
-local function _RefreshTracker()
-    refreshQueued = false
-    if Questie.db.profile.trackerEnabled and not QuestieTracker.disableHooks then
-        QuestieTracker:Update()
-    end
-end
-
 -- Kept as the existing public entry point; there is no separate watch cache anymore.
 function TrackerAchievements:UpdateAchieveTrackerCache()
     -- A pending legacy watch may be added manually after a native slot is freed.
@@ -130,10 +120,7 @@ function TrackerAchievements:UpdateAchieveTrackerCache()
         end
     end
     previousTrackedIds = ids
-    if not refreshQueued then
-        refreshQueued = true
-        QuestieCombatQueue:Queue(_RefreshTracker)
-    end
+    QuestieTracker.QueueUpdate()
 end
 
 function TrackerAchievements:UntrackAchieveId(achievementId)

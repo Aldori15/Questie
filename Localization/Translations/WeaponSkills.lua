@@ -16,7 +16,7 @@ local weaponSkillLocales = {
     },
     ["One-Handed Maces"] = {
         ["ptBR"] = "Maças de Uma Mão",
-        ["ruRU"] = "Одноручное ударное оружие",
+        ["ruRU"] = "Одноручное дробящее оружие",
         ["deDE"] = "Einhandstreitkolben",
         ["koKR"] = "한손둔기류",
         ["esMX"] = "Mazas de una mano",
@@ -24,7 +24,7 @@ local weaponSkillLocales = {
         ["zhCN"] = "单手锤",
         ["zhTW"] = "單手錘",
         ["esES"] = "Mazas de una mano",
-        ["frFR"] = "Masse à une main",
+        ["frFR"] = "Masses à une main",
     },
     ["One-Handed Axes"] = {
         ["ptBR"] = "Machados de Uma Mão",
@@ -52,7 +52,7 @@ local weaponSkillLocales = {
     },
     ["Two-Handed Maces"] = {
         ["ptBR"] = "Maças de Duas Mãos",
-        ["ruRU"] = "Двуручное ударное оружие",
+        ["ruRU"] = "Двуручное дробящее оружие",
         ["deDE"] = "Zweihandstreitkolben",
         ["koKR"] = "양손둔기류",
         ["esMX"] = "Mazas de dos manos",

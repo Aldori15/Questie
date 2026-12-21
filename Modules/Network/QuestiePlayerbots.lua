@@ -20,7 +20,8 @@ local nextRosterCheckAt = 0
 local bridgeReady = false
 local helloPending = false
 local bridgeUnsupported = false
-local helloRetries = 0
+local helloAttempts = 0
+local wasGrouped = false
 
 local bridgeCapabilities = {}
 local progressSnapshots = {}
@@ -35,7 +36,7 @@ local ROSTER_SYNC_DELAY = 0.5
 local HELLO_TIMEOUT = 3.0
 local REQUEST_TIMEOUT = 10
 local HELLO_RETRY_INTERVAL = 30
-local MAX_HELLO_RETRIES = 3
+local MAX_HELLO_ATTEMPTS = 4
 local WATCH_REFRESH_INTERVAL = 60
 local MAX_QUESTS = 75
 local MAX_OBJECTIVES = 32
@@ -86,6 +87,7 @@ local function GetChannel()
 end
 
 local function Send(opcode, payload)
+    if QuestieCompat.IsInPvPInstance() then return false end
     local playerName = UnitName("player")
     if not playerName then
         return false
@@ -107,20 +109,28 @@ local function Send(opcode, payload)
     return true
 end
 
-local function ProbeBridge()
-    if helloPending then
+local function ProbeBridge(now)
+    if bridgeReady or bridgeUnsupported or QuestieCompat.IsInPvPInstance() then
         return
     end
 
-    helloPending = true
-    helloTimeoutAt = GetTime() + HELLO_TIMEOUT
-    nextHelloAt = GetTime() + HELLO_RETRY_INTERVAL
-    bridgeReady = false
-    bridgeCapabilities = {}
+    -- Joining from solo renews discovery without shortening the cooldown.
+    local grouped = GetChannel() ~= "WHISPER"
+    if grouped and not wasGrouped then
+        helloAttempts = 0
+    end
+    wasGrouped = grouped
 
-    if not Send("HELLO", PROTOCOL_VERSION) then
-        helloPending = false
-        helloTimeoutAt = nil
+    if helloPending or now < nextHelloAt or helloAttempts >= MAX_HELLO_ATTEMPTS then
+        return
+    end
+
+    if Send("HELLO", PROTOCOL_VERSION) then
+        helloAttempts = helloAttempts + 1
+        helloPending = true
+        helloTimeoutAt = now + HELLO_TIMEOUT
+        nextHelloAt = now + HELLO_RETRY_INTERVAL
+        bridgeCapabilities = {}
     end
 end
 
@@ -249,7 +259,7 @@ end
 local function SyncGroupRoster()
     rosterSyncAt = nil
 
-    if not bridgeReady then
+    if not bridgeReady or QuestieCompat.IsInPvPInstance() then
         return
     end
 
@@ -717,8 +727,8 @@ function QuestiePlayerbots:Initialize()
         if event == "PARTY_MEMBERS_CHANGED" or event == "RAID_ROSTER_UPDATE" then
             if bridgeReady then
                 ScheduleRosterSync()
-            elseif not helloPending then
-                ProbeBridge()
+            else
+                ProbeBridge(GetTime())
             end
         end
     end)
@@ -739,12 +749,8 @@ function QuestiePlayerbots:Initialize()
             nextRosterCheckAt = now + 2
             if bridgeReady then
                 SyncGroupRoster()
-            elseif not helloPending and not bridgeUnsupported and helloRetries < MAX_HELLO_RETRIES
-                and now >= nextHelloAt then
-                -- Retry a lost HELLO a few times. Realms without a bridge stay quiet
-                -- until the group changes; a bridge without quest progress stays unsupported.
-                helloRetries = helloRetries + 1
-                ProbeBridge()
+            else
+                ProbeBridge(now)
             end
 
             for token, snapshot in pairs(progressSnapshots) do
@@ -762,5 +768,5 @@ function QuestiePlayerbots:Initialize()
     end)
 
     -- Probe automatically once Questie initializes
-    ProbeBridge()
+    ProbeBridge(GetTime())
 end

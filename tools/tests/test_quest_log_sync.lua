@@ -24,6 +24,7 @@ local function harness()
         accepts = 0, abandons = 0}
     env.QuestieLoader = {CreateModule = function(_, name) return module(name) end,
         ImportModule = function(_, name) return module(name) end}
+    env.InCombatLockdown = function() return false end
     env.GetTime = function() return 0 end
     env.CreateFrame = function() return {} end
     env.GetCursorInfo = noop
@@ -55,7 +56,7 @@ local function harness()
         end,
         HaveQuestData = function(id) return h.records[id].ready end,
         C_QuestLog = {GetQuestObjectives = function(id) return h.records[id].rows end}}
-    module("QuestieLib").TrimObjectiveText = function(text) return text end
+    module("QuestieLib").TrimObjectiveText = function(text) return text:match("^%s*(.-)%s*$") end
     module("QuestieLib").CacheItemNames = noop
     module("Sounds").PlayObjectiveProgress = noop
     module("Sounds").PlayObjectiveComplete = function() h.objectiveSounds = h.objectiveSounds + 1 end
@@ -63,7 +64,7 @@ local function harness()
     module("QuestieCombatQueue").Queue = function(_, callback)
         if h.deferCombat then h.jobs[#h.jobs + 1] = callback else callback() end
     end
-    module("QuestieTracker").Update, module("QuestieTracker").UpdateFromQuestLog = noop, noop
+    module("QuestieTracker").Update, module("QuestieTracker").QueueUpdate = noop, noop
     module("QuestieTracker").RemoveQuest = noop
     module("QuestieNameplate").UpdateNameplate = noop
     module("QuestiePartyObjectives").ScheduleUpdate = function(_, id) h.party[id] = true end
@@ -123,6 +124,48 @@ local function harness()
     function h:flush() while #self.callbacks > 0 do table.remove(self.callbacks, 1)() end end
     h.loadModule = loadModule
     return h
+end
+
+for _, case in ipairs({
+    {"log", " Return the book.", true},
+    {"log", "Return the book. ", true},
+    {"log", " ", false},
+    {"log", "\t", false},
+    {"log", "Bring   to Smith Mathiel.", false},
+    {"log", nil, false},
+    {"item", " : 0/1", false},
+    {"item", "Bandana: 0/8", true},
+    {"log", "", true},
+}) do
+    local kind, text, ready = case[1], case[2], case[3]
+    local h = harness()
+    h:add(900004, {{type = kind, text = text, numFulfilled = 0, numRequired = 1, finished = false}})
+    local label = kind .. " " .. tostring(text)
+    equal(h.cache.TestGameCache(), ready, "startup readiness " .. label)
+    equal(h:scan(), not ready, "cache miss " .. label)
+    local entry = h.cache.TryGetQuest(900004)
+    equal(entry ~= nil, ready, "cached " .. label)
+    if ready and text == "" then
+        equal(next(entry.objectives), nil, "empty client row is skipped")
+    elseif ready then
+        equal(entry.objectives[1].text, text, "preserve instruction " .. label)
+        equal(entry.objectives[1].raw_text, text, "preserve raw text " .. label)
+    end
+end
+
+do
+    local h = harness()
+    local row = objective("Event", 0, 1)
+    row.type = "event"
+    h:add(1, {row}, 1)
+    h:scan()
+    equal(h.cache.GetQuestObjectives(1)[1].finished, true, "quest flag overrides unfinished event")
+    h.records[1].flag = nil
+    h:scan()
+    equal(h:complete(1), 0, "previous override cannot infer completion")
+    local restored = h.cache.GetQuestObjectives(1)[1]
+    equal(restored.finished, false, "native event status restored")
+    equal(restored.numFulfilled, 0, "native event count restored")
 end
 
 -- Real item losses reopen the quest after the bag has settled, but cursor-held stacks do not.
@@ -352,6 +395,76 @@ do
     equal(completed[14036], 1, "server-confirmed GM reward is recorded once")
     equal(completed[12238], nil, "a missing row alone does not confirm reward")
     assert(h.modules.QuestiePlayer.currentQuestlog[12633], "GM reward leaves other live quests alone")
+end
+
+-- Server removal bypasses AbandonQuest and can race another accept or a reward.
+for _, scenario in ipairs({"removed", "collapsed", "reappeared", "reaccepted", "rewarded", "partial", "timeout", "abandoned"}) do
+    local h = harness()
+    local compat = h.env.QuestieCompat
+    local rewarded, queries, cleared = {}, 0, 0
+    h.env.ERR_QUEST_COMPLETE_S = "%s completed."
+    h.env.QuestieLoader.StampLoadBoundary = noop
+    h.env.GetNumQuestLogEntries = function()
+        return scenario == "collapsed" and 0 or #h.order, scenario == "partial" and 1 or #h.order
+    end
+    h.env.QueryQuestsCompleted = function() queries = queries + 1 end
+    compat.HasRawServerQuestCompletion = function(id) return rewarded[id] == true end
+    compat.RecordServerQuestCompletion = function(id) rewarded[id] = true end
+    h.modules.QuestieDB.IsDailyQuest = function() return false end
+    h.modules.QuestieDB.IsRepeatable = function() return false end
+    h.loadModule("Compat/QuestRewardCompletion.lua")
+    h:add(11576, {objective("Reading", 0, 1)}, nil, true)
+    if scenario == "collapsed" then h:add(11582, {objective("Chasm", 0, 1)}, nil, true) end
+    h.events:UpdateAllQuests()
+    h.removed[11576] = nil
+    h.modules.TrackerUtils.ClearTomTomTargetForQuest = function(_, id)
+        if id == 11576 then cleared = cleared + 1 end
+    end
+    h.order, h.records[11576].present = {}, false
+    if scenario == "collapsed" then h.order = {11582} end
+    local before = #h.timers
+    h.events:QuestLogUpdate()
+    h.events:QuestLogUpdate()
+    for i = before + 1, #h.timers do h.timers[i].callback() end
+    equal(queries, 1, "one query for repeated missing scans")
+    if scenario == "timeout" then
+        h.timers[#h.timers].callback()
+    else
+        before = #h.timers
+        compat.ProcessPendingRewardCompletions()
+        equal(h.removed[11576], nil, "negative reply waits for the log to settle")
+        if scenario == "reappeared" or scenario == "reaccepted" then
+            h.order, h.records[11576].present = {11576}, true
+            if scenario == "reaccepted" then
+                h.modules.QuestieTooltips.RemoveQuest = noop
+                h.modules.QuestieAnnounce.AcceptedQuest = noop
+                h.events:QuestAccepted(1, 11576)
+            end
+        elseif scenario == "rewarded" then
+            h.events:QuestTurnedIn(11576)
+        elseif scenario == "abandoned" then
+            h.events:QuestRemoved(11576, true)
+        end
+        for i = before + 1, #h.timers do h.timers[i].callback() end
+    end
+    equal(h.abandons, scenario == "abandoned" and 1 or 0, "only explicit abandon enters Journey")
+    if scenario == "collapsed" then
+        equal(h.removed[11576], true, "server removal clears pins with a collapsed header")
+        assert(h.modules.QuestiePlayer.currentQuestlog[11582], "other quest remains mapped")
+    elseif scenario == "removed" then
+        equal(h.removed[11576], true, "server removal clears pins")
+        equal(h.cache.TryGetQuest(11576), nil, "server removal clears log cache")
+        equal(h.modules.QuestiePlayer.currentQuestlog[11576], nil, "server removal clears mapped quest")
+        equal(h.env.Questie.db.char.complete[11576], nil, "server removal is not a turn-in")
+        equal(cleared, 1, "clears waypoint once")
+        h.order, h.records[11576].present = {11576}, true
+        h.events:UpdateAllQuests()
+        assert(h.modules.QuestiePlayer.currentQuestlog[11576], "reacceptance restores markers")
+    elseif scenario == "rewarded" or scenario == "abandoned" then
+        equal(cleared, 1, "late removal does not double-clean " .. scenario)
+    else
+        assert(h.modules.QuestiePlayer.currentQuestlog[11576], "preserve quest after " .. scenario)
+    end
 end
 
 -- A scan can observe absence between turn-in and removal notifications.

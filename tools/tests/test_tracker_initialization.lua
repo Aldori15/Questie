@@ -93,7 +93,7 @@ function methods:SetAttribute(name, value)
     self.attributes[name] = value
 end
 function methods:RegisterForClicks(...)
-    assert(not inCombat, "secure item click registration must not change in combat")
+    assert(not (inCombat and self.secure), "secure item click registration must not change in combat")
     self.clicks = {...}
 end
 function methods:RegisterEvent(event)
@@ -116,6 +116,8 @@ local templates = {}
 local cooldownFrames = {}
 env.CreateFrame = function(kind, name, parent, template)
     local frame = object(name, parent)
+    frame.secure = template == "SecureActionButtonTemplate"
+    assert(not (inCombat and frame.secure), "secure item buttons must not be created in combat")
     if name then env[name] = frame end
     if template then templates[template] = true end
     if kind == "Cooldown" then cooldownFrames[parent] = frame end
@@ -194,6 +196,9 @@ env.IsItemInRange = function(itemId)
 end
 env.GetItemInfo = function(itemId) return itemNames[itemId] end
 local queued, delayed, trackerUpdates = {}, {}, 0
+loader:ImportModule("QuestieTracker").QueueUpdate = function(mode)
+    queued[#queued + 1] = function() loader:ImportModule("QuestieTracker"):Update(mode == "force") end
+end
 loader:ImportModule("QuestieTracker").Update = function() trackerUpdates = trackerUpdates + 1 end
 loader:ImportModule("QuestieCombatQueue").Queue = function(_, callback) queued[#queued + 1] = callback end
 env.QuestieCompat.C_Timer.After = function(delay, callback)
@@ -266,7 +271,8 @@ questModule.OnMouseWheel(quest, -1)
 equal(quest.ScrollFrame:GetVerticalScroll(), 0, "short content does not scroll")
 tests = tests + 1
 
--- Execute the whole pooled-frame initialization, including its coroutine yields and item buttons.
+-- Line initialization can run in combat, but secure items must wait for layout.
+inCombat = true
 local resumes = 0
 local initialization = coroutine.create(function() pool.Initialize(quest) end)
 while coroutine.status(initialization) ~= "dead" do
@@ -285,7 +291,13 @@ while coroutine.status(initialization) ~= "dead" do
 end
 assert(resumes > 1, "initialization still yields to avoid a startup stall")
 assert(env.linePool250 and not env.linePool251, "complete line pool created")
-assert(env.Questie_ItemButton50 and not env.Questie_ItemButton51, "quest item pool supports two items per quest")
+pool.ResetButtonsForChange()
+assert(not env.Questie_ItemButton1, "combat layout defers item buttons")
+inCombat = false
+env.Questie.db.profile.trackerEnabled = false
+pool.ResetButtonsForChange()
+assert(not env.Questie_ItemButton1, "disabled tracker defers item buttons")
+env.Questie.db.profile.trackerEnabled = true
 equal(pool.GetLastLine(), env.linePool250, "module pool matches created frames")
 tests = tests + 1
 
@@ -311,6 +323,7 @@ print("Tracker initialization regression tests passed (" .. tests .. " groups)")
 
 -- Quest-item buttons retain their public pool interface and native secure click setup.
 pool.ResetButtonsForChange()
+assert(env.Questie_ItemButton50 and not env.Questie_ItemButton51, "quest item pool supports two items per quest")
 local button = pool.GetNextItemButton()
 equal(button, env.Questie_ItemButton1, "first pooled button")
 equal(button.alpha, 0, "configured item-button fade applied during initialization")

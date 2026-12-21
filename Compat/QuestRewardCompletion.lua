@@ -191,12 +191,13 @@ function QuestieCompat.RequestCompletedQuestRefresh(afterReward)
 end
 
 -- Server-side rewards can remove a quest without calling GetQuestReward.
-function QuestieCompat.CheckMissingQuestReward(questId, isCurrent, onTimeout)
+function QuestieCompat.CheckMissingQuestReward(questId, isCurrent, onTimeout, onUnrewarded)
     missingRewardCompletions[questId] = {
         minimumQuerySerial = rewardCompletionQuerySerial + 1,
         wasRewarded = QuestieCompat.HasRawServerQuestCompletion(questId),
         isCurrent = isCurrent,
         onTimeout = onTimeout,
+        onUnrewarded = onUnrewarded,
     }
     ScheduleRewardCompletionQuery()
 end
@@ -296,10 +297,12 @@ function QuestieCompat.ProcessPendingRewardCompletions()
         if pending.minimumQuerySerial <= completedQuerySerial then
             missingRewardCompletions[questId] = nil
             -- An old reward for a repeatable does not prove this turn-in.
-            if QuestieCompat.HasRawServerQuestCompletion(questId)
-                and (not pending.wasRewarded or not QuestieDB.IsRepeatable(questId))
+            local rewarded = QuestieCompat.HasRawServerQuestCompletion(questId)
+            if rewarded and (not pending.wasRewarded or not QuestieDB.IsRepeatable(questId))
                 and pending.isCurrent() then
                 CompleteRewardQuest(questId)
+            elseif not rewarded and pending.onUnrewarded and pending.isCurrent() then
+                pending.onUnrewarded()
             end
         end
     end

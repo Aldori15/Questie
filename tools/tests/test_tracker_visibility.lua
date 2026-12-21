@@ -88,6 +88,20 @@ local function setup(options)
 end
 
 local groups = 0
+do
+    local s = setup({})
+    s.combat = true
+    for _ = 1, 50 do
+        s.tracker.QueueUpdate("log")
+        s.tracker.QueueUpdate()
+    end
+    s.flush()
+    equal(s.redraws, 0, "combat defers tracker refreshes")
+    s.combat = false
+    s.flush()
+    equal(s.redraws, 1, "mixed combat burst produces one redraw")
+    groups = groups + 1
+end
 for _, mode in ipairs({"minimize", "hide"}) do
     local s = setup({[mode .. "TrackerInInstances"] = true})
     s.instance = true

@@ -133,7 +133,7 @@ for _, kind in ipairs(kinds) do
 end
 roundTrip(mixed, "mixed synthetic quest")
 local corrections = modules.QuestieCorrections
-corrections.hiddenQuests, corrections.itemObjectiveFirst, corrections.killCreditObjectiveFirst = {}, {}, {}
+corrections.hiddenQuests = {}
 corrections.triggerEndTooltipTargets, corrections.questNPCBlacklist = {}, {}
 modules.QuestieLib.GetEffectiveQuestLevel = function() return 36, 32 end
 modules.QuestieLib.GetFullObjectiveText = function(value) return value end
@@ -157,6 +157,18 @@ db.GetItem = function() return nil end
 db.QueryQuest = function(id) return rows[id] end
 db.QueryQuestSingle = function(id, key) return rows[id] and rows[id][db.questKeys[key]] end
 db.QuestPointers = rows
+for id, root in pairs({[10503] = 19995, [11153] = 23755, [12100] = 26874, [12546] = 28271, [12561] = 28101,
+    [12762] = 28078, [12779] = 29150, [12919] = 29943,
+    [13374] = 32399, [13381] = 32399}) do
+    equal(db.GetQuest(id).ObjectiveData[1].RootId, root, "first grouped credit " .. id)
+end
+equal(db.GetQuest(11153).ObjectiveData[2].Id, 23771, "cannons after pirates")
+equal(db.GetQuest(12052).ObjectiveData[1].Id, 26578, "Mistress before harpies")
+equal(db.GetQuest(12052).ObjectiveData[2].RootId, 26577, "harpies stay second")
+equal(db.GetQuest(9935).ObjectiveData[1].Id, 18391, "normal objective before grouped credit")
+equal(db.GetQuest(503).ObjectiveData[1].Id, 3704, "item before event")
+equal(db.GetQuest(5088).ObjectiveData[1].Id, 12925, "single item")
+
 local fixture = {name = "Ordered objectives", startedBy = {}, finishedBy = {}, sourceItemId = 0,
     specialFlags = 0, objectives = mixed}
 rows[999999] = {}
@@ -198,11 +210,44 @@ env.QuestieCompat.HBD.GetWorldCoordinatesFromZone = function(_, x, y) return x, 
 modules.QuestieMap.FindClosestStarter = function() return {} end
 modules.QuestieMap.IsLootedObjectSpawn = function() return false end
 modules.QuestieMap.DrawWorldIcon = function(_, data)
-    local frame = {}
+    local frame = {data = data}
     frames[frame] = data
-    return frame, {}
+    return frame, {data = data}
 end
 modules.QuestieFramePool.UnloadFrame = function(_, frame) frames[frame] = nil end
+do
+    env.Questie.ICON_TYPE_EVENT = 3
+    local id = 999998
+    rows[id] = {}
+    for key, value in pairs(fixture) do rows[id][db.questKeys[key]] = value end
+    rows[id][db.questKeys.objectives] = {{{4714}, {4711}, {4712}}, {{42}}}
+    rows[id][db.questKeys.extraObjectives] = {
+        {nil, 3, "Use item", 0, {{"monster", 4714}}},
+        {nil, 3, "Different type", 0, {{"object", 4714}}},
+        {nil, 3, "Other link", 2, {{"monster", 4714}}},
+        {nil, 3, "Multiple", 0, {{"monster", 4714}, {"monster", 4711}}},
+        {nil, 3, "Use on object", 4, {{"object", 42}}},
+    }
+    local quest = db.GetQuest(id)
+    quest.IsComplete = function() return 0 end
+    modules.QuestiePlayer.currentQuestlog[id] = quest
+    questModule:PopulateQuestLogInfo(quest)
+    local guides = quest.SpecialObjectives
+    equal(guides[1].SharedObjectiveIndex, 1, "same NPC")
+    equal(guides[2].IsSupplemental, true, "standalone guide is supplemental")
+    for i = 2, 4 do equal(guides[i].SharedObjectiveIndex, nil, "distinct guide") end
+    equal(guides[5].SharedObjectiveIndex, 4, "same object")
+    run(function()
+        questModule:PopulateObjective(quest, 0, guides[1], true)
+        questModule:PopulateObjective(quest, 1, quest.Objectives[1])
+    end)
+    assert(not next(guides[1].AlreadySpawned) and guides[1].hasRegisteredTooltips)
+    assert(next(quest.Objectives[1].AlreadySpawned))
+    run(function() questModule:PopulateObjective(quest, 0, guides[5], true) end)
+    assert(next(guides[5].AlreadySpawned), "absent native slot needs its fallback pin")
+    frames, tooltips = {}, {}
+    modules.QuestiePlayer.currentQuestlog[id] = nil
+end
 for _, startup in ipairs({"fresh", "cached"}) do
     local handle
     run(function()
@@ -247,14 +292,15 @@ print("PASS: quest 6143 tooltips, map targets and completion agree on fresh and 
 
 -- Shared finisher IDs must prefer the player's faction without losing hostile-only turn-ins.
 do
-    local finishers, factions
+    local finishers, factions, zones
     local previousPairs = env.pairs
     env.pairs = function(value)
         if value == finishers then return ipairs(value) end
         return previousPairs(value)
     end
     db.QueryNPCSingle = function(id, field)
-        if field == "name" then return "Finisher " .. id end
+        if field == "name" then return zones and "Lady Jaina Proudmoore" or "Finisher " .. id end
+        if field == "zoneID" then return zones and zones[id] end
         if field == "friendlyToFaction" then return factions[id] end
     end
     db.QueryQuest = function(id) return rows[id] end
@@ -271,12 +317,16 @@ do
         {"Alliance", {10, 20}, {[10] = "H", [20] = "H"}, 20},
         {"Alliance", {10, 20}, {[10] = "A", [20] = "AH"}, 20},
         {false, {10, 20}, {[10] = "A", [20] = "H"}, 20},
+        {"Alliance", {36993, 37597}, {}, 36993, {[36993] = 4813, [37597] = 4809}},
+        {"Alliance", {37597, 36993}, {}, 36993, {[36993] = 4813, [37597] = 4809}},
+        {"Alliance", {36993, 37597}, {[36993] = "H"}, 37597, {[36993] = 4813, [37597] = 4809}},
+        {"Alliance", {36993, 37597}, {}, 37597, {[36993] = 4813}},
     }
     for index, case in ipairs(cases) do
         modules.QuestiePlayer.faction = case[1] or nil
-        finishers, factions = case[2], case[3]
+        finishers, factions, zones = case[2], case[3], case[5]
         local row = {}
-        for field, value in pairs({name = "Faction finisher", startedBy = {},
+        for field, value in pairs({name = "Faction finisher", startedBy = {}, zoneOrSort = 4813,
             finishedBy = {finishers}, sourceItemId = 0, specialFlags = 0, objectives = {}}) do
             row[db.questKeys[field]] = value
         end

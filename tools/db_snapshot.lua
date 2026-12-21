@@ -124,10 +124,6 @@ local function environment(root, paths, context)
             error("missing Questie icon constant: " .. key, 2)
         end
     end})
-    local compat = read(root .. "/Compat/Compat.lua")
-    local registry = assert(compat:match("(local correctionsRegistry = {}.-)\nfunction QuestieCompat:ADDON_LOADED"),
-        "compatibility registry boundary changed; update capture adapter")
-    compile(registry, "@Compat/Compat.lua correction registry", env)()
     for _, path in ipairs(paths) do
         compile(read(root .. "/" .. path), "@" .. path, env)()
     end
@@ -155,7 +151,7 @@ local function namedRecords(db, kind, records)
     return result
 end
 
-function Snapshot.capture(root, paths, context, emit)
+function Snapshot.loadFresh(root, paths, context)
     local env, modules = environment(root, paths, context)
     local db, corrections = env.QuestieDB, modules.QuestieCorrections
     assert(corrections and corrections.Initialize, "missing correction initializer")
@@ -175,7 +171,12 @@ function Snapshot.capture(root, paths, context, emit)
         local ok, err = coroutine.resume(thread)
         assert(ok, err)
     until coroutine.status(thread) == "dead"
+    return env, modules
+end
 
+function Snapshot.capture(root, paths, context, emit)
+    local env, modules = Snapshot.loadFresh(root, paths, context)
+    local db = env.QuestieDB
     local sections = {}
     for _, kind in ipairs({"quest", "npc", "object", "item"}) do
         assert(type(db[kind .. "Data"]) == "table", "base database not loaded: " .. kind)

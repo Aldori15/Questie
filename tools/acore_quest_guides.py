@@ -1,16 +1,25 @@
 """Generate bounded quest guides from current source relationships."""
 
+import hashlib
 import math
+import re
 from collections import Counter, defaultdict
 
 from acore_item_compatibility import number, object_display_source
+from acore_cpp_geometry import _clean
 from acore_quest_guide_labels import describe_guide
 from acore_scripted_geometry import typed
 import acore_quest_flight_guides as flight_guides
 import acore_quest_compatibility as compatibility
 
 
+DRAGONBLIGHT = "src/server/scripts/Northrend/zone_dragonblight.cpp"
+SHADOWMOON = "src/server/scripts/Outland/zone_shadowmoon_valley.cpp"
+CRIMSON_WATCH_DIGEST = "c292a241b37722ab76658e9dc602848532ad429fd71f4cf4ce29cd8d16c0c4c5"
+DEPTHS_DIGEST = "bc91b4a1967eec37a00d955c92bf09ac5e1fe1b39197c998e412e7c3503f2b4e"
 CORE_SOURCE_FILES = (
+    DRAGONBLIGHT,
+    SHADOWMOON,
     "src/server/game/Conditions/ConditionMgr.cpp",
     "src/server/game/Entities/GameObject/GameObject.cpp",
     "src/server/game/Entities/GameObject/GameObjectData.h",
@@ -59,6 +68,185 @@ def _point(value):
     if not (0 <= point[0] <= 100 and 0 <= point[1] <= 100):
         return None
     return zone, list(point)
+
+
+def _event_actor_point(vertices, marker, actors, placements):
+    """A diamond bounds the search. Only an actual quest credit spawn can become a pin."""
+    if len(actors) != 1 or actors[0][0] != "monster":
+        return None
+    xy = {(int(p["X"]), int(p["Y"])) for p in vertices}
+    left, right = min(xy), max(xy)
+    x, y = (left[0] + right[0]) / 2, left[1]
+    radius = right[0] - x
+    if radius <= 0 or xy != {left, (x + radius, y), (x, y - radius), (x, y + radius)}:
+        return None
+    candidates = [s for s in placements[actors[0][1]]
+                  if number(s, "map") == number(marker, "MapID")
+                  and abs(float(s["position_x"]) - x) + abs(float(s["position_y"]) - y) <= radius]
+    if len(candidates) != 1 or number(candidates[0], "phaseMask") != 1:
+        return None
+    spawn = candidates[0]
+    return {"X": float(spawn["position_x"]), "Y": float(spawn["position_y"]),
+            "guid": number(spawn, "guid"), "entry": actors[0][1]}
+
+
+def scripted_event_sites(source, relations, event_sources, creatures, objects, scripts, spawns, gameobjects):
+    """Recover fixed event sites where the credit NPC has no permanent spawn."""
+    sites = {}
+    # Quest, SmartAI source type, starter, credit NPC, timed action list (0 for a direct link).
+    summons = ((2954, 1, 142343, 7918, 14234300),
+               (4265, 1, 164954, 9546, 0),
+               (10879, 0, 22373, 22375, 2237300))
+    starters = {(kind, entry) for _, kind, entry, _, _ in summons}
+    placements = defaultdict(list)
+    for kind, rows in ((0, spawns), (1, gameobjects)):
+        for row in rows:
+            key = kind, number(row, "id") or number(row, "id1")
+            if key in starters or key in ((1, 185126), (0, 22083)):
+                placements[key].append(row)
+
+    def starter(quest, kind, entry):
+        owners = relations.get(quest, {}).get("start", {})
+        rows = placements[kind, entry]
+        if (set(owners.get("object" if kind else "creature", ())) == {entry}
+                and len(rows) == 1 and number(rows[0], "phaseMask") == 1):
+            return rows[0]
+
+    sources = starters | {(9, timed) for *_, timed in summons if timed} | {(0, 22375)}
+    actions = defaultdict(list)
+    for row in scripts:
+        key = number(row, "source_type"), number(row, "entryorguid")
+        if key in sources:
+            actions[key].append(row)
+
+    def unique(rows, **fields):
+        matches = [r for r in rows if all(number(r, k) == v for k, v in fields.items())]
+        if (len(matches) == 1 and number(matches[0], "event_chance") == 100
+                and not number(matches[0], "event_phase_mask") and not number(matches[0], "event_flags") & ~512):
+            return matches[0]
+
+    for quest, kind, entry, actor, timed in summons:
+        start = starter(quest, kind, entry)
+        template = (objects if kind else creatures).get(entry, {})
+        npc = creatures.get(actor, {})
+        if (not start or template.get("AIName") != ("SmartGameObjectAI" if kind else "SmartAI")
+                or template.get("ScriptName") or npc.get("AIName") != "SmartAI" or npc.get("ScriptName")
+                or event_sources.get(str(quest)) != [["monster", actor]]):
+            continue
+        rows = actions[kind, entry]
+        accept = unique(rows, event_type=19, event_param1=quest)
+        if not accept:
+            continue
+        if timed:
+            if (number(accept, "action_type") != 80 or number(accept, "action_param1") != timed
+                    or number(accept, "target_type") != 1):
+                continue
+            rows = actions[9, timed]
+        elif number(accept, "action_type") != 64 or not number(accept, "link"):
+            continue
+        summon = unique(rows, action_type=12, action_param1=actor, target_type=8, event_type=0 if timed else 61)
+        if not summon or (not timed and number(accept, "link") != number(summon, "id")):
+            continue
+        # The Avatar of Terokk moves into the defense area immediately after spawning.
+        target = unique(actions[0, actor], event_type=54, action_type=69, target_type=8) if quest == 10879 else summon
+        if target and target.get("target_x") is not None and target.get("target_y") is not None:
+            sites[quest] = {"X": float(target["target_x"]), "Y": float(target["target_y"]),
+                            "map": number(start, "map"), "rule": "summonedActorMove" if target != summon else "summonedActor",
+                            "starterId": entry, "creatureId": actor, "summonAction": number(summon, "id")}
+
+    def position(row):
+        return tuple(float(row["position_" + axis]) for axis in "xyz")
+
+    prison = starter(10781, 1, 185126)
+    controllers = placements[0, 22083]
+    if (prison and objects.get(185126, {}).get("ScriptName") == "go_crystal_prison"
+            and creatures.get(22083, {}).get("ScriptName") == "npc_lord_illidan_stormrage"
+            and len(controllers) == 1 and number(controllers[0], "map") == number(prison, "map")
+            and number(controllers[0], "phaseMask") == 1
+            and math.dist(position(prison), position(controllers[0])) <= 50):
+        code = _clean((source / SHADOWMOON).read_text(encoding="utf-8-sig"))
+        block = re.search(r"#define QUEST_BATTLE_OF_THE_CRIMSON_WATCH.*?(?=enum Enraged_Dpirits)", code, re.S)
+        if block and hashlib.sha256(re.sub(r"\s+", "", block[0]).encode()).hexdigest() == CRIMSON_WATCH_DIGEST:
+            sites[10781] = {"X": float(prison["position_x"]), "Y": float(prison["position_y"]),
+                            "map": number(prison, "map"), "rule": "crimsonWatch", "starterId": 185126,
+                            "creatureId": 22083, "guid": number(prison, "guid")}
+    return sites
+
+
+def _inside_event(coords, site):
+    vertices = [(int(p["X"]), int(p["Y"])) for p in sorted(coords, key=lambda p: number(p, "Idx2"))]
+    if len(set(vertices)) != len(vertices) or (site["X"], site["Y"]) in vertices:
+        return False
+    # Require a convex boundary and a strictly interior site, in either winding order.
+    signs = set()
+    for (x, y), (u, v) in zip(vertices, vertices[1:] + vertices[:1]):
+        for a, b in vertices + [(site["X"], site["Y"])]:
+            if (a, b) in ((x, y), (u, v)):
+                continue
+            cross = (u - x) * (b - y) - (v - y) * (a - x)
+            if not cross:
+                return False
+            signs.add(cross > 0)
+    return len(signs) == 1
+
+
+def event_pois(quests, metadata, pois, points, covered, project, event_sources=None, spawns=(), sites=None):
+    """Use single markers or corroborated event actors, never arbitrary polygon vertices."""
+    event_sources = event_sources or {}
+    actors = {v[0][1] for v in event_sources.values() if len(v) == 1 and v[0][0] == "monster"}
+    placements = defaultdict(list)
+    for spawn in _rows(spawns):
+        entry = number(spawn, "id") or number(spawn, "id1")
+        if entry in actors:
+            placements[entry].append(spawn)
+    events, locations = defaultdict(list), defaultdict(list)
+    for row in _rows(pois):
+        if number(row, "ObjectiveIndex") == 16:
+            events[number(row, "QuestID")].append(row)
+    for row in _rows(points):
+        locations[number(row, "QuestID"), number(row, "Idx1")].append(row)
+    packet = {"guides": {}, "evidence": [], "omissions": []}
+    for identity, markers in sorted(events.items()):
+        if identity in covered or identity not in quests:
+            continue
+        quest = quests[identity]
+        fields = metadata.get(identity, {})
+        marker = markers[0]
+        index = number(marker, "id")
+        coords = locations[identity, index]
+        description = str(quest.get("AreaDescription") or "").strip()
+        site = (sites or {}).get(identity)
+        valley = (identity in (7141, 7142) and number(quest, "QuestSortID") == 2597 and len(coords) == 1
+                  and number(marker, "MapID") == 30 and number(marker, "WorldMapAreaId") == 401)
+        if (len(markers) != 1 or len(coords) not in ((4, 6) if site else (1, 4))
+                or {number(p, "Idx2") for p in coords} != set(range(len(coords)))):
+            reason = "ambiguousEventGeometry"
+        elif not (number(fields, "specialFlags") & 2) or any(fields.get("objectives") or ()) or not description:
+            reason = "notStandaloneEvent"
+        elif number(marker, "Floor") or (not valley and number(marker, "MapID") not in (0, 1, 530, 571)):
+            reason = "unsupportedEventMap"
+        elif site and (site["map"] != number(marker, "MapID") or not _inside_event(coords, site)):
+            reason = "unconfirmedScriptedSite"
+        else:
+            location = coords[0] if len(coords) == 1 else site or _event_actor_point(
+                coords, marker, event_sources.get(str(identity), ()), placements)
+            if not location:
+                packet["omissions"].append({"questId": identity, "reason": "unresolvedEventActor"})
+                continue
+            projected = _point(project(marker, location))
+            if projected:
+                zone, point = projected
+                packet["guides"][identity] = typed([description, {zone: [point]}])
+                proof = {"questId": identity, "rule": "singleEventPoi", "poiId": index, "map": number(marker, "MapID")}
+                if site:
+                    proof.update(site)
+                elif len(coords) == 4:
+                    proof.update(rule="eventActorInsidePoi", creatureId=location["entry"], guid=location["guid"])
+                packet["evidence"].append(proof)
+                continue
+            reason = "unresolvedEventZone"
+        packet["omissions"].append({"questId": identity, "reason": reason})
+    return packet
 
 
 def derive_area_guide_packet(quest_templates, relation_rows, trigger_rows,
@@ -699,6 +887,38 @@ def _spell_target_conditions(conditions, spells, npcs, objects):
     return result
 
 
+def _use_spells(item):
+    for i in range(1, 6):
+        if number(item, f"spelltrigger{i}") in (0, 5):
+            yield number(item, f"spellid{i}")
+
+
+def _shared_spell_targets(quests, items, conditions):
+    """Narrow only when sibling quests account for every target without overlap."""
+    groups = defaultdict(dict)
+    for quest_id, quest in quests.items():
+        item = items.get(number(quest, "StartItem"))
+        if not item:
+            continue
+        for spell_id in _use_spells(item):
+            pool = conditions.get(spell_id)
+            if not pool or len(pool) < 2:
+                continue
+            required = {number(quest, f"RequiredNpcOrGo{i}") for i in range(1, 5)} - {0}
+            targets = {("object" if entry < 0 else "monster", abs(entry)) for entry in required}
+            if targets and targets <= pool:
+                groups[spell_id][quest_id] = targets
+
+    result = {}
+    for spell_id, group in groups.items():
+        pool = conditions[spell_id]
+        if (len(group) > 1 and sum(map(len, group.values())) == len(pool)
+                and set().union(*group.values()) == pool):
+            for quest_id, targets in group.items():
+                result[quest_id, spell_id] = targets
+    return result
+
+
 def _vehicle_spellclicks(conditions, spells, npcs, click_rows):
     """Prove quest-bound clicks that apply a player control aura to the NPC."""
     clicks = defaultdict(list)
@@ -757,35 +977,163 @@ def _summoned_quest_finishers(quests, objects, npcs, scripts, conditions, quest_
         if quest_id in quests:
             for npc in relation.get("end", {}).get("creature", ()):
                 finishers[int(npc)].add(quest_id)
-    conditional = {abs(number(row, "SourceEntry")) for row in conditions
-                   if number(row, "SourceTypeOrReferenceId") == 22 and number(row, "SourceId") == 1}
+    gates = defaultdict(list)
+    for condition in conditions:
+        if number(condition, "SourceTypeOrReferenceId") == 22 and number(condition, "SourceId") == 1:
+            gates[abs(number(condition, "SourceEntry"))].append(condition)
+
+    def allows_summon(row, quest, npc):
+        checks = gates[number(row, "entryorguid")]
+        if not checks:
+            return True
+        # The altar checks for a completed quest and prevents a second active summon.
+        if number(row, "event_type") != 64 or len(checks) != 2:
+            return False
+        predicates = set()
+        for check in checks:
+            if (number(check, "SourceGroup") != number(row, "id") + 1 or check.get("ScriptName")
+                    or any(number(check, k) for k in ("ElseGroup", "ConditionValue3"))):
+                return False
+            predicates.add(tuple(number(check, k) for k in ("ConditionTypeOrReference", "ConditionTarget",
+                                                           "ConditionValue1", "ConditionValue2", "NegativeCondition")))
+        return predicates == {(28, 0, quest, 0, 0), (29, 1, npc, 50, 1)}
     result = defaultdict(set)
     for row in scripts:
         obj, npc = number(row, "entryorguid"), number(row, "action_param1")
         template, actor = objects.get(obj, {}), npcs.get(npc, {})
-        if (number(row, "source_type") != 1 or number(row, "event_type") != 70 or
-                number(row, "event_param1") != 2 or number(row, "action_type") != 12 or
+        # Activated buttons/goobers and unfiltered questgiver gossip can summon a finisher.
+        activation = (number(template, "type"), number(row, "event_type"), number(row, "event_param1"))
+        if (number(row, "source_type") != 1 or activation not in {(1, 70, 2), (10, 70, 2), (2, 64, 0)} or
+                number(row, "action_type") != 12 or
                 number(row, "target_type") != 8 or number(row, "event_phase_mask") != 0 or
                 number(row, "event_flags") != 0 or float(row.get("event_chance", 100)) <= 0 or
-                obj in conditional or template.get("AIName") != "SmartGameObjectAI" or
-                template.get("ScriptName") or number(template, "type") not in (1, 10) or
-                not number(actor, "npcflag") & 2):
+                template.get("AIName") != "SmartGameObjectAI" or
+                template.get("ScriptName") or not number(actor, "npcflag") & 2):
             continue
-        # GameObject::SetLootState sends GO_ACTIVATED (2) to SAI event 70.
-        # Default button/goober use handlers enter that state on interaction.
         if not all(math.isfinite(float(row.get("target_" + axis, 0))) for axis in ("x", "y", "z", "o")):
             continue
         for quest_id in finishers[npc]:
+            if not allows_summon(row, quest_id, npc):
+                continue
             if number(template, "type") == 10 and number(template, "Data1") not in (0, quest_id):
                 continue
             result[quest_id].add((obj, npc))
     return result
 
 
+def _pearl_interaction(source_root, objects, creatures):
+    # The pearl starts the event through its nearby scripted credit trigger.
+    pearl = objects.get(188422, {})
+    if (not source_root or number(pearl, "type") != 10 or number(pearl, "Data1") != 12032
+            or pearl.get("ScriptName") != "go_the_pearl_of_the_depths"
+            or creatures.get(70100, {}).get("ScriptName") != "npc_conversing_with_the_depths_trigger"):
+        return False
+    code = _clean((source_root / DRAGONBLIGHT).read_text(encoding="utf-8-sig"))
+    block = re.search(r"enum DepthsMisc.*?(?=enum hourglass)", code, re.S)
+    return bool(block and hashlib.sha256(re.sub(r"\s+", "", block[0]).encode()).hexdigest() == DEPTHS_DIGEST)
+
+
+def spell_credit_icons(evidence, quests, creatures, scripts, waypoints, spells=None):
+    """Trace item spell hits to SmartAI credit for the same creature and player."""
+    spell_credits = compatibility.spell_credit_resolver(spells or {})
+    actors, lists = defaultdict(list), defaultdict(list)
+    for row in _rows(scripts):
+        source = number(row, "source_type")
+        if source in (0, 9):
+            (actors if source == 0 else lists)[number(row, "entryorguid")].append(row)
+    points = {(number(row, "entry"), number(row, "pointid")) for row in _rows(waypoints)}
+
+    def actions(event):
+        if number(event, "action_type") == 80 and number(event, "target_type") in (0, 1):
+            return lists[number(event, "action_param1")]
+        return [event]
+
+    def credit(entry, spell):
+        for hit in actors[entry]:
+            if number(hit, "event_type") != 8 or number(hit, "event_param1") != spell:
+                continue
+            steps = actions(hit)
+            if any(number(s, "action_type") == 33 and number(s, "action_param1") == entry
+                   and number(s, "target_type") == 7 for s in steps):
+                return "spellHit"
+            for step in steps:
+                if (number(step, "action_type") in (11, 134) and number(step, "target_type") == 7
+                        and entry in spell_credits(number(step, "action_param1"))):
+                    return "spellHitCreditSpell"
+            # A spell can start an escort that credits its stored invoker at a waypoint.
+            paths = {number(s, "action_param2") for s in steps if number(s, "action_type") == 53}
+            stored = {number(s, "action_param1") for s in steps
+                      if number(s, "action_type") == 64 and number(s, "target_type") == 7}
+            if not paths or not stored:
+                continue
+            for event in actors[entry]:
+                path = number(event, "event_param2")
+                if (number(event, "event_type") == 40 and path in paths
+                        and (path, number(event, "event_param1")) in points
+                        and any(number(s, "action_type") == 33 and number(s, "action_param1") == entry
+                                and number(s, "target_type") == 12 and number(s, "target_param1") in stored
+                                for s in actions(event))):
+                    return "spellHitEscort"
+
+    result = []
+    for hint in evidence:
+        if hint.get("rule") != "questItemSpellTargetCondition" or hint["kind"] != "monster":
+            continue
+        quest_id, entry, spell = hint["questId"], hint["entry"], hint["spellId"]
+        npc = creatures.get(entry, {})
+        if (npc.get("AIName") != "SmartAI" or npc.get("ScriptName")
+                or not any(number(quests[quest_id], f"RequiredNpcOrGo{i}") == entry for i in range(1, 5))):
+            continue
+        rule = credit(entry, spell)
+        if rule:
+            result.append({"questId": quest_id, "entry": entry, "spellId": spell, "rule": rule})
+    return result
+
+
+def _focus_spawn_index(focuses, targets, creatures, gameobjects):
+    focus_ids = {entry for group in focuses.values() for entry in group}
+    npc_ids = {entry for group in targets.values() for kind, entry in group if kind == "monster"}
+    sites = defaultdict(list)
+    for row in _rows(gameobjects):
+        entry = number(row, "id")
+        if entry in focus_ids:
+            sites["object", entry].append(row)
+    for row in _rows(creatures):
+        entry = number(row, "id1")
+        if (entry in npc_ids and not number(row, "id2") and not number(row, "id3")
+                and not number(row, "MovementType")):
+            sites["monster", entry].append(row)
+    return sites
+
+
+def _focus_covered(obj, targets, quest, sites):
+    if ("object", obj) in targets:
+        return True
+    focus = sites.get(("object", obj))
+    if not focus:
+        return False
+    required = {number(quest, f"RequiredNpcOrGo{i}") for i in range(1, 5)}
+    spawns = [row for kind, entry in targets if kind == "monster" and entry in required
+              for row in sites.get((kind, entry), ())]
+
+    def same_site(a, b):
+        if any(a.get(k) is None or b.get(k) is None or number(a, k) != number(b, k)
+               for k in ("map", "spawnMask", "phaseMask")):
+            return False
+        # Allow small placement offsets between a focus and its stationary credit trigger.
+        axes = ("position_x", "position_y", "position_z")
+        if any(a.get(k) is None or b.get(k) is None for k in axes):
+            return False
+        return sum((float(a[k]) - float(b[k])) ** 2 for k in axes) <= 0.5 ** 2
+
+    return all(any(same_site(point, spawn) for spawn in spawns) for point in focus)
+
+
 def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
                               spells, conditions, scripts, item_sources,
                               creature_templates, npc_spellclick_rows=(), quest_relations=None,
-                              gossip_options=(), spell_scripts=()):
+                              gossip_options=(), spell_scripts=(), source_root=None, linked_spells=(), waypoints=(),
+                              creature_spawns=(), gameobject_spawns=()):
     quests = _templates(quest_templates, "ID")
     items = _templates(item_templates, "entry")
     objects = _templates(object_templates, "entry")
@@ -793,11 +1141,13 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
     spell_rows = _templates(spells, "ID")
     condition_rows = _rows(conditions)
     target_conditions = _spell_target_conditions(condition_rows, spell_rows, npcs, objects)
+    shared_targets = _shared_spell_targets(quests, items, target_conditions)
     vehicle_clicks = _vehicle_spellclicks(condition_rows, spell_rows, npcs, _rows(npc_spellclick_rows))
     summoned_finishers = _summoned_quest_finishers(
         quests, objects, npcs, _rows(scripts), condition_rows, quest_relations)
     flights = flight_guides.derive(quests, npcs, spell_rows, condition_rows,
-                                   _rows(scripts), _rows(gossip_options), _rows(spell_scripts))
+                                   _rows(scripts), _rows(gossip_options), _rows(spell_scripts), source_root,
+                                   objects, _rows(npc_spellclick_rows), linked_spells)
     source_items = {int(key): row for key, row in item_sources.items()}
     focuses, goobers = defaultdict(set), defaultdict(set)
     for entry, obj in objects.items():
@@ -806,6 +1156,9 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
         if (number(obj, "type") == 10 and number(obj, "Data1") in quests and
                 not obj.get("ScriptName") and obj.get("AIName", "") in ("", "SmartGameObjectAI")):
             goobers[number(obj, "Data1")].add(entry)
+    focus_sites = _focus_spawn_index(focuses, target_conditions, creature_spawns, gameobject_spawns)
+    if 12032 in quests and _pearl_interaction(source_root, objects, npcs):
+        goobers[12032].add(188422)
     death_containers = defaultdict(set)
     for actor, cast in _source_context(_rows(scripts), npcs, _rows(conditions)):
         spell = spell_rows.get(number(cast, "action_param1"), {})
@@ -825,10 +1178,8 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
             template = items.get(item)
             if template is None:
                 continue
-            for index in range(1, 6):
-                if number(template, "spelltrigger" + str(index)) not in (0, 5):
-                    continue
-                spell_id = number(template, "spellid" + str(index))
+            for spell_id in _use_spells(template):
+                scoped = shared_targets.get((quest_id, spell_id))
                 spell = spell_rows.get(spell_id, {})
                 focus_id = number(spell, "RequiresSpellFocus")
                 focus_objects = focuses[focus_id]
@@ -840,12 +1191,17 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
                                       "focusId": focus_id, "candidateObjectIds": sorted(focus_objects),
                                       "reason": "sharedSpellFocusDoesNotProveQuestLocation" if focus_objects
                                       else "missingSpellFocusObject"})
-                for obj in sorted(focus_objects if len(focus_objects) == 1 else ()):
+                # A shared focus can spawn at every sibling quest's destination.
+                for obj in sorted(focus_objects if len(focus_objects) == 1 and not scoped else ()):
+                    if _focus_covered(obj, target_conditions[spell_id], quest, focus_sites):
+                        omissions.append({"questId": quest_id, "itemId": item, "spellId": spell_id,
+                                          "objectId": obj, "reason": "spellTargetsCoverFocus"})
+                        continue
                     description = describe_guide("Use %s at %s", ("item", item, template), ("object", obj, objects[obj]))
                     hints[(3, description[3], "object", obj)] = {**description, 2: 3, 4: 0, 5: [["object", obj]]}
                     evidence.append({"questId": quest_id, "rule": "questItemSpellFocus",
                                      "itemId": item, "spellId": spell_id, "objectId": obj})
-                for kind, entry in sorted(target_conditions[spell_id]):
+                for kind, entry in sorted(scoped or target_conditions[spell_id]):
                     source_entry = entry
                     if kind == "object":
                         entry = object_display_source(entry, objects, quest_id)
@@ -857,6 +1213,8 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
                     if source_entry != entry:
                         evidence[-1]["sourceEntry"] = source_entry
         for obj in sorted(goobers[quest_id]):
+            if any(number(quest, f"RequiredNpcOrGo{i}") == -obj for i in range(1, 5)):
+                continue
             description = describe_guide("Interact with %s", ("object", obj, objects[obj]))
             hints[(3, description[3], "object", obj)] = {**description, 2: 3, 4: 0, 5: [["object", obj]]}
             evidence.append({"questId": quest_id, "rule": "sourceGooberQuestInteraction", "objectId": obj})
@@ -880,8 +1238,8 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
                                      "itemId": item, "objectId": obj, "creatureId": actor})
         travel_keys = set()
         for hint in flights["guides"].get(quest_id, ()):
-            kind, npc = hint[5][0]
-            key = (hint[2], hint[3], kind, npc)
+            kind, entry = hint[5][0]
+            key = (hint[2], hint[3], kind, entry)
             hints[key] = hint
             travel_keys.add(key)
         if hints:
@@ -891,6 +1249,7 @@ def derive_extra_guide_packet(quest_templates, item_templates, object_templates,
             if indices:
                 optional[str(quest_id)] = indices
     return {"guides": guides, "optional": optional, "evidence": evidence,
+            "spellCreditIcons": spell_credit_icons(evidence, quests, npcs, scripts, waypoints, spell_rows),
             "omissions": omissions, "flights": flights}
 
 

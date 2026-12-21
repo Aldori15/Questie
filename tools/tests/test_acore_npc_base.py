@@ -800,7 +800,7 @@ local lines = {}
 '''
         cases = '''
 local routes = {[12]={{{1,1},{2,2}},{{5,5},{6,6}}},[85]={{{3,3},{4,4}},{{7,7}}}}
-local compiled = modules.QuestieCorrections:OptimizeWaypoints(routes)
+local compiled = modules.NPCRuntimeCorrections:OptimizeWaypoints(routes)
 assert(#compiled[12]==2 and #compiled[85]==2 and #compiled[85][2]==1)
 for zone, paths in pairs(compiled) do
     local built = modules.WaypointGeometry.BuildPolylines(paths, zone, function(x, y)
@@ -821,7 +821,7 @@ end
         with db_snapshot.temporary_directory(ADDON_ROOT / "tools/reports") as directory:
             path = directory / "test.lua"
             path.write_text(setup + "\ndofile(" + json.dumps((ADDON_ROOT / "Modules/Libs/RamerDouglasPeucker.lua").as_posix()) + ")\n"
-                            + "dofile(" + json.dumps((ADDON_ROOT / "Database/Corrections/QuestieCorrections.lua").as_posix()) + ")\n"
+                            + "dofile(" + json.dumps((ADDON_ROOT / "Database/Corrections/NPCRuntimeCorrections.lua").as_posix()) + ")\n"
                             + "dofile(" + json.dumps((ADDON_ROOT / "Modules/Map/Waypoints/WaypointGeometry.lua").as_posix()) + ")\n"
                             + cases, encoding="utf-8")
             result = subprocess.run([lua, str(path)], capture_output=True, text=True, encoding="utf-8")

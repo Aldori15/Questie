@@ -470,10 +470,12 @@ function QuestieDB:GetItem(itemId)
         return nil
     end
 
+    local policy = QuestieCorrections.questItemBlacklist[itemId]
     local item = {
         Id = itemId,
         Sources = {},
-        Hidden = QuestieCorrections.questItemBlacklist[itemId]
+        Hidden = policy == true,
+        VendorOnly = policy == "vendors"
     }
 
     for stringKey, intKey in pairs(QuestieDB.itemKeys) do
@@ -482,7 +484,7 @@ function QuestieDB:GetItem(itemId)
 
     local sources = item.Sources
 
-    if rawdata[QuestieDB.itemKeys.npcDrops] then
+    if not item.VendorOnly and rawdata[QuestieDB.itemKeys.npcDrops] then
         for _, npcId in pairs(rawdata[QuestieDB.itemKeys.npcDrops]) do
             sources[#sources + 1] = {
                 Id = npcId,
@@ -506,7 +508,7 @@ function QuestieDB:GetItem(itemId)
         end
     end
 
-    if rawdata[QuestieDB.itemKeys.objectDrops] then
+    if not item.VendorOnly and rawdata[QuestieDB.itemKeys.objectDrops] then
         for _, v in pairs(rawdata[QuestieDB.itemKeys.objectDrops]) do
             sources[#sources + 1] = {
                 Id = v,
@@ -1170,7 +1172,7 @@ function QuestieDB.IsDoable(questId, debugPrint, ignoreAcoreLocationConditions, 
         return false
     end
 
-    if QuestieEvent:IsEventQuestInCurrentExpansion(questId) and not QuestieEvent:IsEventActiveForQuest(questId) then
+    if QuestieEvent:IsEventQuest(questId) and not QuestieEvent:IsEventActiveForQuest(questId) then
         if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Event quest " .. questId .. " is not active") end
         return false
     end
@@ -1518,7 +1520,7 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
     if QuestieCorrectionshiddenQuests[questId] and QuestieCorrectionshiddenQuests[questId] ~= HIDE_ON_MAP then
         local msg = "Quest " .. questId .. " is hidden automatically"
         local msgevent = "Quest " .. questId .. " is unavailable because the world event is inactive"
-        if QuestieEvent.IsServerQuestActive(questId) == false or (QuestieEvent:IsEventQuestInCurrentExpansion(questId) and not QuestieEvent:IsEventActiveForQuest(questId)) then
+        if QuestieEvent.IsServerQuestActive(questId) == false or (QuestieEvent:IsEventQuest(questId) and not QuestieEvent:IsEventActiveForQuest(questId)) then
             if returnText and returnBrief then
                 return l10n("Unavailable")..l10n(": ")..l10n("Event inactive"), true, DoableStates.EVENT_INACTIVE
             elseif returnText and not returnBrief then
@@ -1532,7 +1534,7 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
         end
     end
 
-    if QuestieEvent:IsEventQuestInCurrentExpansion(questId) and not QuestieEvent:IsEventActiveForQuest(questId) then
+    if QuestieEvent:IsEventQuest(questId) and not QuestieEvent:IsEventActiveForQuest(questId) then
         local msg = "Quest " .. questId .. " is unavailable because the world event is inactive"
         if returnText and returnBrief then
             return l10n("Unavailable")..l10n(": ")..l10n("Event inactive"), true, DoableStates.EVENT_INACTIVE
@@ -2253,13 +2255,18 @@ function QuestieDB.GetQuest(questId) -- /dump QuestieDB.GetQuest(867)
         for _, id in pairs(finishedBy[1]) do
             if id then
                 local friendly = not hostileFaction or QuestieDB.QueryNPCSingle(id, "friendlyToFaction") ~= hostileFaction
-                -- Keep the existing fallback when every finisher belongs to the opposing faction.
-                if friendly or not hasFriendlyFinisher then
+                local name = QuestieDB.QueryNPCSingle(id, "name")
+                local keepLocal = false
+                if friendly and hasFriendlyFinisher and name and name == QO.Finisher.Name and (QO.zoneOrSort or 0) > 0 then
+                    local zone = QuestieDB.QueryNPCSingle(id, "zoneID") or 0
+                    keepLocal = zone > 0 and zone ~= QO.zoneOrSort and QuestieDB.QueryNPCSingle(QO.Finisher.Id, "zoneID") == QO.zoneOrSort
+                end
+                if not hasFriendlyFinisher or (friendly and not keepLocal) then
                     QO.Finisher = {
                         Type = "monster",
                         Id = id,
                         ---@type Name @We have to hard-type it here because of the function
-                        Name = QuestieDB.QueryNPCSingle(id, "name")
+                        Name = name
                     }
                     hasFriendlyFinisher = friendly
                 end
@@ -2309,12 +2316,7 @@ function QuestieDB.GetQuest(questId) -- /dump QuestieDB.GetQuest(867)
             for _, itemObjective in ipairs(objectives[3]) do
                 if itemObjective then
                     ---@type ItemObjective
-                    local itemObjectiveData = _CreateObjectiveData("item", itemObjective)
-                    if QuestieCorrections.itemObjectiveFirst[questId] then
-                        tinsert(QO.ObjectiveData, 1, itemObjectiveData)
-                    else
-                        tinsert(QO.ObjectiveData, itemObjectiveData)
-                    end
+                    QO.ObjectiveData[#QO.ObjectiveData+1] = _CreateObjectiveData("item", itemObjective)
                 end
             end
         end
@@ -2331,12 +2333,10 @@ function QuestieDB.GetQuest(questId) -- /dump QuestieDB.GetQuest(867)
                 ---@type KillObjective
                 local killCreditObjective = _CreateKillCreditObjective(creditObjective)
 
-                --? There are quest(s) which have the killCredit at first so we need to switch them
-                -- Place the kill credit objective first
-                if QuestieCorrections.killCreditObjectiveFirst[questId] then
-                    tinsert(QO.ObjectiveData, 1, killCreditObjective);
+                if QuestieDB.killCreditObjectiveFirst and QuestieDB.killCreditObjectiveFirst[questId] then
+                    tinsert(QO.ObjectiveData, 1, killCreditObjective)
                 else
-                    tinsert(QO.ObjectiveData, killCreditObjective);
+                    tinsert(QO.ObjectiveData, killCreditObjective)
                 end
             end
         end
@@ -2418,6 +2418,7 @@ function QuestieDB.GetQuest(questId) -- /dump QuestieDB.GetQuest(867)
         local optionalObjectives = QuestieDB.questOptionalExtraObjectives and QuestieDB.questOptionalExtraObjectives[questId]
         for index, o in pairs(extraObjectives) do
             local specialObjective = {
+                IsSupplemental = true,
                 Icon = o[2],
                 Description = o[3],
                 RealObjectiveIndex = o[4],
@@ -2446,6 +2447,16 @@ function QuestieDB.GetQuest(questId) -- /dump QuestieDB.GetQuest(867)
             if o[5] and not fishingTarget then -- db ref
                 specialObjective.Type = o[5][1][1]
                 specialObjective.Id = o[5][1][2]
+                if not specialObjective.Optional and not o[1] and #o[5] == 1 and o[2] == Questie.ICON_TYPE_EVENT
+                    and (specialObjective.Type == "monster" or specialObjective.Type == "object") then
+                    for slot, target in ipairs(QO.ObjectiveData) do
+                        if target.Type == specialObjective.Type and target.Id == specialObjective.Id
+                            and (not o[4] or o[4] == 0 or o[4] == slot) then
+                            specialObjective.SharedObjectiveIndex = slot
+                            break
+                        end
+                    end
+                end
                 local spawnList = {}
 
                 for _, ref in pairs(o[5]) do

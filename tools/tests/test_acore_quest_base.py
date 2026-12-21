@@ -31,6 +31,28 @@ def bootstrap(before, source):
 
 
 class QuestBaseTests(unittest.TestCase):
+    def test_grouped_credit_order_uses_source_slots(self):
+        credit = [[[11, 12], 12]]
+        source = {
+            1: quest(objectives=typed([[[12], [22]]])),
+            2: quest(objectives=typed([[[22], [12]]])),
+            3: quest(objectives=typed([[[12]], None, [[33]]])),
+            4: quest(objectives=typed([[[12]], [[44]]])),
+            5: quest(objectives=typed([[[12], [22]]])),
+        }
+        mixed = quest(objectives=typed({1: [[22]], 5: credit}))
+        records = {
+            1: mixed, 2: mixed, 3: quest(objectives=typed({3: [[33]], 5: credit})),
+            4: quest(objectives=typed({2: [[44]], 5: credit})),
+            5: quest(objectives=typed({5: credit + [[[22], 22]]})),
+        }
+        first = exporter.build_kill_credit_first(source, records)
+        self.assertEqual(first, [1, 3])
+        stream = io.StringIO()
+        exporter.write_stream(stream, records, kill_credit_first=first)
+        self.assertIn("QuestieDB.killCreditObjectiveFirst = {\n    [1] = true,\n    [3] = true,", stream.getvalue())
+        self.assertEqual(len(stream.getvalue().encode()), exporter.candidate_size(records, kill_credit_first=first))
+
     def test_direct_gem_objectives_survive_auxiliary_material_filter(self):
         gems = {item: {"class": 3} for item in (36923, 36926, 36929, 36932)}
         source = {}

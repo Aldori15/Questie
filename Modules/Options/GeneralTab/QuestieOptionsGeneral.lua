@@ -292,6 +292,14 @@ function QuestieOptions.tabs.general:Initialize()
                             QuestieOptions:SetProfileValue(info, value)
                         end,
                     },
+                    replayJourneyTutorial = {
+                        type = "execute",
+                        order = 5.7,
+                        width = 1.2,
+                        name = l10n("Replay Journey tutorial"),
+                        disabled = function() return not Questie.started or InCombatLockdown() end,
+                        func = function() QuestieLoader:ImportModule("JourneyHints").Replay() end,
+                    },
                 },
             },
             level_spacer = QuestieOptionsUtils:Spacer(3.5,nil,"minimal"),

@@ -85,7 +85,8 @@ module("QuestieJourneyUtils").Spacer = noop
 module("QuestieOptionsEngine").StyleActionButton = noop
 module("QuestieServerProgress").AddQuestDetails = noop
 module("QuestieCorrections").hiddenQuests = {}
-module("QuestieCorrections").questItemBlacklist = {}
+loadModule("Database/Blacklists/QuestieItemBlacklist.lua")
+module("QuestieCorrections").questItemBlacklist = module("QuestieItemBlacklist"):Load()
 module("QuestieReputation").GetReputationReward = noop
 local journey = module("QuestieJourney")
 journey.private.CreateObjectiveText = function() return "Objective" end
@@ -320,12 +321,13 @@ do
     local reason = db.DoableStates.LEVEL_TOO_LOW
     local verifyLevel, verifyStatus = env.UnitLevel, db.IsDoableVerbose
     local hasRace, raceString = player.HasRequiredRace, lib.GetRaceString
+    local races = db.raceKeys.ALL_ALLIANCE
     db.QueryQuestSingle = function(id, key)
-        if id == 5 and key == "requiredRaces" then return db.raceKeys.ALL_ALLIANCE end
+        if id == 5 and key == "requiredRaces" then return races end
         if id == 5 and key == "parentQuest" then return 7 end
         return originalQuery(id, key)
     end
-    lib.GetRaceString = function() return "Alliance" end
+    lib.GetRaceString = function(_, mask) return mask == 1 and "Human" or "Alliance" end
     env.UnitLevel = function() return 10 end
     env.Questie.db.char.complete[6] = true
     db.IsDoableVerbose = function() return "Unavailable test reason", true, reason end
@@ -349,6 +351,11 @@ do
     assert(requirements.children[1].children[1]:GetText():find("ReadyCheck-Ready", 1, true), "completed prerequisite has a check")
     local parent = requirements.children[2].children[1]
     assert(parent:GetText():find("ReadyCheck-NotReady", 1, true) and parent:GetText():find("in your quest log", 1, true))
+    races = 1
+    assert(draw():match("ReadyCheck%-Ready[^\n]*Required Race: Human"), "matching race gets a check")
+    races = 1791
+    assert(not draw():find("Required Race", 1, true), "all playable races are unrestricted")
+    races = db.raceKeys.ALL_ALLIANCE
     player.HasRequiredRace = function() return false end
     reason = db.DoableStates.SERVER_DISABLED
     texts = draw()
@@ -422,6 +429,17 @@ module("MapIconFlash").OpenMapAndFlash = function(frames, mapId)
     manualMapOpens = manualMapOpens + 1
 end
 map.UnloadManualFrames = function(_, id) map.manualFrames.any[id] = nil end
+do
+    local query = db.QueryItemSingle
+    db.QueryItemSingle = function(id, field)
+        assert(field ~= "npcDrops" and field ~= "objectDrops" and field ~= "itemDrops", "milk skips drop queries")
+        if field == "vendors" then return {5111} end
+        return query(id, field)
+    end
+    drawItem(results, create(nil, "SimpleGroup"), 1179)
+    equal(links[#links]:GetUserData("id"), 5111, "milk links to the vendor")
+    db.QueryItemSingle = query
+end
 local itemDetails = create(nil, "SimpleGroup")
 drawItem(results, itemDetails, 5)
 local sourceLink = links[#links]
@@ -673,12 +691,12 @@ do
     local questData = {
         [101] = {objectives = {[3] = {{5}}, [5] = {{{6, 7}, 8}}, [6] = {{10, nil, 15}}}},
         [102] = {requiredRaces = 2, objectives = {[3] = {{5}}}},
-        [103] = {requiredSourceItems = {5}, objectives = {[2] = {{40}}}},
+        [103] = {requiredSourceItems = {5, 1179}, objectives = {[2] = {{40}}}},
     }
     db.QueryQuestSingle = function(id, field) return questData[id] and questData[id][field] end
     db.QueryItemSingle = function(id, field)
         if id == 5 and field == "relatedQuests" then return {101} end
-        if id == 5 and field == "npcDrops" then return {6} end
+        if (id == 5 or id == 1179) and field == "npcDrops" then return {6} end
     end
     local work
     module("ThreadLib").Thread = function(build, _, _, finished)

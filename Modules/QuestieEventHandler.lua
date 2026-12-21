@@ -77,10 +77,8 @@ local function RefreshTrackerGeometry()
     trackerGeometryUpdateQueued = true
     -- Wait for the client to apply its new dimensions, then honor combat lockdown.
     C_Timer.After(0, function()
-        QuestieCombatQueue:Queue(function()
-            trackerGeometryUpdateQueued = false
-            QuestieTracker:Update(true)
-        end)
+        trackerGeometryUpdateQueued = false
+        QuestieTracker.QueueUpdate("force")
     end)
 end
 
@@ -279,25 +277,19 @@ function QuestieEventHandler:RegisterLateEvents()
     -- Money based Achievement updates
     Questie:RegisterEvent("CHAT_MSG_MONEY", function()
         Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] CHAT_MSG_MONEY")
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate()
     end)
 
     -- Emote based Achievement updates
     Questie:RegisterEvent("CHAT_MSG_TEXT_EMOTE", function()
         Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] CHAT_MSG_TEXT_EMOTE")
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate()
     end)
 
     -- Player equipment changed based Achievement updates
     Questie:RegisterEvent("PLAYER_EQUIPMENT_CHANGED", function()
         Questie.Debug(Questie.DEBUG_DEVELOP, "[EVENT] PLAYER_EQUIPMENT_CHANGED")
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate()
     end)
 
     -- Questie Comms Events
@@ -340,9 +332,7 @@ function QuestieEventHandler:RegisterLateEvents()
             else
                 MapIconVisibility.RefreshQuestIconVisibility()
                 AvailableQuests.CalculateAndDrawAll(nil, true)
-                QuestieCombatQueue:Queue(function()
-                    QuestieTracker:Update()
-                end)
+                QuestieTracker.QueueUpdate()
             end
         end
     end)
@@ -417,9 +407,7 @@ function _EventHandler:ChatMsgSystem(message)
         local factionChanged, newFaction = QuestieReputation:Update(false)
         if factionChanged or newFaction then
             QuestieMenu.RefreshPortalTrainers()
-            QuestieCombatQueue:Queue(function()
-                QuestieTracker:Update()
-            end)
+            QuestieTracker.QueueUpdate()
 
             AvailableQuests.CalculateAndDrawAll()
         end
@@ -453,9 +441,7 @@ function _EventHandler:MapExplorationUpdated()
     end
 
     -- Exploratory based Achievement updates
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end
 
 --- Fires when the player levels up
@@ -468,9 +454,7 @@ function _EventHandler:PlayerLevelUp(level)
     AutoRoute.ScheduleUpdate()
 
     -- Quest difficulty colors might have changed with the new level
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 
 end
 
@@ -574,9 +558,7 @@ function _EventHandler:ChatMsgSkill()
     end
 
     -- Skill based Achievement updates
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end
 
 --- Fires when some chat messages about reputations are displayed
@@ -585,9 +567,7 @@ function _EventHandler:ChatMsgCompatFactionChange()
     local factionChanged, newFaction = QuestieReputation:Update(false)
     if factionChanged or newFaction then
         QuestieMenu.RefreshPortalTrainers()
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate()
 
         AvailableQuests.CalculateAndDrawAll()
     end

@@ -1,7 +1,6 @@
 ---@class QuestFocusButton
 local QuestFocusButton = QuestieLoader:CreateModule("QuestFocusButton")
 local QuestLifecycle = QuestieLoader:ImportModule("QuestLifecycle")
-local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
 ---@type MapIconVisibility
@@ -87,7 +86,7 @@ function QuestFocusButton.Configure(button)
         if not focused and WorldMapFrame:IsShown() then
             TrackerUtils:ShowQuestOnMap(quest)
         end
-        QuestieCombatQueue:Queue(function() QuestieTracker:Update(true) end)
+        QuestieTracker.QueueUpdate("force")
     end)
     button:SetScript("OnEnter", function(self)
         if not self.isFocusButton or not self.questId then return end

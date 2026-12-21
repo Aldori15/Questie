@@ -22,19 +22,9 @@ end
 local objectiveFlashTicker
 local objectiveFlashRestore
 
-function MapIconFlash.FlashFrames(frames, shouldContinue)
-    CancelPendingFlash()
-    if objectiveFlashRestore then objectiveFlashRestore() end
-
-    local targets, hidden, patrolData = {}, {}, {}
-    for _, frame in pairs(frames) do
-        if not frame.miniMapIcon and frame.data then
-            targets[frame] = {data = frame.data, width = frame:GetWidth(), height = frame:GetHeight()}
-            patrolData[frame.data] = true
-        end
-    end
-    if not next(targets) then return end
-
+local function IsolateTargets(targets)
+    local hidden, patrolData = {}, {}
+    for _, target in pairs(targets) do patrolData[target.data] = true end
     local function HideIcon(frameName)
         local icon = _G[frameName]
         if icon and not icon.miniMapIcon and not targets[icon] and icon:IsShown() then
@@ -52,6 +42,23 @@ function MapIconFlash.FlashFrames(frames, shouldContinue)
         end
     end
 
+    if QuestieWaypoints.SetSolo then QuestieWaypoints.SetSolo(patrolData) end
+    return hidden
+end
+
+local function Play(frames, solo, shouldContinue)
+    CancelPendingFlash()
+    if objectiveFlashRestore then objectiveFlashRestore() end
+
+    local targets = {}
+    for _, frame in pairs(frames) do
+        if not frame.miniMapIcon and frame.data then
+            targets[frame] = {data = frame.data, width = frame:GetWidth(), height = frame:GetHeight()}
+        end
+    end
+    if not next(targets) then return end
+    local hidden = solo and IsolateTargets(targets)
+
     local function RestoreSizes()
         for frame, target in pairs(targets) do
             if not target.restored then
@@ -68,18 +75,18 @@ function MapIconFlash.FlashFrames(frames, shouldContinue)
         if objectiveFlashTicker ~= ticker then return end
         ticker:Cancel()
         RestoreSizes()
+        objectiveFlashTicker, objectiveFlashRestore = nil, nil
+        if not solo then return end
         for frame, data in pairs(hidden) do
             if frame.data == data and frame._hidden_by_flash then
                 frame._hidden_by_flash = nil
                 frame:Show()
             end
         end
-        objectiveFlashTicker, objectiveFlashRestore = nil, nil
         if QuestieWaypoints.SetSolo then QuestieWaypoints.SetSolo(nil) end
         _RefreshWorldMapPins()
     end
 
-    if QuestieWaypoints.SetSolo then QuestieWaypoints.SetSolo(patrolData) end
     local flashW, growing, flashDone, finishing = 1, true, 0, false
     ticker = C_Timer.NewTicker(0.065, function()
         if objectiveFlashTicker ~= ticker or finishing then return end
@@ -114,6 +121,14 @@ function MapIconFlash.FlashFrames(frames, shouldContinue)
         end
     end)
     objectiveFlashTicker, objectiveFlashRestore = ticker, RestoreFlash
+end
+
+function MapIconFlash.FlashFrames(frames, shouldContinue)
+    Play(frames, true, shouldContinue)
+end
+
+function MapIconFlash.Pulse(frames)
+    Play(frames, false)
 end
 
 ---A frame may be queued or on another map, but must belong to a visible icon type.

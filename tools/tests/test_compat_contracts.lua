@@ -154,6 +154,18 @@ checkGossip({
 
 -- Inventory consumers expect item ID in return position 10, not the native 7-field tuple.
 loadFunction("Compat/Compat.lua", "function QuestieCompat.GetContainerItemInfo(bagID, slot)", env)
+loadFunction("Compat/Compat.lua", "function QuestieCompat.IsInPvPInstance()", env)
+do
+    local kind, bg = "none", false
+    env.IsInInstance = function() return kind ~= "none", kind end
+    env.UnitInBattleground = function() return bg end
+    for _, instance in ipairs({"none", "party", "raid", "pvp", "arena"}) do
+        kind = instance
+        assert(env.QuestieCompat.IsInPvPInstance() == (kind == "pvp" or kind == "arena"))
+    end
+    kind, bg = "none", 1
+    assert(env.QuestieCompat.IsInPvPInstance())
+end
 local itemInfo, itemQueries = {}, 0
 env.GetContainerItemInfo = function(bag, slot)
     equal(bag, -2, "keyring bag forwarded")

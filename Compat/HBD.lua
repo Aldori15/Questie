@@ -271,7 +271,7 @@ local worldMapRefreshPending = false
 local minimapRefreshPending = false
 local minimapZoomProbeReady = false
 local minimapZoomProbeScheduled = false
-local lastWorldMapUiMapID, lastWorldMapWidth, lastWorldMapHeight, lastWorldMapScale
+local lastWorldMapUiMapID, lastWorldMapWidth, lastWorldMapHeight, lastWorldMapScale, lastHideContinents
 
 local function _HasTrackedMinimapPins()
     return next(minimapPins) ~= nil or next(activeMinimapPins) ~= nil
@@ -775,22 +775,12 @@ local Enum = {
 
 local worldmapWidth, worldmapHeight
 
-local function HandleWorldMapPin(icon, data, uiMapID)
-    if not WorldMapFrame:IsVisible() then return end
-
-    -- check for a valid map
-    if not uiMapID then return end
-
-    --Questie Modification
-    if (Questie.db.profile.hideIconsOnContinents == true) and (HBD.mapData[uiMapID].mapType == Enum.UIMapType.Continent or uiMapID == 947) or (uiMapID ~= data.uiMapID and data.worldMapShowFlag == HBD_PINS_WORLDMAP_SHOW_CURRENT) then
-        icon:Hide();
-        return;
-    elseif(uiMapID == data.uiMapID and data.worldMapShowFlag == HBD_PINS_WORLDMAP_SHOW_CURRENT) then
-        icon:Show();
-    end
-
-    if icon.type == "line" then return end
-
+---@param icon Frame
+---@param data table
+---@param uiMapID number
+---@return number? x Normalized position on the displayed map
+---@return number? y
+local function ProjectWorldMapPin(icon, data, uiMapID)
     local x, y
     if uiMapID == WORLD_MAP_ID then
         -- should this pin show on the world map?
@@ -882,13 +872,42 @@ local function HandleWorldMapPin(icon, data, uiMapID)
         x, y = HBD:GetZoneCoordinatesFromWorld(data.x, data.y, uiMapID)
     end
 
-    if x and y then
-        icon:ClearAllPoints()
-        icon:SetPoint("CENTER", WorldMapButton, "TOPLEFT", x * worldmapWidth, -y * worldmapHeight)
-        icon:Show()
-    else
-        icon:Hide()
+    return x, y
+end
+
+-- Off-map pins remain registered. Only change visibility when the projection changes.
+local function HandleWorldMapPin(icon, data, uiMapID)
+    if not uiMapID then return end
+    local map = HBD.mapData[uiMapID]
+    local currentOnly = data.worldMapShowFlag == HBD_PINS_WORLDMAP_SHOW_CURRENT
+    local continent = uiMapID == WORLD_MAP_ID or (map and map.mapType == Enum.UIMapType.Continent)
+    local blocked = (currentOnly and uiMapID ~= data.uiMapID)
+        or (continent and Questie.db.profile.hideIconsOnContinents)
+
+    if icon.type == "line" then
+        if blocked then icon:Hide()
+        elseif currentOnly then icon:Show() end
+        return
     end
+
+    local x, y
+    if not blocked then x, y = ProjectWorldMapPin(icon, data, uiMapID) end
+    -- FakeHide intercepts Show/Hide to remember visibility until filtering ends.
+    if not x or not y or icon._hidden_by_flash then
+        if icon.hidden or icon:IsShown() then icon:Hide() end
+        return
+    end
+
+    x, y = x * worldmapWidth, -y * worldmapHeight
+    local point, parent, relative, oldX, oldY = icon:GetPoint(1)
+    if point and (point ~= "CENTER" or parent ~= WorldMapButton or relative ~= "TOPLEFT") then
+        icon:ClearAllPoints()
+        point = nil
+    end
+    if not point or x ~= oldX or y ~= oldY then
+        icon:SetPoint("CENTER", WorldMapButton, "TOPLEFT", x, y)
+    end
+    if icon.hidden or not icon:IsShown() then icon:Show() end
 end
 
 -- map event handling
@@ -935,7 +954,6 @@ function pins:RefreshRestoredPins(restored)
         if minimapPins[pin] then
             minimapChanged = true
         elseif uiMapID and worldmapPins[pin] and not pin._hidden_by_flash then
-            pin:Hide()
             HandleWorldMapPin(pin, worldmapPins[pin], uiMapID)
         end
     end
@@ -988,9 +1006,11 @@ local function UpdateWorldMap(force)
     worldmapHeight = WorldMapButton:GetHeight()
 
     local mapScale = QuestieMap.GetScaleValue()
+    local hideContinents = Questie.db.profile.hideIconsOnContinents
     local shouldRescale = force or worldMapRescaleDirty or mapScale ~= lastWorldMapScale
     if (not force)
         and (not worldMapLayoutDirty)
+        and hideContinents == lastHideContinents
         and uiMapID == lastWorldMapUiMapID
         and worldmapWidth == lastWorldMapWidth
         and worldmapHeight == lastWorldMapHeight
@@ -999,10 +1019,8 @@ local function UpdateWorldMap(force)
     end
 
     for icon, data in pairs(worldmapPins) do
-        icon:Hide()
-        --icon:ClearAllPoints()
-
         if icon.type == "line" then
+            icon:Hide()
             if icon.UpdateLineGeometry then
                 icon:UpdateLineGeometry()
             end
@@ -1018,6 +1036,7 @@ local function UpdateWorldMap(force)
     lastWorldMapWidth = worldmapWidth
     lastWorldMapHeight = worldmapHeight
     lastWorldMapScale = mapScale
+    lastHideContinents = hideContinents
 end
 pins.UpdateWorldMap = UpdateWorldMap
 
@@ -1421,7 +1440,6 @@ function pins:RemoveWorldMapIcon(ref, icon)
     if worldmapPins[icon] then
         recycle(worldmapPins[icon])
         worldmapPins[icon] = nil
-        worldMapLayoutDirty = true
     end
     icon:Hide()
     icon:ClearAllPoints()
@@ -1436,7 +1454,6 @@ function pins:RemoveAllWorldMapIcons(ref)
         if worldmapPins[icon] then
             recycle(worldmapPins[icon])
             worldmapPins[icon] = nil
-            worldMapLayoutDirty = true
         end
         icon:Hide()
         icon:ClearAllPoints()

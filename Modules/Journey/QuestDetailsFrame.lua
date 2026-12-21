@@ -236,10 +236,13 @@ local function _BuildRequirements(quest, requiredLevel)
     end
 
     local races = QuestieDB.QueryQuestSingle(id, "requiredRaces")
-    if races and not QuestiePlayer.HasRequiredRace(races) then
+    if races and races ~= 0 and races ~= QuestieDB.raceKeys.ALL_ALLIANCE + QuestieDB.raceKeys.ALL_HORDE then
         local isFaction = races == QuestieDB.raceKeys.ALL_ALLIANCE or races == QuestieDB.raceKeys.ALL_HORDE
-        Add(isFaction and l10n("Required Faction") or l10n("Required Race"),
-            QuestieLib:GetRaceString(races), false, states.WRONG_RACE)
+        local isMet = QuestiePlayer.HasRequiredRace(races)
+        if not isFaction or not isMet then
+            Add(isFaction and l10n("Required Faction") or l10n("Required Race"),
+                QuestieLib:GetRaceString(races), isMet, states.WRONG_RACE)
+        end
     end
     local classes = QuestieDB.QueryQuestSingle(id, "requiredClasses")
     if classes and classes ~= 0 then

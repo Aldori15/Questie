@@ -3,8 +3,6 @@ QuestieCompat = setmetatable({}, {__index = _G})
 
 ---@type QuestieLib
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
----@type QuestieDB
-local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
 ---@type QuestieQuest
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
 ---@type ZoneDB
@@ -13,8 +11,6 @@ local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 local QuestieCoords = QuestieLoader:ImportModule("QuestieCoords")
 ---@type QuestieMenu
 local QuestieMenu = QuestieLoader:ImportModule("QuestieMenu")
----@type QuestieCorrections
-local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
 ---@type QuestieLink
 local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
 
@@ -148,6 +144,11 @@ end
 function QuestieCompat.IsInRaid(groupType)
     if groupType then return false end
     return UnitInRaid("player") and GetNumRaidMembers() > 0
+end
+
+function QuestieCompat.IsInPvPInstance()
+    local _, instanceType = IsInInstance()
+    return instanceType == "pvp" or instanceType == "arena" or not not UnitInBattleground("player")
 end
 
 -- Returns the total number of group members, including the player.
@@ -374,45 +375,6 @@ local townsfolk_texturemap = {
     ["Spirit Healer"] = "Interface\\Addons\\"..QuestieCompat.addonName.."\\Icons\\Raid-Icon-Rez.blp",
     ["Portal Trainer"] = "Interface\\Addons\\"..QuestieCompat.addonName.."\\Icons\\Vehicle-AllianceMagePortal.blp",
 }
-
-local correctionsRegistry = {}
-
-function QuestieCompat.RegisterCorrection(dbName, corrections)
-    correctionsRegistry[dbName] = correctionsRegistry[dbName] or {}
-    table.insert(correctionsRegistry[dbName], corrections)
-end
-
-function QuestieCompat.LoadCorrections(_LoadCorrections, validationTables)
-    for dbName in pairs(correctionsRegistry) do
-        local dbKeysReversed = QuestieDB[dbName:sub(1, -5).."KeysReversed"]
-        for i, corrections in ipairs(correctionsRegistry[dbName]) do
-            _LoadCorrections(dbName, corrections(), dbKeysReversed, validationTables)
-            correctionsRegistry[dbName][i] = nil
-        end
-        correctionsRegistry[dbName] = nil
-    end
-end
-
-local blacklistRegistry = {}
-
-function QuestieCompat.RegisterBlacklist(blName, blacklist)
-    blacklistRegistry[blName] = blacklistRegistry[blName] or {}
-    table.insert(blacklistRegistry[blName], blacklist)
-end
-
-function QuestieCompat.LoadBlacklists()
-    for blName in pairs(blacklistRegistry) do
-        for _, blacklist in ipairs(blacklistRegistry[blName]) do
-            QuestieCompat.Merge(QuestieCorrections[blName], blacklist(), true)
-        end
-        blacklistRegistry[blName] = nil
-    end
-end
-
-function QuestieCompat.ReleaseCorrectionRegistries()
-    correctionsRegistry = {}
-    blacklistRegistry = {}
-end
 
 function QuestieCompat.Merge(target, source, override)
 	if type(target) ~= "table" then target = {} end

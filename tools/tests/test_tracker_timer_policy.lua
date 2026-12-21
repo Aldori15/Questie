@@ -34,7 +34,11 @@ function watch:Hide() self.shown = false end
 env.WatchFrame = watch
 env.LibStub = function() return {Fetch = function() return "Font" end} end
 local selection, remaining = 5, 20
-env.QuestieCompat = {GetQuestLogIndexByID = function(id) return id == 853 and 2 end}
+local indexReads = 0
+env.QuestieCompat = {GetQuestLogIndexByID = function(id)
+    indexReads = indexReads + 1
+    return id == 853 and 2
+end}
 env.GetQuestTimers = function() return remaining end
 env.GetQuestLogSelection = function() return selection end
 env.SelectQuestLogEntry = function(index) selection = index end
@@ -67,8 +71,12 @@ equal(seconds, 20, "timer duration remains available")
 equal(quest.trackTimedQuest, true, "timed quest always uses the Questie countdown")
 equal(quest.timedBlizzardQuest, nil, "removed native timer flag is not recreated")
 equal(selection, 5, "timer read preserves selected quest-log entry")
+indexReads = 0
+equal(timers:GetRemainingTime(quest, nil, true, 2), "20 Secs", "timer uses current log index")
+equal(indexReads, 0, "known timer index avoids another scan")
 remaining = nil
 timers:GetRemainingTime(quest, nil, true)
+equal(indexReads, 0, "no timers need no index scan")
 equal(quest.trackTimedQuest, false, "expired quest stops being marked timed")
 equal(timers.ShowBlizzardTimer, nil, "obsolete timer-show method is removed")
 

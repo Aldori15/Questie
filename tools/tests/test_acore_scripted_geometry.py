@@ -19,6 +19,26 @@ def action(kind, owner, index, typ, first=0, second=0, target=1, **values):
 
 
 class ScriptedGeometryTests(unittest.TestCase):
+    def test_transformations_require_unique_self_ownership_and_distinct_names(self):
+        rows, creatures, templates, paths = self.fixture()
+        for i in templates:
+            templates[i]["name"] = str(i)
+        rows += [action(9, 9000123, 1, 36, 20, event_chance=100),
+                 action(0, 10, 2, 36, 30, target=9, event_chance=100),
+                 action(0, 20, 3, 36, 30, event_chance=100)]
+
+        def swaps():
+            return self.collect(rows, creatures, templates, paths)["npcTransformations"]
+
+        self.assertEqual(swaps(), {"10": [20], "20": [30]})
+        templates[30]["name"] = "20"
+        self.assertEqual(swaps(), {"10": [20]})
+        rows.append(action(0, 10, 4, 36, 30, event_chance=100))
+        self.assertEqual(swaps(), {})
+        rows.pop()
+        rows.append(action(0, 30, 5, 80, 501))
+        self.assertEqual(swaps(), {})
+
     def fixture(self):
         rows = [action(0, 10, 0, 80, 501), action(9, 501, 0, 80, 9000123),
                 action(9, 9000123, 0, 12, 20, target=8, target_x=30, target_y=40, target_z=0),
@@ -165,6 +185,29 @@ class ScriptedGeometryTests(unittest.TestCase):
                           (12, [row["position_x"], row["position_y"]])):
             return scripts.collect(rows, creatures, {11: creatures[10][0]}, templates,
                                    {"instance_to_zone": {}}, {}, object_templates=objects, summon_action=50)
+
+    def test_respawn_self_summons_follow_each_stationary_creature(self):
+        rows, creatures, templates, objects = self.object_fixture()
+        rows[:] = [action(0, 10, 0, 50, 20, event_type=11, event_chance=100,
+                          target_x=0, target_y=0, target_z=0)]
+        actor = creatures[10][0]
+        actor.update(MovementType=0, wander_distance=0)
+        creatures[10].append(dict(actor, guid=12, position_x=3))
+
+        def child():
+            return self.collect_objects(rows, creatures, templates, objects)["entries"]["20"]
+
+        self.assertEqual(child()["spawns"], audit.typed({12: [[1, 2], [3, 2]]}))
+        self.assertEqual(child()["origins"]["spawns"]["n:12"]["n:2"], ["smart-summon:0:10:0:0:creature:12:map:0"])
+        creatures[10].pop()
+        actor["position_y"] = 4
+        self.assertEqual(child()["spawns"], audit.typed({12: [[1, 4]]}))
+        for obj, key, value in ((actor, "MovementType", 1), (actor, "position_z", None),
+                                (rows[0], "event_type", 8), (rows[0], "target_x", 0.5),
+                                (rows[0], "event_chance", 50)):
+            with self.subTest(key=key), patch.dict(obj, {key: value}):
+                self.assertTrue(child()["failures"]["spawns"])
+                self.assertFalse(child()["spawns"])
 
     def test_object_child_namespace_does_not_borrow_npc_phase_rules_or_paths(self):
         fixture = self.object_fixture()

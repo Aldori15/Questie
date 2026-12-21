@@ -1,7 +1,5 @@
 ---@class QuestieQuestBlacklist
 local QuestieQuestBlacklist = QuestieLoader:CreateModule("QuestieQuestBlacklist")
----@type QuestieCorrections
-local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")
 
 local HIDE_ON_MAP = "HIDE_ON_MAP"
 
@@ -9,8 +7,8 @@ QuestieQuestBlacklist.HIDE_ON_MAP = HIDE_ON_MAP
 
 ---@return table<QuestId, boolean|string>
 function QuestieQuestBlacklist:Load()
-    local questsToBlacklist = {
-        -- Present in AzerothCore's quest_template but unavailable through a
+    return {
+        -- Present in AzerothCore's quest_template but without a
         -- creature, gameobject, or item starter in the final SQL state.
         [615] = true, -- The Captain's Cutlass
         [934] = true, -- Crown of the Earth
@@ -23,8 +21,13 @@ function QuestieQuestBlacklist:Load()
         [10695] = true, -- One Commendation Signet
         [11072] = true, -- Adversarial Blood
         [11115] = true, -- The Mark of Vashj (FLAG ONLY)
+        [11321] = true, -- Did Someone Say "Souvenir?"
         [11402] = true, -- Clayton's Quest: Extreme!
+        [11413] = true, -- Did Someone Say "Souvenir?"
         [11463] = true, -- Pirates of the North Seas
+        [11558] = true, -- Dangerous Love
+        [11883] = true, -- Fire Dancing?
+        [11976] = true, -- Ice Shards
         [12405] = true, -- Candy Bucket
         [12410] = true, -- Candy Bucket
         [12452] = true, -- zzOLD The Fate of the Ruby Dragonshrine
@@ -37,7 +40,53 @@ function QuestieQuestBlacklist:Load()
         [14439] = true, -- Journey into Thunder Bluff
         [14440] = true, -- Rites of the Earthmother
 
-        -- Special visibility overrides
+        [781] = true, -- Attack on Camp Narache
+        [1132] = true, -- Fiora Longears
+        [1133] = true, -- Journey to Astranaar
+        [1135] = true, -- Highperch Venom
+        [1470] = true, -- Piercing the Veil
+        [1485] = true, -- Vile Familiars
+        [1598] = true, -- The Stolen Tome
+        [1599] = true, -- Beginnings
+        [3638] = true, -- The Pledge of Secrecy
+        [3640] = true, -- The Pledge of Secrecy
+        [3642] = true, -- The Pledge of Secrecy
+        [6843] = true, -- Da Foo
+        [7363] = true, -- The Human Condition
+        [7366] = true, -- The Archbishop's Mercy
+        [7507] = true, -- Foror's Compendium
+        [7508] = true, -- The Forging of Quel'Serrar
+        [7509] = true, -- The Forging of Quel'Serrar
+        [8344] = true, -- Windows to the Source
+        [9713] = true, -- Glowcap Harvesting Enabling Flag
+        [10219] = true, -- Walk the Dog
+        [10610] = true, -- Prospecting Basics
+        [11518] = true, -- Sunwell Daily Portal Flag
+        [12023] = true, -- Sweeter Revenge
+        [12186] = true, -- FLAG: Winner
+        [12187] = true, -- FLAG: Participant
+        [12485] = true, -- Howling Fjord: aa - A - LK FLAG
+        [12494] = true, -- FLAG: Riding Trainer Advertisement (20)
+        [12693] = true, -- Wolvar Faction Choice Tracker
+        [12694] = true, -- Oracle Faction Choice Tracker
+        [12845] = true, -- Dalaran Teleport Crystal Flag
+        [13627] = true, -- Jack Me Some Lumber
+        [13681] = true, -- A Chip Off the Ulduar Block
+        [13807] = true, -- FLAG: Tournament Invitation
+        [13820] = true, -- The Blastbolt Brothers
+        [14185] = true, -- FLAG: Riding Trainer Advertisement (40)
+        [14186] = true, -- FLAG: Riding Trainer Advertisement (60)
+        [14187] = true, -- FLAG: Riding Trainer Advertisement (70)
+        [24508] = true, -- Temp Quest Record
+        [24509] = true, -- Temp Quest Record
+        [24808] = true, -- Tank Ring Flag
+        [24809] = true, -- Healer Ring Flag
+        [24810] = true, -- Melee Ring Flag
+        [24811] = true, -- Caster Ring Flag
+        [25238] = true, -- Strength Ring Flag
+        [25293] = true, -- The Missing
+
+        -- Keep CLUCK! searchable without a permanent map pin
         [3861] = HIDE_ON_MAP, -- CLUCK!
 
         -- Classic-era world event quests. These are hidden by default and
@@ -143,7 +192,6 @@ function QuestieQuestBlacklist:Load()
         [8746] = true,
         [8762] = true,
         [8763] = true,
-        [8767] = true,
         [8768] = true,
         [8769] = true,
         [8788] = true,
@@ -156,10 +204,6 @@ function QuestieQuestBlacklist:Load()
         [8859] = true,
         [8860] = true,
         [8861] = true,
-        [8862] = true,
-        [8863] = true,
-        [8864] = true,
-        [8865] = true,
         [8866] = true,
         [8867] = true,
         [8868] = true,
@@ -169,13 +213,6 @@ function QuestieQuestBlacklist:Load()
         [8873] = true,
         [8874] = true,
         [8875] = true,
-        [8876] = true,
-        [8877] = true,
-        [8878] = true,
-        [8879] = true,
-        [8880] = true,
-        [8881] = true,
-        [8882] = true,
         [8883] = true,
         [9030] = true,
         [9324] = true,
@@ -186,6 +223,7 @@ function QuestieQuestBlacklist:Load()
         [9332] = true,
         [9339] = true,
         [9365] = true,
+
         -- Retired mount exchange/replacement quests
         [7660] = true,
         [7661] = true,
@@ -201,6 +239,7 @@ function QuestieQuestBlacklist:Load()
         [7676] = true,
         [7677] = true,
         [7678] = true,
+
         -- Fishing tournament quests
         [8193] = true,
         [8194] = true,
@@ -209,6 +248,29 @@ function QuestieQuestBlacklist:Load()
         [8225] = true,
         [8228] = true,
         [8229] = true,
+
+        -- Winter Veil gifts without a starter
+        [8767] = true, -- A Gently Shaken Gift
+        [11528] = true, -- A Winter Veil Gift
+        [13203] = true, -- A Winter Veil Gift
+
+        -- Lunar Festival exchanges with finishers only
+        [8862] = true, -- Elune's Candle
+        [8863] = true, -- Festival Dumplings
+        [8864] = true, -- Festive Lunar Dresses
+        [8865] = true, -- Festive Lunar Pant Suits
+        [8876] = true, -- Small Rockets
+        [8877] = true, -- Firework Launcher
+        [8878] = true, -- Festive Recipes
+        [8879] = true, -- Large Rockets
+        [8880] = true, -- Cluster Rockets
+        [8881] = true, -- Large Cluster Rockets
+        [8882] = true, -- Cluster Launcher
+
+        -- Call the Headless Horseman variants without a starter
+        [11392] = true,
+        [11401] = true,
+
         -- Retired Love is in the Air quests
         [8900] = true,
         [8901] = true,
@@ -217,17 +279,18 @@ function QuestieQuestBlacklist:Load()
         [8904] = true,
         [8979] = true,
         [8980] = true,
-        [8981] = true, --removed in wotlk
+        [8981] = true,
         [8982] = true,
         [8983] = true,
         [8984] = true,
-        [8993] = true, --removed in wotlk
+        [8993] = true,
         [9024] = true,
         [9025] = true,
         [9026] = true,
         [9027] = true,
         [9028] = true,
         [9029] = true,
+
         -- TBC event quests
         [10942] = true,
         [10943] = true,
@@ -260,9 +323,6 @@ function QuestieQuestBlacklist:Load()
         [11357] = true,
         [11360] = true,
         [11361] = true,
-        [11392] = true,
-        [11400] = true,
-        [11401] = true,
         [11403] = true,
         [11404] = true,
         [11405] = true,
@@ -280,7 +340,6 @@ function QuestieQuestBlacklist:Load()
         [11449] = true,
         [11450] = true,
         [11454] = true,
-        [11528] = true,
         [11580] = true,
         [11581] = true,
         [11583] = true,
@@ -444,7 +503,6 @@ function QuestieQuestBlacklist:Load()
         [12155] = true,
         [12191] = true,
         [12192] = true,
-        [12278] = true,
         [12286] = true,
         [12318] = true,
         [12331] = true,
@@ -526,10 +584,10 @@ function QuestieQuestBlacklist:Load()
         [12409] = true,
         [12420] = true,
         [12421] = true,
-        ----------------------
+
         -- WotLK event quests
+
         -- Winter Veil
-        [13203] = true, -- A Winter Veil Gift
         [13966] = true, -- A Winter Veil Gift
 
         -- Noblegarden
@@ -560,6 +618,33 @@ function QuestieQuestBlacklist:Load()
         [24804] = true,
         [24805] = true,
 
+        [24541] = true, -- Pilfering Perfume
+        [24576] = true, -- A Friendly Chat...
+        [24638] = true, -- Crushing the Crown
+        [24645] = true, -- Crushing the Crown
+        [24647] = true, -- Crushing the Crown
+        [24648] = true, -- Crushing the Crown
+        [24649] = true, -- Crushing the Crown
+        [24650] = true, -- Crushing the Crown
+        [24651] = true, -- Crushing the Crown
+        [24652] = true, -- Crushing the Crown
+        [24656] = true, -- Pilfering Perfume
+        [24657] = true, -- A Friendly Chat...
+        [24658] = true, -- Crushing the Crown
+        [24659] = true, -- Crushing the Crown
+        [24660] = true, -- Crushing the Crown
+        [24662] = true, -- Crushing the Crown
+        [24663] = true, -- Crushing the Crown
+        [24664] = true, -- Crushing the Crown
+        [24665] = true, -- Crushing the Crown
+        [24666] = true, -- Crushing the Crown
+        [24792] = true, -- Man on the Inside
+        [24793] = true, -- Man on the Inside
+        [24848] = true, -- Fireworks At The Gilded Rose
+        [24849] = true, -- Hot On The Trail
+        [24850] = true, -- Snivel's Sweetheart
+        [24851] = true, -- Hot On The Trail
+
         -- Kalu'ak Fishing Derby
         [24803] = true,
         [24806] = true,
@@ -567,6 +652,21 @@ function QuestieQuestBlacklist:Load()
         -- Children's Week
         [13926] = true,
         [13927] = true,
+
+        [13929] = true, -- The Biggest Tree Ever!
+        [13930] = true, -- Home Of The Bear-Men
+        [13933] = true, -- The Bronze Dragonshrine
+        [13934] = true, -- The Bronze Dragonshrine
+        [13937] = true, -- A Trip To The Wonderworks
+        [13938] = true, -- A Visit To The Wonderworks
+        [13950] = true, -- Playmates!
+        [13951] = true, -- Playmates!
+        [13954] = true, -- The Dragon Queen
+        [13955] = true, -- The Dragon Queen
+        [13956] = true, -- Meeting a Great One
+        [13957] = true, -- The Mighty Hemet Nesingwary
+        [13959] = true, -- Back To The Orphanage
+        [13960] = true, -- Back To The Orphanage
 
         -- Hallow's End
         [12940] = true,
@@ -638,6 +738,9 @@ function QuestieQuestBlacklist:Load()
         [12194] = true,
         [13931] = true,
         [13932] = true,
+
+        [12491] = true, -- Direbrew's Dire Brew
+        [12492] = true, -- Direbrew's Dire Brew
 
         -- Darkmoon Faire
         [7881] = true,
@@ -738,11 +841,63 @@ function QuestieQuestBlacklist:Load()
         [13066] = true,
         [13067] = true,
 
-        -- End of WotLK event quests
-        ----------------------------
+        -- Midsummer
+        [13440] = true, -- Desecrate this Fire!
+        [13441] = true, -- Desecrate this Fire!
+        [13442] = true, -- Desecrate this Fire!
+        [13443] = true, -- Desecrate this Fire!
+        [13444] = true, -- Desecrate this Fire!
+        [13445] = true, -- Desecrate this Fire!
+        [13446] = true, -- Desecrate this Fire!
+        [13447] = true, -- Desecrate this Fire!
+        [13449] = true, -- Desecrate this Fire!
+        [13450] = true, -- Desecrate this Fire!
+        [13451] = true, -- Desecrate this Fire!
+        [13453] = true, -- Desecrate this Fire!
+        [13454] = true, -- Desecrate this Fire!
+        [13455] = true, -- Desecrate this Fire!
+        [13457] = true, -- Desecrate this Fire!
+        [13458] = true, -- Desecrate this Fire!
+        [13485] = true, -- Honor the Flame
+        [13486] = true, -- Honor the Flame
+        [13487] = true, -- Honor the Flame
+        [13488] = true, -- Honor the Flame
+        [13489] = true, -- Honor the Flame
+        [13490] = true, -- Honor the Flame
+        [13491] = true, -- Honor the Flame
+        [13492] = true, -- Honor the Flame
+        [13493] = true, -- Honor the Flame
+        [13494] = true, -- Honor the Flame
+        [13495] = true, -- Honor the Flame
+        [13496] = true, -- Honor the Flame
+        [13497] = true, -- Honor the Flame
+        [13498] = true, -- Honor the Flame
+        [13499] = true, -- Honor the Flame
+        [13500] = true, -- Honor the Flame
 
-        -- PvP Quests which are not in the game anymore
-        -----------------------------------------------
+        -- Zalazane's Fall
+        [25444] = true, -- Da Perfect Spies
+        [25445] = true, -- Zalazane's Fall
+        [25446] = true, -- Frogs Away!
+        [25461] = true, -- Trollin' For Volunteers
+        [25470] = true, -- Lady Of Da Tigers
+        [25480] = true, -- Dance Of De Spirits
+        [25495] = true, -- Preparin' For Battle
+
+        -- Operation: Gnomeregan
+        [25199] = true, -- Basic Orders
+        [25212] = true, -- Vent Horizon
+        [25229] = true, -- A Few Good Gnomes
+        [25283] = true, -- Prepping the Speech
+        [25285] = true, -- In and Out
+        [25286] = true, -- Words for Delivery
+        [25287] = true, -- Words for Delivery
+        [25289] = true, -- One Step Forward...
+        [25295] = true, -- Press Fire
+        [25393] = true, -- Operation: Gnomeregan
+        [25500] = true, -- Words for Delivery
+
+        -- Retired PvP quests
         -- Vanquish the Invaders
         [7788] = true,
         [7871] = true,
@@ -750,6 +905,7 @@ function QuestieQuestBlacklist:Load()
         [7873] = true,
         [8290] = true,
         [8291] = true,
+
         -- Talisman of Merit
         [7886] = true,
         [7887] = true,
@@ -758,6 +914,7 @@ function QuestieQuestBlacklist:Load()
         [8001] = true,
         [8289] = true,
         [8292] = true,
+
         -- Quell the Silverwing Usurpers
         [7789] = true,
         [7874] = true,
@@ -765,6 +922,7 @@ function QuestieQuestBlacklist:Load()
         [7876] = true,
         [8294] = true,
         [8295] = true,
+
         -- Warsong Mark of Honor
         [7922] = true,
         [7923] = true,
@@ -772,6 +930,7 @@ function QuestieQuestBlacklist:Load()
         [7925] = true,
         [8293] = true,
         [8296] = true,
+
         -- Arathi Basin
         [8081] = true,
         [8124] = true,
@@ -785,19 +944,23 @@ function QuestieQuestBlacklist:Load()
         [8300] = true,
         [8565] = true,
         [8566] = true,
+
         -- Alterac Valley
         [7221] = true,
         [7222] = true,
         [7367] = true,
         [7368] = true,
+
         -- Master Ryson's All Seeing Eye
         [6847] = true,
         [6848] = true,
+
         -- WANTED: Orcs and WANTED: Dwarves
         [7401] = true,
         [7402] = true,
         [7427] = true,
         [7428] = true,
+
         -- Ribbons of Sacrifice
         [8266] = true,
         [8267] = true,
@@ -838,10 +1001,7 @@ function QuestieQuestBlacklist:Load()
 
         [8743] = true, -- Bang a Gong! (AQ40 opening quest)
 
-        ----- TBC -------------- TBC quests --------------- TBC -----
-        ----- TBC ------------- starting here -------------- TBC -----
-
-        -- [BETA] quests
+        -- TBC beta quests
         [999] = true, -- When Dreams Turn to Nightmares
         [1005] = true, -- What Lurks Beyond
         [1006] = true, -- What Lies Beyond
@@ -938,7 +1098,7 @@ function QuestieQuestBlacklist:Load()
         [10441] = true, -- Peddling the Goods
         [10737] = true, -- The Master's Touch
         [10815] = true, -- The Journal of Val'zareq: Portends of War
-        [10841] = true, -- The Vengeful Harbringer
+        [10841] = true, -- The Vengeful Harbinger
         [10844] = true, -- Forge Camp: Anger
         [10872] = true, -- Zuluhed the Whacked
         [10925] = true, -- Evil Draws Near
@@ -949,11 +1109,10 @@ function QuestieQuestBlacklist:Load()
         -- [Not Used] quests
         [2019] = true, -- Tools of the Trade
         [9510] = true, -- BETA Bristlehide Clefthoof Hides
-        [11027] = true, -- NOT IN GAME: Yous Have Da Darkrune? , "replaced" by 11060 (A Crystalforged Darkrune)
 
         [8329] = true, -- Warrior Training / Not in the game
         [8547] = true, -- Welcome!
-        [9065] = true, -- Unavailable quest "The "Chow" Quest (123)aa"
+        [9065] = true, -- The Pattymac Special
         [9278] = true, -- Welcome!
         [9926] = true, -- FLAG Shadow Council/Warmaul Questline
         [10048] = true, -- A Handful of Magic Dust BETA
@@ -975,23 +1134,18 @@ function QuestieQuestBlacklist:Load()
         [10933] = true, -- Level 0 Priest quest
         [10934] = true, -- Level 0 Priest quest
 
-        -- Revered Among X quests
+        -- Unused reputation quests
         [10459] = true,
         [10558] = true,
         [10559] = true,
-        [10560] = true,
         [10561] = true,
-
-        [11497] = true, -- Learning to Fly (requires NOT to have flying skill, which can't be handled atm)
-        [11498] = true, -- Learning to Fly (requires NOT to have flying skill, which can't be handled atm)
 
         -- [OLD] quests. Classic quests deprecated in TBC
         [708] = true,
         [1288] = true,
-        [1661] = QuestieCorrections.TBC_AND_WOTLK,
+        [1661] = true,
         [3366] = true,
         [3381] = true,
-        [6131] = true,
         [6221] = true,
         [6241] = true,
         [7364] = true,
@@ -1015,111 +1169,118 @@ function QuestieQuestBlacklist:Load()
         [9712] = true,
         [11052] = true,
 
-        -- Phase 4 Zul'Aman
-        [11195] = true, -- Not in the game
-        [11196] = true, -- Not in the game
+        -- Unused Zul'Aman quest
+        [11196] = true, -- TEMP X
 
-        ----- WotLK -------------- WotLK quests --------------- WotLK -----
-        ----- WotLK ------------- starting here -------------- WotLK -----
+        -- Wrath quest templates without a starter
+        [10445] = true, -- The Vials of Eternity
+        [11621] = true, -- The Tablet of Leviroth
+        [11622] = true, -- Secrets of Riplash
+        [11939] = true, -- ?????
+        [12021] = true, -- A Letter Home
+        [12051] = true, -- Rustling Some Feathers
+        [12162] = true, -- Solstice Village
+        [12163] = true, -- The Evil Below
+        [12479] = true, -- Onwards to Northrend!
+        [12480] = true, -- Onwards to Northrend!
+        [12490] = true, -- Veehja's Revenge
+        [12586] = true, -- In Search of Bigger Game
+        [12780] = true, -- DEPRICATED>>Enemy of Our Enemy
+        [12825] = true, -- Expressions of Gratitude
+        [12834] = true, -- Not Rain, Nor Snow, Nor Exploding Plane
+        [12835] = true, -- All Grown Up
+        [12837] = true, -- Tore's Got the Goods
+        [12881] = true, -- The Brothers Bronzebeard
+        [12890] = true, -- If Size Mattered...
+        [12990] = true, -- The Wormhole
+        [13150] = true, -- ZZOLDLost: Widget
+        [13173] = true, -- Amidst the Confusion
+        [13175] = true, -- Regaining Control
+        [13176] = true, -- Preparing the Delivery
+        [13184] = true, -- Outliving Usefulness
+        [13825] = true, -- Clamlette Surprise
+        [13826] = true, -- Nat Pagle, Angler Extreme
+        [13908] = true, -- Gearing Up To Ride
+        [14032] = true, -- Kobold Camp Cleanup
 
-        [10445] = QuestieCorrections.WOTLK_ONLY, -- Got replaced by 13432
-        [10985] = QuestieCorrections.WOTLK_ONLY, -- Got replaced by 13429
-        [11621] = true, -- Not in the game
-        [11622] = true, -- Not in the game
-        [11939] = true, -- Not in the game
-        [12021] = true, -- Duplicate of 12067 and 12085 (not entirely a duplicate but this is the easiest way to hide multiple quests)
-        [12051] = true, -- Not in the game
-        [12162] = true, -- Not in the game
-        [12163] = true, -- Not in the game
-        [12479] = true, -- Not in the game
-        [12480] = true, -- Not in the game
-        [12490] = true, -- Not in the game
-        [12586] = true, -- Not in the game
-        [12780] = true, -- Not in the game
-        [12825] = true, -- Not in the game
-        [12834] = true, -- Not in the game
-        [12835] = true, -- Not in the game
-        [12837] = true, -- Not in the game
-        [12881] = true, -- Not in the game
-        [12890] = true, -- Not in the game
-        [12990] = true, -- Not in the game
-        [13150] = true, -- Not in the game
-        [13173] = true, -- Not in the game
-        [13175] = true, -- Not in the game
-        [13176] = true, -- Not in the game
-        [13184] = true, -- Not in the game
-        [13374] = true, -- Not in the game
-        [13825] = true, -- EXISTS ingame, but can only be picked up if quest 6610 was completed PRIOR to wrath - impossible for us to discern eligibility, better to hide than misinform everyone
-        [13826] = true, -- EXISTS ingame, but can only be picked up if quest 6607 was completed PRIOR to wrath - impossible for us to discern eligibility, better to hide than misinform everyone
-        [13908] = true, -- Not in the game
-        [14032] = true, -- Not in the game
-        [14160] = true, -- Not in the game
-        [14203] = true, -- Not in the game
-        [14351] = true, -- Not in the game
+        -- No confirmed source for the quest-starting item (47246)
+        [14160] = true, -- Writ of Merit
 
+        -- Legacy quest without a starter
+        [6804] = true, -- Poisoned Water
 
-        [6804] = QuestieCorrections.WOTLK_ONLY,
-        [7737] = QuestieCorrections.WOTLK_ONLY, -- replaced by 13662 in wotlk
-        [9094] = QuestieCorrections.WOTLK_ONLY,
-        [9317] = QuestieCorrections.WOTLK_ONLY,
-        [9318] = QuestieCorrections.WOTLK_ONLY,
-        [9320] = QuestieCorrections.WOTLK_ONLY,
-        [9321] = QuestieCorrections.WOTLK_ONLY,
-        [9333] = QuestieCorrections.WOTLK_ONLY,
-        [9334] = QuestieCorrections.WOTLK_ONLY,
-        [9335] = QuestieCorrections.WOTLK_ONLY,
-        [9336] = QuestieCorrections.WOTLK_ONLY,
-        [9337] = QuestieCorrections.WOTLK_ONLY,
-        [9341] = QuestieCorrections.WOTLK_ONLY,
-        [9343] = QuestieCorrections.WOTLK_ONLY,
+        -- Legacy Argent Dawn exchanges
+        [9094] = true,
+        [9317] = true,
+        [9318] = true,
+        [9320] = true,
+        [9321] = true,
+        [9333] = true,
+        [9334] = true,
+        [9335] = true,
+        [9336] = true,
+        [9337] = true,
+        [9341] = true,
+        [9343] = true,
 
-        -- Old Naxx quests (Naxx40 goes away in wotlk)
-        [9120] = QuestieCorrections.WOTLK_ONLY, -- The Fall of Kel'Thuzad
-        [9229] = QuestieCorrections.WOTLK_ONLY, -- The Fate of Ramaladni
-        [9230] = QuestieCorrections.WOTLK_ONLY, -- Ramaladni's Icy Grasp
-        [9232] = QuestieCorrections.WOTLK_ONLY, -- The Only Song I Know...
-        [9233] = QuestieCorrections.WOTLK_ONLY, -- Omarion's Handbook
-        [9234] = QuestieCorrections.WOTLK_ONLY, -- Icebane Gauntlets
-        [9235] = QuestieCorrections.WOTLK_ONLY, -- Icebane Bracers
-        [9236] = QuestieCorrections.WOTLK_ONLY, -- Icebane Breastplate
-        [9237] = QuestieCorrections.WOTLK_ONLY, -- Glacial Cloak
-        [9238] = QuestieCorrections.WOTLK_ONLY, -- Glacial Wrists
-        [9239] = QuestieCorrections.WOTLK_ONLY, -- Glacial Gloves
-        [9240] = QuestieCorrections.WOTLK_ONLY, -- Glacial Vest
-        [9241] = QuestieCorrections.WOTLK_ONLY, -- Polar Bracers
-        [9242] = QuestieCorrections.WOTLK_ONLY, -- Polar Gloves
-        [9243] = QuestieCorrections.WOTLK_ONLY, -- Polar Tunic
-        [9244] = QuestieCorrections.WOTLK_ONLY, -- Icy Scale Bracers
-        [9245] = QuestieCorrections.WOTLK_ONLY, -- Icy Scale Gauntlets
-        [9246] = QuestieCorrections.WOTLK_ONLY, -- Icy Scale Breastplate
+        -- Original 40-player Naxxramas quests
+        [9120] = true, -- The Fall of Kel'Thuzad
+        [9229] = true, -- The Fate of Ramaladni
+        [9230] = true, -- Ramaladni's Icy Grasp
+        [9232] = true, -- The Only Song I Know...
+        [9233] = true, -- Omarion's Handbook
+        [9234] = true, -- Icebane Gauntlets
+        [9235] = true, -- Icebane Bracers
+        [9236] = true, -- Icebane Breastplate
+        [9237] = true, -- Glacial Cloak
+        [9238] = true, -- Glacial Wrists
+        [9239] = true, -- Glacial Gloves
+        [9240] = true, -- Glacial Vest
+        [9241] = true, -- Polar Bracers
+        [9242] = true, -- Polar Gloves
+        [9243] = true, -- Polar Tunic
+        [9244] = true, -- Icy Scale Bracers
+        [9245] = true, -- Icy Scale Gauntlets
+        [9246] = true, -- Icy Scale Breastplate
 
-        -- Vanilla Onyxia Alliance attunement
-        [4182] = QuestieCorrections.WOTLK_ONLY,
-        [4241] = QuestieCorrections.WOTLK_ONLY,
-        [4242] = QuestieCorrections.WOTLK_ONLY,
-        [4264] = QuestieCorrections.WOTLK_ONLY,
-        [4282] = QuestieCorrections.WOTLK_ONLY,
-        [4322] = QuestieCorrections.WOTLK_ONLY,
-        [6402] = QuestieCorrections.WOTLK_ONLY,
-        [6403] = QuestieCorrections.WOTLK_ONLY,
-        [6501] = QuestieCorrections.WOTLK_ONLY,
-        [6502] = QuestieCorrections.WOTLK_ONLY,
+        -- Original Alliance Onyxia attunement
+        [4182] = true,
+        [4241] = true,
+        [4242] = true,
+        [4264] = true,
+        [4282] = true,
+        [4322] = true,
+        [6402] = true,
+        [6403] = true,
+        [6501] = true,
+        [6502] = true,
 
-        -- "learn to ride" series (unimplemented)
-        [14079] = true, -- elwynn (human)
-        [14081] = true, -- eversong (belf)
-        [14082] = true, -- exodar (draenei)
-        [14083] = true, -- dun morogh (dwarf)
-        [14084] = true, -- dun morogh (gnome)
-        [14085] = true, -- darnassus (nelf)
-        [14086] = true, -- orgrimmar (orc)
-        [14087] = true, -- mulgore (tauren)
-        [14088] = true, -- durotar (troll)
-        [14089] = true, -- tirisfal (undead)
+        -- Varimathras quests without a spawned questgiver or finisher
+        [1048] = true, -- Into The Scarlet Monastery
+        [1978] = true, -- The Deathstalkers
+        [5725] = true, -- The Power to Destroy...
 
-        -- Phase 2: Secrets of Ulduar
-        [13372] = true, -- 10man EoE keys become unavailable with P2
-        [13384] = true, -- 10man EoE keys become unavailable with P2
+        -- Alterac Valley quests with a minimum level of 200
+        [7361] = true, -- Favor Amongst the Darkspear
+        [7362] = true, -- Ally of the Tauren
+        [7424] = true, -- What the Hoof?
+
+        -- Retired Brewfest hand stamps and membership forms
+        [11400] = true, -- Brewfest Riding Rams
+        [11419] = true, -- Brewfest Riding Rams
+        [12278] = true, -- Brew of the Month Club
+        [12306] = true, -- Brew of the Month Club
+
+        -- Retired Brewfest chain
+        [11486] = true, -- The Best of Brews
+        [11487] = true, -- The Best of Brews
+
+        -- Sun's Reach phase quests
+        [11517] = true, -- Report to Nasuun
+        [11534] = true, -- Report to Nasuun
+
+        -- Unused gift voucher
+        [12781] = true, -- Welcome!
 
         -- AzerothCore quests disabled by the final `disables` SQL state.
         [1] = true,
@@ -1796,7 +1957,27 @@ function QuestieQuestBlacklist:Load()
         [24797] = true,
         [25485] = true,
 
-        -- Automatic overrides (for when Wowhead data is wrong)
+        -- Explicit visibility overrides
+        -- Dungeon dailies
+        [13240] = false, -- Timear Foresees Centrifuge Constructs in your Future!
+        [13241] = false, -- Timear Foresees Ymirjar Berserkers in your Future!
+        [13243] = false, -- Timear Foresees Infinite Agents in your Future!
+        [13244] = false, -- Timear Foresees Titanium Vanguards in your Future!
+        [13245] = false, -- Proof of Demise: Ingvar the Plunderer
+        [13246] = false, -- Proof of Demise: Keristrasza
+        [13247] = false, -- Proof of Demise: Ley-Guardian Eregos
+        [13248] = false, -- Proof of Demise: King Ymiron
+        [13249] = false, -- Proof of Demise: The Prophet Tharon'ja
+        [13250] = false, -- Proof of Demise: Gal'darah
+        [13251] = false, -- Proof of Demise: Mal'Ganis
+        [13252] = false, -- Proof of Demise: Sjonnir The Ironshaper
+        [13253] = false, -- Proof of Demise: Loken
+        [13254] = false, -- Proof of Demise: Anub'arak
+        [13255] = false, -- Proof of Demise: Herald Volazj
+        [13256] = false, -- Proof of Demise: Cyanigosa
+        [14199] = false, -- Proof of Demise: The Black Knight
+
+        -- Icecrown quests
         [13134] = false, -- Spill Their Blood
         [13136] = false, -- Jagged Shards
         [13138] = false, -- I'm Smelting... Smelting!
@@ -1804,8 +1985,8 @@ function QuestieQuestBlacklist:Load()
         [13144] = false, -- Killing Two Scourge With One Skeleton
         [13152] = false, -- A Visit to the Doctor
         [13161] = false, -- The Rider of the Unholy
-        [13162] = false, -- The Rider of the Frost
-        [13163] = false, -- The Rider of the Blood
+        [13162] = false, -- The Rider of Frost
+        [13163] = false, -- The Rider of Blood
         [13211] = false, -- By Fire Be Purged
         [13212] = false, -- He's Gone to Pieces
         [13220] = false, -- Putting Olakin Back Together Again
@@ -1815,8 +1996,6 @@ function QuestieQuestBlacklist:Load()
         [13331] = false, -- Keeping the Alliance Blind
         [13359] = false, -- Where Dragons Fell
     }
-
-    return questsToBlacklist
 end
 
 QuestieQuestBlacklist.AQWarEffortQuests = {
@@ -1967,363 +2146,5 @@ QuestieQuestBlacklist.ScourgeInvasionQuests = {
     [12808] = true, -- A Desperate Alliance
     [12811] = true, -- Desperate Research
     [12816] = true, -- Investigate the Scourge of Silvermoon
-    [12817] = true, -- Investigate the Scourge of Azuremyst
+    [12817] = true, -- Investigate the Scourge of Exodar
 }
-
-function QuestieQuestBlacklist.LoadAutoBlacklistWotlk()
-    return {
-        --! 1.11.1
-        -- Battlegrounds -> Alterac Valley (6 -> 2597)
-        [7361] = true, --* Favor Amongst the Darkspear (https://www.wowhead.com/wotlk/quest=7361) (Retail Data)
-        [7362] = true, --* Ally of the Tauren (https://www.wowhead.com/wotlk/quest=7362) (Retail Data)
-        [7363] = true, --* The Human Condition (https://www.wowhead.com/wotlk/quest=7363) (Retail Data)
-        [7364] = true, --* Gnomeregan Bounty (https://www.wowhead.com/wotlk/quest=7364) (Retail Data)
-        [7365] = true, --* Staghelm's Requiem (https://www.wowhead.com/wotlk/quest=7365) (Retail Data)
-        [7366] = true, --* The Archbishop's Mercy (https://www.wowhead.com/wotlk/quest=7366) (Retail Data)
-        [7401] = true, --* WANTED: Dwarves! (https://www.wowhead.com/wotlk/quest=7401) (Retail Data)
-        [7402] = true, --* WANTED: Orcs! (https://www.wowhead.com/wotlk/quest=7402) (Retail Data)
-
-        -- Classes -> Rogue (4 -> -162)
-        [2019] = true, --* Tools of the Trade (https://www.wowhead.com/wotlk/quest=2019) (Retail Data)
-
-        -- Uncategorized ->  (-2 -> 0)
-        [6843] = true, --* Da Foo (https://www.wowhead.com/wotlk/quest=6843) (Retail Data)
-
-        -- Battlegrounds -> Warsong Gulch (6 -> 3277)
-        [7886] = true, --* Talismans of Merit (https://www.wowhead.com/wotlk/quest=7886) (Retail Data)
-        [7887] = true, --* Talismans of Merit (https://www.wowhead.com/wotlk/quest=7887) (Retail Data)
-        [7888] = true, --* Talismans of Merit (https://www.wowhead.com/wotlk/quest=7888) (Retail Data)
-        [7921] = true, --* Talismans of Merit (https://www.wowhead.com/wotlk/quest=7921) (Retail Data)
-        [7922] = true, --* Mark of Honor (https://www.wowhead.com/wotlk/quest=7922) (Retail Data)
-        [7923] = true, --* Mark of Honor (https://www.wowhead.com/wotlk/quest=7923) (Retail Data)
-        [7924] = true, --* Mark of Honor (https://www.wowhead.com/wotlk/quest=7924) (Retail Data)
-        [7925] = true, --* Mark of Honor (https://www.wowhead.com/wotlk/quest=7925) (Retail Data)
-        [8001] = true, --* Warsong Outriders <NYI> <TXT> (https://www.wowhead.com/wotlk/quest=8001) (Retail Data)
-        [8267] = true, --* Ribbons of Sacrifice (https://www.wowhead.com/wotlk/quest=8267) (Retail Data)
-        [8269] = true, --* Ribbons of Sacrifice (https://www.wowhead.com/wotlk/quest=8269) (Retail Data)
-        [8289] = true, --* Talismans of Merit (https://www.wowhead.com/wotlk/quest=8289) (Retail Data)
-        [8292] = true, --* Talismans of Merit (https://www.wowhead.com/wotlk/quest=8292) (Retail Data)
-        [8293] = true, --* Mark of Honor (https://www.wowhead.com/wotlk/quest=8293) (Retail Data)
-        [8296] = true, --* Mark of Honor (https://www.wowhead.com/wotlk/quest=8296) (Retail Data)
-
-        -- Battlegrounds -> Alterac Valley (6 -> 2597)
-        [7421] = true, --* Darkspear Defense (https://www.wowhead.com/wotlk/quest=7421) (Retail Data)
-        [7422] = true, --* Tuft it Out (https://www.wowhead.com/wotlk/quest=7422) (Retail Data)
-        [7423] = true, --* I've Got A Fever For More Bone Chips (https://www.wowhead.com/wotlk/quest=7423) (Retail Data)
-        [7424] = true, --* What the Hoof? (https://www.wowhead.com/wotlk/quest=7424) (Retail Data)
-        [7425] = true, --* Staghelm's Mojo Jamboree (https://www.wowhead.com/wotlk/quest=7425) (Retail Data)
-        [7426] = true, --* One Man's Love (https://www.wowhead.com/wotlk/quest=7426) (Retail Data)
-        [7427] = true, --* Wanted: MORE DWARVES! (https://www.wowhead.com/wotlk/quest=7427) (Retail Data)
-        [7428] = true, --* Wanted: MORE ORCS! (https://www.wowhead.com/wotlk/quest=7428) (Retail Data)
-
-        -- Battlegrounds -> Arathi Basin (6 -> 3358)
-        [8081] = true, --* More Resource Crates (https://www.wowhead.com/wotlk/quest=8081) (Retail Data)
-        [8124] = true, --* More Resource Crates (https://www.wowhead.com/wotlk/quest=8124) (Retail Data)
-        [8157] = true, --* More Resource Crates (https://www.wowhead.com/wotlk/quest=8157) (Retail Data)
-        [8158] = true, --* More Resource Crates (https://www.wowhead.com/wotlk/quest=8158) (Retail Data)
-        [8159] = true, --* More Resource Crates (https://www.wowhead.com/wotlk/quest=8159) (Retail Data)
-        [8163] = true, --* More Resource Crates (https://www.wowhead.com/wotlk/quest=8163) (Retail Data)
-        [8164] = true, --* More Resource Crates (https://www.wowhead.com/wotlk/quest=8164) (Retail Data)
-        [8165] = true, --* More Resource Crates (https://www.wowhead.com/wotlk/quest=8165) (Retail Data)
-        [8298] = true, --* More Resource Crates (https://www.wowhead.com/wotlk/quest=8298) (Retail Data)
-        [8300] = true, --* More Resource Crates (https://www.wowhead.com/wotlk/quest=8300) (Retail Data)
-
-        -- Miscellaneous -> Legendary (7 -> -344)
-        [7521] = true, --* Thunderaan the Windseeker (https://www.wowhead.com/wotlk/quest=7521) (Retail Data)
-        [7522] = true, --* Examine the Vessel (https://www.wowhead.com/wotlk/quest=7522) (Retail Data)
-
-        -- Eastern Kingdoms -> Eversong Woods (0 -> 3430)
-        [8329] = true, --* Warrior Training (https://www.wowhead.com/wotlk/quest=8329) (Retail Data)
-        [8478] = true, --* Choose Your Weapon (https://www.wowhead.com/wotlk/quest=8478) (Retail Data)
-
-        --! 1.13.2
-        -- Professions -> Engineering (5 -> -201)
-        [3638] = true, --* The Pledge of Secrecy (https://www.wowhead.com/wotlk/quest=3638)
-        [3640] = true, --* The Pledge of Secrecy (https://www.wowhead.com/wotlk/quest=3640)
-        [3642] = true, --* The Pledge of Secrecy (https://www.wowhead.com/wotlk/quest=3642)
-
-        -- Raids ->  (3 -> 0)
-        [7509] = true, --* The Forging of Quel'Serrar (https://www.wowhead.com/wotlk/quest=7509)
-
-        -- Eastern Kingdoms -> Wetlands (0 -> 11)
-        [1132] = true, --* Fiora Longears (https://www.wowhead.com/wotlk/quest=1132)
-
-        -- Classes -> Warlock (4 -> -61)
-        [1470] = true, --* Piercing the Veil (https://www.wowhead.com/wotlk/quest=1470)
-        [1485] = true, --* Vile Familiars (https://www.wowhead.com/wotlk/quest=1485)
-        [1598] = true, --* The Stolen Tome (https://www.wowhead.com/wotlk/quest=1598)
-        [1599] = true, --* Beginnings (https://www.wowhead.com/wotlk/quest=1599)
-
-        -- Classes -> Rogue (4 -> -162)
-        [1978] = true, --* The Deathstalkers (https://www.wowhead.com/wotlk/quest=1978)
-
-        -- Kalimdor -> Mulgore (1 -> 215)
-        [781] = true, --* Attack on Camp Narache (https://www.wowhead.com/wotlk/quest=781)
-
-        -- Kalimdor -> Darkshore (1 -> 148)
-        [1133] = true, --* Journey to Astranaar (https://www.wowhead.com/wotlk/quest=1133)
-
-        -- Dungeons -> Scarlet Monastery (2 -> 796)
-        [1048] = true, --* Into The Scarlet Monastery (https://www.wowhead.com/wotlk/quest=1048)
-
-        -- Dungeons -> Ragefire Chasm (2 -> 2437)
-        [5725] = true, --* The Power to Destroy... (https://www.wowhead.com/wotlk/quest=5725)
-
-        -- Dungeons -> Dire Maul (2 -> 2557)
-        [7507] = true, --* Nostro's Compendium (https://www.wowhead.com/wotlk/quest=7507)
-        [7508] = true, --* The Forging of Quel'Serrar (https://www.wowhead.com/wotlk/quest=7508)
-
-        --! 2.3.0
-        [1135] = true, --* Highperch Venom (https://www.wowhead.com/wotlk/quest=1135)
-
-        --! 2.5.1
-        -- Classes -> Warlock (4 -> -61)
-        [8344] = true, --* Windows to the Source (https://www.wowhead.com/wotlk/quest=8344)
-
-        -- Uncategorized ->  (-2 -> 0)
-        [11518] = true, --* Sunwell Daily Portal Flag (https://www.wowhead.com/wotlk/quest=11518) (Retail Data)
-        [12186] = true, --* FLAG: Winner (https://www.wowhead.com/wotlk/quest=12186) (Retail Data)
-        [12187] = true, --* FLAG: Participant (https://www.wowhead.com/wotlk/quest=12187) (Retail Data)
-        [12693] = true, --* Wolvar Faction Choice Tracker (https://www.wowhead.com/wotlk/quest=12693) (Retail Data)
-        [12694] = true, --* Oracle Faction Choice Tracker (https://www.wowhead.com/wotlk/quest=12694) (Retail Data)
-        [12781] = true, --* Welcome! (https://www.wowhead.com/wotlk/quest=12781) (Retail Data)
-        [12845] = true, --* Dalaran Teleport Crystal Flag (https://www.wowhead.com/wotlk/quest=12845) (Retail Data)
-
-        --! 3.0.2
-        -- Outland ->  (8 -> 0)
-        [10610] = true, --* Prospecting Basics (https://www.wowhead.com/wotlk/quest=10610) (Retail Data)
-
-        --! 3.0.3
-        -- Uncategorized ->  (-2 -> 0)
-        [9713] = true, --* Glowcap Harvesting Enabling Flag (https://www.wowhead.com/wotlk/quest=9713) (Retail Data)
-
-        --! 3.1.0
-        -- Uncategorized ->  (-2 -> 0)
-        [13807] = true, --* FLAG: Tournament Invitation (https://www.wowhead.com/wotlk/quest=13807) (Retail Data)
-
-        --! 3.3.0
-        -- Battlegrounds -> Arathi Basin (6 -> 3358)
-        [10533] = true, --* More Resource Crates (https://www.wowhead.com/wotlk/quest=10533) (Retail Data)
-        [10536] = true, --* More Resource Crates (https://www.wowhead.com/wotlk/quest=10536) (Retail Data)
-
-        -- Northrend -> Tournament (10 -> -241)
-        [13820] = true, --* The Blastbolt Brothers (https://www.wowhead.com/wotlk/quest=13820) (Retail Data)
-
-        -- Northrend -> Icecrown (10 -> 210)
-        [24808] = true, --* Tank Ring Flag (https://www.wowhead.com/wotlk/quest=24808) (Retail Data)
-        [24809] = true, --* Healer Ring Flag (https://www.wowhead.com/wotlk/quest=24809) (Retail Data)
-        [24810] = true, --* Melee Ring Flag (https://www.wowhead.com/wotlk/quest=24810) (Retail Data)
-        [24811] = true, --* Caster Ring Flag (https://www.wowhead.com/wotlk/quest=24811) (Retail Data)
-        [25238] = true, --* Strength Ring Flag (https://www.wowhead.com/wotlk/quest=25238) (Retail Data)
-
-        -- Northrend -> Dragonblight (10 -> 65)
-        [12023] = true, --* Sweeter Revenge (https://www.wowhead.com/wotlk/quest=12023) (Retail Data)
-
-        -- Northrend -> Howling Fjord (10 -> 495)
-        [12485] = true, --* Howling Fjord: aa - A - LK FLAG (https://www.wowhead.com/wotlk/quest=12485) (Retail Data)
-
-        -- Outland -> Hellfire Peninsula (8 -> 3483)
-        [9342] = true, --* Marauding Crust Bursters (https://www.wowhead.com/wotlk/quest=9342)
-        [9344] = true, --* A Hasty Departure (https://www.wowhead.com/wotlk/quest=9344)
-        [9346] = true, --* When Helboars Fly (https://www.wowhead.com/wotlk/quest=9346)
-        [9382] = true, --* The Fate of the Clefthoof (https://www.wowhead.com/wotlk/quest=9382)
-        [9510] = true, --* Bristlehide Clefthoof Hides (https://www.wowhead.com/wotlk/quest=9510)
-        [10053] = true, --* Dealing with Zeth'Gor (https://www.wowhead.com/wotlk/quest=10053)
-        [10054] = true, --* Impending Doom (https://www.wowhead.com/wotlk/quest=10054)
-        [10056] = true, --* Bleeding Hollow Supplies (https://www.wowhead.com/wotlk/quest=10056)
-        [10059] = true, --* Dealing With Zeth'Gor (https://www.wowhead.com/wotlk/quest=10059)
-        [10060] = true, --* Impending Doom (https://www.wowhead.com/wotlk/quest=10060)
-        [10062] = true, --* Looking to the Leadership (https://www.wowhead.com/wotlk/quest=10062)
-        [10084] = true, --* Assault on Mageddon (https://www.wowhead.com/wotlk/quest=10084)
-        [10089] = true, --* Forge Camps of the Legion (https://www.wowhead.com/wotlk/quest=10089)
-        [10092] = true, --* Assault on Mageddon (https://www.wowhead.com/wotlk/quest=10092)
-        [10100] = true, --* The Mastermind (https://www.wowhead.com/wotlk/quest=10100)
-        [10126] = true, --* Warboss Nekrogg's Orders (https://www.wowhead.com/wotlk/quest=10126)
-        [10128] = true, --* Saving Private Imarion (https://www.wowhead.com/wotlk/quest=10128)
-        [10131] = true, --* Planning the Escape (https://www.wowhead.com/wotlk/quest=10131)
-        [10133] = true, --* Mission: Kill the Messenger (https://www.wowhead.com/wotlk/quest=10133)
-        [10135] = true, --* Mission: Be the Messenger (https://www.wowhead.com/wotlk/quest=10135)
-        [10137] = true, --* Provoking the Warboss (https://www.wowhead.com/wotlk/quest=10137)
-        [10138] = true, --* Under Whose Orders? (https://www.wowhead.com/wotlk/quest=10138)
-        [10139] = true, --* Dispatching the Commander (https://www.wowhead.com/wotlk/quest=10139)
-        [10147] = true, --* Mission: Kill the Messenger (https://www.wowhead.com/wotlk/quest=10147)
-        [10148] = true, --* Mission: Be the Messenger (https://www.wowhead.com/wotlk/quest=10148)
-        [10149] = true, --* Mission: End All, Be All (https://www.wowhead.com/wotlk/quest=10149)
-        [10151] = true, --* Warboss Nekrogg's Orders (https://www.wowhead.com/wotlk/quest=10151)
-        [10153] = true, --* Saving Scout Makha (https://www.wowhead.com/wotlk/quest=10153)
-        [10154] = true, --* Planning the Escape (https://www.wowhead.com/wotlk/quest=10154)
-        [10155] = true, --* Provoking the Warboss (https://www.wowhead.com/wotlk/quest=10155)
-        [10156] = true, --* Under Whose Orders? (https://www.wowhead.com/wotlk/quest=10156)
-        [10157] = true, --* Dispatching the Commander (https://www.wowhead.com/wotlk/quest=10157)
-        [10158] = true, --* Bleeding Hollow Supplies (https://www.wowhead.com/wotlk/quest=10158)
-        [10398] = true, --* Return to Honor Hold (https://www.wowhead.com/wotlk/quest=10398)
-        [10401] = true, --* Mission: End All, Be All (https://www.wowhead.com/wotlk/quest=10401)
-
-        -- Outland -> Terokkar Forest (8 -> 3519)
-        [9929] = true, --* The Missing Merchant (https://www.wowhead.com/wotlk/quest=9929)
-        [9930] = true, --* The Missing Merchant (https://www.wowhead.com/wotlk/quest=9930)
-        [9941] = true, --* Tracking Down the Culprits (https://www.wowhead.com/wotlk/quest=9941)
-        [9942] = true, --* Tracking Down the Culprits (https://www.wowhead.com/wotlk/quest=9942)
-        [9943] = true, --* Return to Thander (https://www.wowhead.com/wotlk/quest=9943)
-        [9947] = true, --* Return to Rokag (https://www.wowhead.com/wotlk/quest=9947)
-        [9952] = true, --* Prospector Balmoral (https://www.wowhead.com/wotlk/quest=9952)
-        [9953] = true, --* Lookout Nodak (https://www.wowhead.com/wotlk/quest=9953)
-        [9958] = true, --* Scouting the Defenses (https://www.wowhead.com/wotlk/quest=9958)
-        [9959] = true, --* Scouting the Defenses (https://www.wowhead.com/wotlk/quest=9959)
-        [9963] = true, --* Seeking Help from the Source (https://www.wowhead.com/wotlk/quest=9963)
-        [9964] = true, --* Seeking Help from the Source (https://www.wowhead.com/wotlk/quest=9964)
-        [9965] = true, --* A Show of Good Faith (https://www.wowhead.com/wotlk/quest=9965)
-        [9966] = true, --* A Show of Good Faith (https://www.wowhead.com/wotlk/quest=9966)
-        [9969] = true, --* The Final Reagents (https://www.wowhead.com/wotlk/quest=9969)
-        [9974] = true, --* The Final Reagents (https://www.wowhead.com/wotlk/quest=9974)
-        [9975] = true, --* Primal Magic (https://www.wowhead.com/wotlk/quest=9975)
-        [9976] = true, --* Primal Magic (https://www.wowhead.com/wotlk/quest=9976)
-        [9980] = true, --* Rescue Deirom! (https://www.wowhead.com/wotlk/quest=9980)
-        [9981] = true, --* Rescue Dugar! (https://www.wowhead.com/wotlk/quest=9981)
-        [10048] = true, --* A Handful of Magic Dust (https://www.wowhead.com/wotlk/quest=10048)
-        [10049] = true, --* A Handful of Magic Dust (https://www.wowhead.com/wotlk/quest=10049)
-        [10195] = true, --* Mercenary See, Mercenary Do (https://www.wowhead.com/wotlk/quest=10195)
-        [10841] = true, --* The Vengeful Harbinger (https://www.wowhead.com/wotlk/quest=10841)
-        [10925] = true, --* Evil Draws Near (https://www.wowhead.com/wotlk/quest=10925)
-
-        -- Outland -> Nagrand (8 -> 3518)
-        [9926] = true, --* FLAG Shadow Council/Warmaul Questline (https://www.wowhead.com/wotlk/quest=9926)
-
-        -- Uncategorized ->  (-2 -> 0)
-        [10219] = true, --* Walk the Dog (https://www.wowhead.com/wotlk/quest=10219) (Retail Data)
-        [12494] = true, --* FLAG: Riding Trainer Advertisement (20) (https://www.wowhead.com/wotlk/quest=12494) (Retail Data)
-        [14185] = true, --* FLAG: Riding Trainer Advertisement (40) (https://www.wowhead.com/wotlk/quest=14185) (Retail Data)
-        [14186] = true, --* FLAG: Riding Trainer Advertisement (60) (https://www.wowhead.com/wotlk/quest=14186) (Retail Data)
-        [14187] = true, --* FLAG: Riding Trainer Advertisement (70) (https://www.wowhead.com/wotlk/quest=14187) (Retail Data)
-        [24508] = true, --* Temp Quest Record (https://www.wowhead.com/wotlk/quest=24508) (Retail Data)
-        [24509] = true, --* Temp Quest Record (https://www.wowhead.com/wotlk/quest=24509) (Retail Data)
-
-        -- Raids -> Magtheridons Lair (3 -> 3836)
-        [11116] = true, --* Trial of the Naaru: (QUEST FLAG) (https://www.wowhead.com/wotlk/quest=11116)
-
-        -- Eastern Kingdoms -> Isle Of Queldanas (0 -> 4080)
-        [11517] = true, --* Report to Nasuun (https://www.wowhead.com/wotlk/quest=11517) (Retail Data)
-        [11534] = true, --* Report to Nasuun (https://www.wowhead.com/wotlk/quest=11534) (Retail Data)
-
-        -- World Events -> Childrens Week (9 -> -1002)
-        [13929] = true, --* The Biggest Tree Ever! (https://www.wowhead.com/wotlk/quest=13929) (Retail Data)
-        [13930] = true, --* Home Of The Bear-Men (https://www.wowhead.com/wotlk/quest=13930) (Retail Data)
-        [13933] = true, --* The Bronze Dragonshrine (https://www.wowhead.com/wotlk/quest=13933) (Retail Data)
-        [13934] = true, --* The Bronze Dragonshrine (https://www.wowhead.com/wotlk/quest=13934) (Retail Data)
-        [13937] = true, --* A Trip To The Wonderworks (https://www.wowhead.com/wotlk/quest=13937) (Retail Data)
-        [13938] = true, --* A Visit To The Wonderworks (https://www.wowhead.com/wotlk/quest=13938) (Retail Data)
-        [13950] = true, --* Playmates! (https://www.wowhead.com/wotlk/quest=13950) (Retail Data)
-        [13951] = true, --* Playmates! (https://www.wowhead.com/wotlk/quest=13951) (Retail Data)
-        [13954] = true, --* The Dragon Queen (https://www.wowhead.com/wotlk/quest=13954) (Retail Data)
-        [13955] = true, --* The Dragon Queen (https://www.wowhead.com/wotlk/quest=13955) (Retail Data)
-        [13956] = true, --* Meeting a Great One (https://www.wowhead.com/wotlk/quest=13956) (Retail Data)
-        [13957] = true, --* The Mighty Hemet Nesingwary (https://www.wowhead.com/wotlk/quest=13957) (Retail Data)
-        [13959] = true, --* Back To The Orphanage (https://www.wowhead.com/wotlk/quest=13959) (Retail Data)
-        [13960] = true, --* Back To The Orphanage (https://www.wowhead.com/wotlk/quest=13960) (Retail Data)
-
-        -- World Events -> Brewfest (9 -> -370)
-        [11486] = true, --* The Best of Brews (https://www.wowhead.com/wotlk/quest=11486) (Retail Data)
-        [11487] = true, --* The Best of Brews (https://www.wowhead.com/wotlk/quest=11487) (Retail Data)
-        [12491] = true, --* Direbrew's Dire Brew (https://www.wowhead.com/wotlk/quest=12491) (Retail Data)
-        [12492] = true, --* Direbrew's Dire Brew (https://www.wowhead.com/wotlk/quest=12492) (Retail Data)
-
-        -- World Events -> Love Is In The Air (9 -> -1004)
-        [24576] = true, --* A Friendly Chat... (https://www.wowhead.com/wotlk/quest=24576) (Retail Data)
-        [24657] = true, --* A Friendly Chat... (https://www.wowhead.com/wotlk/quest=24657) (Retail Data)
-        [24792] = true, --* Man on the Inside (https://www.wowhead.com/wotlk/quest=24792) (Retail Data)
-        [24793] = true, --* Man on the Inside (https://www.wowhead.com/wotlk/quest=24793) (Retail Data)
-        [24848] = true, --* Fireworks At The Gilded Rose (https://www.wowhead.com/wotlk/quest=24848) (Retail Data)
-        [24849] = true, --* Hot On The Trail (https://www.wowhead.com/wotlk/quest=24849) (Retail Data)
-        [24850] = true, --* Snivel's Sweetheart (https://www.wowhead.com/wotlk/quest=24850) (Retail Data)
-        [24851] = true, --* Hot On The Trail (https://www.wowhead.com/wotlk/quest=24851) (Retail Data)
-
-        --! 3.3.2
-        -- World Events -> Love Is In The Air (9 -> -1004)
-        [24541] = true, --* Pilfering Perfume (https://www.wowhead.com/wotlk/quest=24541) (Retail Data)
-        [24656] = true, --* Pilfering Perfume (https://www.wowhead.com/wotlk/quest=24656) (Retail Data)
-
-        --  ->  (0 -> 0)
-        [25293] = true, --* The Missing (https://www.wowhead.com/wotlk/quest=25293) (Retail Data)
-
-        -- Northrend -> Tournament (10 -> -241)
-        [13627] = true, --* Jack Me Some Lumber (https://www.wowhead.com/wotlk/quest=13627) (Retail Data)
-        [13681] = true, --* A Chip Off the Ulduar Block (https://www.wowhead.com/wotlk/quest=13681) (Retail Data)
-
-        -- World Events -> Love Is In The Air (9 -> -1004)
-        [24638] = true, --* Crushing the Crown (https://www.wowhead.com/wotlk/quest=24638) (Retail Data)
-        [24645] = true, --* Crushing the Crown (https://www.wowhead.com/wotlk/quest=24645) (Retail Data)
-        [24647] = true, --* Crushing the Crown (https://www.wowhead.com/wotlk/quest=24647) (Retail Data)
-        [24648] = true, --* Crushing the Crown (https://www.wowhead.com/wotlk/quest=24648) (Retail Data)
-        [24649] = true, --* Crushing the Crown (https://www.wowhead.com/wotlk/quest=24649) (Retail Data)
-        [24650] = true, --* Crushing the Crown (https://www.wowhead.com/wotlk/quest=24650) (Retail Data)
-        [24651] = true, --* Crushing the Crown (https://www.wowhead.com/wotlk/quest=24651) (Retail Data)
-        [24652] = true, --* Crushing the Crown (https://www.wowhead.com/wotlk/quest=24652) (Retail Data)
-        [24658] = true, --* Crushing the Crown (https://www.wowhead.com/wotlk/quest=24658) (Retail Data)
-        [24659] = true, --* Crushing the Crown (https://www.wowhead.com/wotlk/quest=24659) (Retail Data)
-        [24660] = true, --* Crushing the Crown (https://www.wowhead.com/wotlk/quest=24660) (Retail Data)
-        [24662] = true, --* Crushing the Crown (https://www.wowhead.com/wotlk/quest=24662) (Retail Data)
-        [24663] = true, --* Crushing the Crown (https://www.wowhead.com/wotlk/quest=24663) (Retail Data)
-        [24664] = true, --* Crushing the Crown (https://www.wowhead.com/wotlk/quest=24664) (Retail Data)
-        [24665] = true, --* Crushing the Crown (https://www.wowhead.com/wotlk/quest=24665) (Retail Data)
-        [24666] = true, --* Crushing the Crown (https://www.wowhead.com/wotlk/quest=24666) (Retail Data)
-
-        -- Midsummer Festival
-        [13440] = true, --* Desecrate this Fire! (https://www.wowhead.com/wotlk/quest=13440) (Retail Data)
-        [13441] = true, --* Desecrate this Fire! (https://www.wowhead.com/wotlk/quest=13441) (Retail Data)
-        [13442] = true, --* Desecrate this Fire! (https://www.wowhead.com/wotlk/quest=13442) (Retail Data)
-        [13443] = true, --* Desecrate this Fire! (https://www.wowhead.com/wotlk/quest=13443) (Retail Data)
-        [13444] = true, --* Desecrate this Fire! (https://www.wowhead.com/wotlk/quest=13444) (Retail Data)
-        [13445] = true, --* Desecrate this Fire! (https://www.wowhead.com/wotlk/quest=13445) (Retail Data)
-        [13446] = true, --* Desecrate this Fire! (https://www.wowhead.com/wotlk/quest=13446) (Retail Data)
-        [13447] = true, --* Desecrate this Fire! (https://www.wowhead.com/wotlk/quest=13447) (Retail Data)
-        [13449] = true, --* Desecrate this Fire! (https://www.wowhead.com/wotlk/quest=13449) (Retail Data)
-        [13450] = true, --* Desecrate this Fire! (https://www.wowhead.com/wotlk/quest=13445) (Retail Data)
-        [13451] = true, --* Desecrate this Fire! (https://www.wowhead.com/wotlk/quest=13451) (Retail Data)
-        [13453] = true, --* Desecrate this Fire! (https://www.wowhead.com/wotlk/quest=13453) (Retail Data)
-        [13454] = true, --* Desecrate this Fire! (https://www.wowhead.com/wotlk/quest=13454) (Retail Data)
-        [13455] = true, --* Desecrate this Fire! (https://www.wowhead.com/wotlk/quest=13455) (Retail Data)
-        [13457] = true, --* Desecrate this Fire! (https://www.wowhead.com/wotlk/quest=13457) (Retail Data)
-        [13458] = true, --* Desecrate this Fire! (https://www.wowhead.com/wotlk/quest=13458) (Retail Data)
-        [13485] = true, --* Honor the Flame (https://www.wowhead.com/wotlk/quest=13485) (Retail Data)
-        [13486] = true, --* Honor the Flame (https://www.wowhead.com/wotlk/quest=13486) (Retail Data)
-        [13487] = true, --* Honor the Flame (https://www.wowhead.com/wotlk/quest=13487) (Retail Data)
-        [13488] = true, --* Honor the Flame (https://www.wowhead.com/wotlk/quest=13488) (Retail Data)
-        [13489] = true, --* Honor the Flame (https://www.wowhead.com/wotlk/quest=13489) (Retail Data)
-        [13490] = true, --* Honor the Flame (https://www.wowhead.com/wotlk/quest=13490) (Retail Data)
-        [13491] = true, --* Honor the Flame (https://www.wowhead.com/wotlk/quest=13491) (Retail Data)
-        [13492] = true, --* Honor the Flame (https://www.wowhead.com/wotlk/quest=13492) (Retail Data)
-        [13493] = true, --* Honor the Flame (https://www.wowhead.com/wotlk/quest=13493) (Retail Data)
-        [13494] = true, --* Honor the Flame (https://www.wowhead.com/wotlk/quest=13494) (Retail Data)
-        [13495] = true, --* Honor the Flame (https://www.wowhead.com/wotlk/quest=13495) (Retail Data)
-        [13496] = true, --* Honor the Flame (https://www.wowhead.com/wotlk/quest=13496) (Retail Data)
-        [13497] = true, --* Honor the Flame (https://www.wowhead.com/wotlk/quest=13497) (Retail Data)
-        [13498] = true, --* Honor the Flame (https://www.wowhead.com/wotlk/quest=13498) (Retail Data)
-        [13499] = true, --* Honor the Flame (https://www.wowhead.com/wotlk/quest=13499) (Retail Data)
-        [13500] = true, --* Honor the Flame (https://www.wowhead.com/wotlk/quest=13500) (Retail Data)
-
-        --! 3.4.0
-        -- Darnassus WOTLK
-        [10520] = QuestieCorrections.WOTLK_ONLY, --*Assisting Arch Druid Staghelm (https://www.wowhead.com/wotlk/quest=10520) not present anymore in wotlk
-
-        -- 3.4.3
-        -- ICC
-        [13240] = true, --* Timear Foresees Centrifuge Constructs in your Future! (https://www.wowhead.com/wotlk/quest=13240) (Retail Data)
-        [13241] = true, --* Timear Foresees Ymirjar Berserkers in your Future! (https://www.wowhead.com/wotlk/quest=13241) (Retail Data)
-        [13243] = true, --* Timear Foresees Infinite Agents in your Future! (https://www.wowhead.com/wotlk/quest=13243) (Retail Data)
-        [13244] = true, --* Timear Foresees Titanium Vanguards in your Future! (https://www.wowhead.com/wotlk/quest=13244) (Retail Data)
-        [13245] = false, --* Proof of Demise: Ingvar the Plunderer (https://www.wowhead.com/wotlk/quest=13245) (Retail Data)
-        [13246] = false, --* Proof of Demise: Keristrasza (https://www.wowhead.com/wotlk/quest=13246) (Retail Data)
-        [13247] = false, --* Proof of Demise: Ley-Guardian Eregos (https://www.wowhead.com/wotlk/quest=13247) (Retail Data)
-        [13248] = false, --* Proof of Demise: King Ymiron (https://www.wowhead.com/wotlk/quest=13248) (Retail Data)
-        [13249] = false, --* Proof of Demise: The Prophet Tharon'ja (https://www.wowhead.com/wotlk/quest=13249) (Retail Data)
-        [13250] = false, --* Proof of Demise: Gal'darah (https://www.wowhead.com/wotlk/quest=13250) (Retail Data)
-        [13251] = false, --* Proof of Demise: Mal'Ganis (https://www.wowhead.com/wotlk/quest=13251) (Retail Data)
-        [13252] = false, --* Proof of Demise: Sjonnir The Ironshaper (https://www.wowhead.com/wotlk/quest=13252) (Retail Data)
-        [13253] = false, --* Proof of Demise: Loken (https://www.wowhead.com/wotlk/quest=13253) (Retail Data)
-        [13254] = false, --* Proof of Demise: Anub'arak (https://www.wowhead.com/wotlk/quest=13254) (Retail Data)
-        [13255] = false, --* Proof of Demise: Herald Volazj (https://www.wowhead.com/wotlk/quest=13255) (Retail Data)
-        [13256] = false, --* Proof of Demise: Cyanigosa (https://www.wowhead.com/wotlk/quest=13256) (Retail Data)
-        [14199] = false, --* Proof of Demise: The Black Knight (https://www.wowhead.com/wotlk/quest=14199) (Retail Data)
-
-    }
-end

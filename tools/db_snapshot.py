@@ -69,7 +69,7 @@ def source_files(root):
                         raise ValueError(f"Unsupported inline database script in {relative}; update the capture adapter")
             for reference in re.findall(r'''<(?:Script|Include)\b[^>]*\bfile\s*=\s*["']([^"']+)["']''', text):
                 visit(path.parent / reference.replace("\\", "/"), ancestors + (path,))
-        elif relative in SUPPORT_MODULES or relative == "Compat/Corrections.lua" or (
+        elif relative in SUPPORT_MODULES or (
             relative.startswith("Database/")
             and relative != "Database/compiler.lua"
             and not relative.startswith(EXCLUDED_DATABASES)
@@ -80,7 +80,7 @@ def source_files(root):
     if not SUPPORT_MODULES.issubset(selected):
         raise ValueError("Required support modules are absent from the TOC; update the capture adapter")
     return selected, list(dict.fromkeys(manifests + selected + [
-        "Questie.lua", "Compat/Compat.lua", "Modules/QuestieInit.lua", "Database/compiler.lua",
+        "Questie.lua", "Modules/QuestieInit.lua", "Database/compiler.lua",
     ]))
 
 

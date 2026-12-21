@@ -222,6 +222,29 @@ for _, mode in ipairs({"byProximity", "byProximityReversed", "byZonePlayerProxim
     tests = tests + 1
 end
 
+do
+    local s = setup("byZone")
+    local profile = s.env.Questie.db.profile
+    profile.trackerZoneSort, profile.trackerQuestSort = "level", "level"
+    s.quest(1, 12, 100)
+    local native = s.quest(2, 20, 100)
+    native.NativeOnly, native.zoneName = true, "Localized Alpha"
+    s.quest(3, 15, 200)
+    order(s.sort(), {1, 2, 3}, "lowest visible level ranks the zone")
+    profile.trackerZoneSortReversed = true
+    order(s.sort(), {1, 2, 3}, "highest level ranks the zone without reversing its quests")
+    profile.trackerQuestSortReversed = true
+    order(s.sort(), {2, 1, 3}, "quest direction is independent of zone direction")
+    s.env.Questie.db.char.AutoUntrackedQuests[2] = true
+    order(s.sort(), {3, 1}, "hidden highest level cannot rank its zone")
+    s.quests[1].level = 15
+    order(s.sort(), {3, 1}, "reverse level ties use alphabetical zone names")
+    profile.trackerZoneSortReversed = false
+    order(s.sort(), {3, 1}, "forward level ties use alphabetical zone names")
+    equal(s.nearestReads, 0, "level sorting does not query proximity")
+    tests = tests + 1
+end
+
 -- Zone proximity ranks whole groups by the nearest eligible destination.
 do
     local s = setup("byZonePlayerProximity")
@@ -315,6 +338,17 @@ do
     equal(s.owner.FilterProximityTimer, nil, "zone proximity flag cleared")
     s.sort("byProximity")
     equal(#s.tickers, 3, "returning to proximity starts a fresh timer")
+    tests = tests + 1
+end
+
+do
+    local s = setup("byProximity")
+    s.inInstance = true
+    s.quest(1, 5, 100, {}, false, 10, 100)
+    s.sort()
+    equal(s.nearestReads, 0, "one quest needs no distance scan")
+    s.quest(2, 5, 100, {}, false, 1, 100)
+    order(s.sort(), {2, 1}, "multiple dungeon quests retain proximity ordering")
     tests = tests + 1
 end
 
@@ -476,13 +510,16 @@ for _, mode in ipairs({"byProximity", "byZonePlayerProximity"}) do
 end
 
 -- Disabled trackers/static sorting/instances invalidate pending movement renders.
-for _, change in ipairs({"disabled", "static", "instance"}) do
+for _, change in ipairs({"disabled", "static", "instance", "collapsed"}) do
     local s = setup("byProximity")
     s.quest(1, 5, 100, {}, false, 1, 100)
     s.quest(2, 10, 100, {}, false, 10, 100)
     s.sort(); s.tickers[1].callback()
     s.spawns[1].distance, s.x = 20, 1; s.tickers[1].callback()
     if change == "disabled" then s.env.Questie.db.profile.trackerEnabled = false
+    elseif change == "collapsed" then
+        s.env.Questie.db.profile.trackerHeaderEnabled = true
+        s.env.Questie.db.char.isTrackerExpanded = false
     elseif change == "static" then s.env.Questie.db.profile.trackerQuestSort = "level"
     else s.inInstance = true end
     s.queued[1]()

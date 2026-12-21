@@ -1,105 +1,113 @@
 ---@class QuestieItemBlacklist
 local QuestieItemBlacklist = QuestieLoader:CreateModule("QuestieItemBlacklist")
 
----@return table<ItemId, boolean>
+---true hides source guidance. "vendors" keeps friendly vendors and suppresses drops.
+---@return table<ItemId, true|"vendors">
 function QuestieItemBlacklist:Load()
     return {
-        [765] = true, -- silverleaf
-        [774] = true, -- malachite
+        -- Unlimited vendor stock
+        [1179] = "vendors", -- Ice Cold Milk
+        [3927] = "vendors", -- Fine Aged Cheddar
+        [8932] = "vendors", -- Alterac Swiss
+
+        -- Common materials and consumables
+        [765] = true, -- Silverleaf
+        [774] = true, -- Malachite
         [783] = true, -- Light Hide
-        [785] = true, -- mageroyal
+        [785] = true, -- Mageroyal
         [929] = true, -- Healing Potion
-        [1179] = true, -- ice cold milk
-        [1206] = true, -- moss agate
-        [1210] = true, -- shadowgem
-        [1529] = true, -- jade
-        [1705] = true, -- lesser moonstone
+        [1206] = true, -- Moss Agate
+        [1210] = true, -- Shadowgem
+        [1529] = true, -- Jade
+        [1705] = true, -- Lesser Moonstone
         [2318] = true, -- Light Leather
         [2319] = true, -- Medium Leather
-        [2447] = true, -- peacebloom
-        [2449] = true, -- earthroot
-        [2450] = true, -- briarthorn
-        [2452] = true, -- swiftthistle
-        [2453] = true, -- bruiseweed
+        [2447] = true, -- Peacebloom
+        [2449] = true, -- Earthroot
+        [2450] = true, -- Briarthorn
+        [2452] = true, -- Swiftthistle
+        [2453] = true, -- Bruiseweed
         [2455] = true, -- Minor Mana Potion
-        [2589] = true, -- linen cloth
-        [2592] = true, -- wool cloth
+        [2589] = true, -- Linen Cloth
+        [2592] = true, -- Wool Cloth
         [2842] = true, -- Silver Bar
         [2934] = true, -- Ruined Leather Scraps
-        [2997] = true, -- bolt of wool
-        [3355] = true, -- wild steelbloom
-        [3356] = true, -- kingsblood
-        [3357] = true, -- liferoot
-        [3358] = true, -- khadgar's whisker
-        [3369] = true, -- grave moss
-        [3818] = true, -- fadeleaf
-        [3819] = true, -- wintersbite
-        [3820] = true, -- stranglekelp
-        [3821] = true, -- goldthorn
-        [3864] = true, -- citrine
-        [3927] = true, -- fine aged cheddar
+        [2997] = true, -- Bolt of Woolen Cloth
+        [3355] = true, -- Wild Steelbloom
+        [3356] = true, -- Kingsblood
+        [3357] = true, -- Liferoot
+        [3358] = true, -- Khadgar's Whisker
+        [3369] = true, -- Grave Moss
+        [3818] = true, -- Fadeleaf
+        [3819] = true, -- Wintersbite
+        [3820] = true, -- Stranglekelp
+        [3821] = true, -- Goldthorn
+        [3864] = true, -- Citrine
         [4232] = true, -- Medium Hide
         [4234] = true, -- Heavy Leather
         [4235] = true, -- Heavy Hide
+        [4265] = true, -- Heavy Armor Kit
         [4304] = true, -- Thick Leather
-        [4306] = true, -- silk cloth
-        [4338] = true, -- mageweave
-        [4625] = true, -- firebloom
-        [7079] = true, -- globe of water
-        [7909] = true, -- aquamarine
-        [7910] = true, -- star ruby
-        [8153] = true, -- wildvine
+        [4306] = true, -- Silk Cloth
+        [4338] = true, -- Mageweave Cloth
+        [4625] = true, -- Firebloom
+        [7079] = true, -- Globe of Water
+        [7909] = true, -- Aquamarine
+        [7910] = true, -- Star Ruby
+        [8153] = true, -- Wildvine
         [8169] = true, -- Thick Hide
         [8170] = true, -- Rugged Leather
         [8171] = true, -- Rugged Hide
-        [8244] = true, -- flawless-draenethyst-sphere
-        [8831] = true, -- purple lotus
-        [8836] = true, -- arthas tears
-        [8838] = true, -- sungrass
-        [8839] = true, -- blindweed
-        [8845] = true, -- ghost mushroom
-        [8846] = true, -- gromsblood
-        [8932] = true, -- Alterac Swiss
+        [8244] = true, -- Flawless Draenethyst Sphere
+        [8831] = true, -- Purple Lotus
+        [8836] = true, -- Arthas' Tears
+        [8838] = true, -- Sungrass
+        [8839] = true, -- Blindweed
+        [8845] = true, -- Ghost Mushroom
+        [8846] = true, -- Gromsblood
         [8956] = true, -- Oil of Immolation
         [9061] = true, -- Goblin Rocket Fuel
         [10561] = true, -- Mithril Casing
-        [10593] = true, -- imperfect-draenethyst-fragment
+        [10593] = true, -- Imperfect Draenethyst Fragment
         [11178] = true, -- Large Radiant Shard
-        [12207] = true, -- giant egg
-        [12361] = true, -- blue sapphire
-        [12363] = true, -- arcane crystal
-        [12364] = true, -- huge emerald
-        [12799] = true, -- large opal
-        [12800] = true, -- azerothian diamond
-        [13422] = true, -- stonescale-eel
-        [13444] = true, -- major mana potion
+        [12207] = true, -- Giant Egg
+        [12361] = true, -- Blue Sapphire
+        [12363] = true, -- Arcane Crystal
+        [12364] = true, -- Huge Emerald
+        [12799] = true, -- Large Opal
+        [12800] = true, -- Azerothian Diamond
+        [12811] = true, -- Righteous Orb
+        [13422] = true, -- Stonescale Eel
+        [13444] = true, -- Major Mana Potion
         [13446] = true, -- Major Healing Potion
         [13461] = true, -- Greater Arcane Protection Potion
-        [13463] = true, -- dreamfoil
-        [13464] = true, -- golden sansam
-        [13465] = true, -- mountain silversage
-        [13466] = true, -- plaguebloom
-        [13467] = true, -- icecap
-        [13468] = true, -- black lotus
+        [13463] = true, -- Dreamfoil
+        [13464] = true, -- Golden Sansam
+        [13465] = true, -- Mountain Silversage
+        [13466] = true, -- Plaguebloom
+        [13467] = true, -- Icecap
+        [13468] = true, -- Black Lotus
         [13757] = true, -- Lightning Eel
-        [14047] = true, -- runecloth
-        [14048] = true, -- bolt of runecloth
+        [14047] = true, -- Runecloth
+        [14048] = true, -- Bolt of Runecloth
         [14227] = true, -- Ironweb Spider Silk
-        [14344] = true, -- large brilliant shard
+        [14344] = true, -- Large Brilliant Shard
         [14530] = true, -- Heavy Runecloth Bandage
-        [15992] = true, -- Dense Blasting Powder
-        [18335] = true, -- Pristine Black Diamond
-        [19440] = true, -- Powerful Anti-Venom
         [15417] = true, -- Devilsaur Leather
         [15419] = true, -- Warbear Leather
         [15422] = true, -- Frostsaber Leather
         [15423] = true, -- Chimera Leather
+        [15564] = true, -- Rugged Armor Kit
+        [15992] = true, -- Dense Blasting Powder
         [17012] = true, -- Core Leather
+        [18335] = true, -- Pristine Black Diamond
+        [19440] = true, -- Powerful Anti-Venom
         [19767] = true, -- Primal Bat Leather
         [19768] = true, -- Primal Tiger Leather
         [20452] = true, -- Smoked Desert Dumplings
+        [20520] = true, -- Dark Rune
 
-        -- stranglethorn pages
+        -- The Green Hills of Stranglethorn
         [2725] = true,
         [2728] = true,
         [2730] = true,
@@ -116,7 +124,7 @@ function QuestieItemBlacklist:Load()
         [2750] = true,
         [2751] = true,
 
-        -- shredder operating manual
+        -- Shredder Operating Manual
         [16645] = true,
         [16646] = true,
         [16647] = true,
@@ -130,7 +138,7 @@ function QuestieItemBlacklist:Load()
         [16655] = true,
         [16656] = true,
 
-        --zul'gurub coins and bijous
+        -- Zul'Gurub coins and bijous
         [19698] = true,
         [19699] = true,
         [19700] = true,
@@ -150,7 +158,7 @@ function QuestieItemBlacklist:Load()
         [19714] = true,
         [19715] = true,
 
-        --ahn'qiraj scarabs and idols
+        -- Ahn'Qiraj scarabs and idols
         [20858] = true,
         [20859] = true,
         [20860] = true,
@@ -173,11 +181,8 @@ function QuestieItemBlacklist:Load()
         [20877] = true,
         [20878] = true,
         [20879] = true,
-        [20889] = true,
 
-        --Tier 0.5 & Phase 5
-        [4265] = true, -- Heavy Armor Kit
-        [15564] = true, -- Rugged Armor Kit
+        -- Dungeon set belts and bracers
         [16671] = true, -- Bindings of Elements
         [16673] = true, -- Cord of Elements
         [16680] = true, -- Beaststalker's Belt
@@ -188,7 +193,6 @@ function QuestieItemBlacklist:Load()
         [16697] = true, -- Devout Bracers
         [16702] = true, -- Dreadmist Belt
         [16703] = true, -- Dreadmist Bracers
-        [16705] = true, -- Dreadmist Wraps
         [16710] = true, -- Shadowcraft Bracers
         [16713] = true, -- Shadowcraft Belt
         [16714] = true, -- Wildheart Bracers
@@ -197,17 +201,15 @@ function QuestieItemBlacklist:Load()
         [16723] = true, -- Lightforge Belt
         [16735] = true, -- Bracers of Valor
         [16736] = true, -- Belt of Valor
-        [20520] = true, -- Dark Rune
 
-        -- Phase 6
-        [12811] = true, -- righteous orb
-        [22525] = true, -- crypt fiend parts
-        [22526] = true, -- bone fragments
-        [22527] = true, -- core of elements
-        [22528] = true, -- dark iron scraps
-        [22529] = true, -- savage frond
+        -- Argent Dawn turn-ins
+        [22525] = true, -- Crypt Fiend Parts
+        [22526] = true, -- Bone Fragments
+        [22527] = true, -- Core of Elements
+        [22528] = true, -- Dark Iron Scraps
+        [22529] = true, -- Savage Frond
 
-        -- TBC Phase 1
+        -- Burning Crusade materials and turn-ins
         [21887] = true, -- Knothide Leather
         [22445] = true, -- Arcane Dust
         [22572] = true, -- Mote of Air
@@ -227,7 +229,7 @@ function QuestieItemBlacklist:Load()
         [24401] = true, -- Unidentified Plant Parts
         [26042] = true, -- Oshu'gun Crystal Powder Sample
         [26043] = true, -- Oshu'gun Crystal Powder Sample
-        [29425] = true, -- Mark of Kiljaeden
+        [29425] = true, -- Mark of Kil'jaeden
         [29426] = true, -- Firewing Signet
         [29460] = true, -- Ethereum Prison Key
         [29739] = true, -- Arcane Tome
@@ -235,11 +237,10 @@ function QuestieItemBlacklist:Load()
         [30809] = true, -- Mark of Sargeras
         [30810] = true, -- Sunfury Signet
         [32569] = true, -- Apexis Shard
-        
-        -- Wrath of the Lich King : Phase 1
+
+        -- Wrath materials and turn-ins
         [33470] = true, -- Frostweave Cloth
         [42780] = true, -- Relic of Ulduar
         [43013] = true, -- Chilled Meat
-
     }
 end

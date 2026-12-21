@@ -227,7 +227,7 @@ function QuestieMap:ForQuestFrames(questId, callback)
     return false
 end
 
-local function _SnapshotQuestFrames(questId, iconType, noteType)
+local function _SnapshotQuestFrames(questId, iconType, noteType, localOnly)
     local frameNames = QuestieMap.questIdFrames[questId]
     local frames = {}
     if not frameNames then
@@ -239,11 +239,13 @@ local function _SnapshotQuestFrames(questId, iconType, noteType)
         local data = frame and frame.data
         if not frame then frameNames[name] = nil end
         if frame and data
+            and not (localOnly and data.ObjectiveData and data.ObjectiveData.IsPartyObjective)
             and ((not iconType) or data.Icon == iconType)
             and ((not noteType) or data.Type == noteType) then
             frames[#frames + 1] = {
                 name = name,
                 frame = frame,
+                generation = frame._generation,
                 data = data,
             }
         end
@@ -255,23 +257,25 @@ local function _IsCurrentQuestFrame(questId, frameInfo)
     local frameNames = QuestieMap.questIdFrames[questId]
     return frameNames
         and frameNames[frameInfo.name]
+        and frameInfo.frame._generation == frameInfo.generation
         and frameInfo.frame.data == frameInfo.data
 end
 
 ---@param yieldRefresh (fun(forceYield: boolean): boolean)? Optional shared refresh budget.
-function QuestieMap:UnloadQuestFrames(questId, iconType, noteType, yieldRefresh)
+---@param localOnly boolean? Preserve party objectives when the local player finishes.
+function QuestieMap:UnloadQuestFrames(questId, iconType, noteType, yieldRefresh, localOnly)
     assert(coRunning(), "UnloadQuestFrames must be called from a coroutine")
 
     if QuestieMap.questIdFrames[questId] then
         Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieMap] Unloading quest frames for questid:", questId)
         local yieldCount = 0
-        for _, frameInfo in ipairs(_SnapshotQuestFrames(questId, iconType, noteType)) do
+        for _, frameInfo in ipairs(_SnapshotQuestFrames(questId, iconType, noteType, localOnly)) do
             -- A yield may allow the same frame name to be reused for new data.
             if _IsCurrentQuestFrame(questId, frameInfo) then
                 local objective = frameInfo.data.ObjectiveData
                 QuestieFramePool:UnloadFrame(frameInfo.frame)
 
-                if objective then
+                if objective and not objective.IsPartyObjective and not iconType and not noteType then
                     objective.AlreadySpawned = {}
                 end
 
@@ -286,9 +290,9 @@ function QuestieMap:UnloadQuestFrames(questId, iconType, noteType, yieldRefresh)
                 end
             end
         end
-        if not iconType and not noteType and QuestiePartyObjectives.ScheduleUpdate then
-            QuestiePartyObjectives:ScheduleUpdate(questId)
-        end
+    end
+    if not iconType and not noteType and QuestiePartyObjectives.ScheduleUpdate then
+        QuestiePartyObjectives:ScheduleUpdate(questId)
     end
 end
 
@@ -1278,7 +1282,7 @@ function QuestieMap:IsLootedObjectSpawn(objective, zone, x, y)
     return false
 end
 
-function QuestieMap:GetNearestSpawn(objective)
+function QuestieMap:GetNearestSpawn(objective, requiredZone)
     if not objective then
         return nil
     end
@@ -1295,7 +1299,7 @@ function QuestieMap:GetNearestSpawn(objective)
                 for _, spawn in pairs(spawns) do
                     if _IsSpawnVisible(spawn) and not QuestieMap:IsLootedObjectSpawn(objective, zone, spawn[1], spawn[2]) then
                         local dist, resolvedSpawn, resolvedZone = _GetDistanceToNearestResolvedSpawn(zone, spawn, playerX, playerY, playerI)
-                        if dist and dist < bestDistance then
+                        if dist and dist < bestDistance and (not requiredZone or resolvedZone == requiredZone) then
                             bestDistance = dist
                             bestSpawn = resolvedSpawn
                             bestSpawnZone = resolvedZone
@@ -1348,45 +1352,51 @@ local function _GetNearestQuestFinisherSpawn(quest)
     return nil
 end
 
+local function _GetNearestObjectiveSpawn(objectives, travelZone)
+    local point, zone, name, id, kind
+    local distance = 999999999
+    for _, objective in pairs(objectives) do
+        local eligible = travelZone and objective.Optional
+            or (not travelZone and (not objective.Needed or objective.Needed ~= objective.Collected))
+        if eligible then
+            local spawn, area, label, entry, spawnType, dist = QuestieMap:GetNearestSpawn(objective, travelZone)
+            if spawn and dist < distance then
+                point, zone, name, id, kind, distance = spawn, area, label, entry, spawnType, dist
+            end
+        end
+    end
+    return point, zone, name, id, kind, distance
+end
+
 ---@param quest Quest
 function QuestieMap:GetNearestQuestSpawn(quest)
     if not quest then
         return nil
     end
     if quest:IsComplete() == 1 then
+        local point, zone, name, id, kind, distance = _GetNearestQuestFinisherSpawn(quest)
+        if quest.SpecialObjectives and next(quest.SpecialObjectives) and not (quest.ObjectiveData and next(quest.ObjectiveData))
+            and not quest.HideIcons and not (Questie.db.char.hidden and Questie.db.char.hidden[quest.Id]) then
+            local currentZone = QuestiePlayer:GetCurrentZoneId()
+            if currentZone and currentZone ~= zone then
+                local spawn, area, label, entry, spawnType, dist = _GetNearestObjectiveSpawn(quest.SpecialObjectives, currentZone)
+                if spawn then
+                    return spawn, area, label, entry, spawnType, dist
+                end
+            end
+        end
+        return point, zone, name, id, kind, distance
+    end
+
+    if not next(quest.Objectives) and not next(quest.SpecialObjectives) then
         return _GetNearestQuestFinisherSpawn(quest)
     end
-
-    local bestDistance = 999999999
-    local bestSpawn, bestSpawnZone, bestSpawnId, bestSpawnType, bestSpawnName
-
-    for _, objective in pairs(quest.Objectives) do
-        local spawn, zone, Name, id, Type, dist = QuestieMap:GetNearestSpawn(objective)
-        if spawn and dist < bestDistance and ((not objective.Needed) or objective.Needed ~= objective.Collected) then
-            bestDistance = dist
-            bestSpawn = spawn
-            bestSpawnZone = zone
-            bestSpawnId = id
-            bestSpawnType = Type
-            bestSpawnName = Name
-        end
+    local point, zone, name, id, kind, distance = _GetNearestObjectiveSpawn(quest.Objectives)
+    local spawn, area, label, entry, spawnType, dist = _GetNearestObjectiveSpawn(quest.SpecialObjectives)
+    if spawn and dist < distance then
+        return spawn, area, label, entry, spawnType, dist
     end
-
-    for _, objective in pairs(quest.SpecialObjectives) do
-        local spawn, zone, Name, id, Type, dist = QuestieMap:GetNearestSpawn(objective)
-        if spawn and dist < bestDistance and ((not objective.Needed) or objective.Needed ~= objective.Collected) then
-            bestDistance = dist
-            bestSpawn = spawn
-            bestSpawnZone = zone
-            bestSpawnId = id
-            bestSpawnType = Type
-            bestSpawnName = Name
-        end
-    end
-    if (not bestSpawn) and (not next(quest.Objectives)) and (not next(quest.SpecialObjectives)) then
-        return _GetNearestQuestFinisherSpawn(quest)
-    end
-    return bestSpawn, bestSpawnZone, bestSpawnName, bestSpawnId, bestSpawnType, bestDistance
+    return point, zone, name, id, kind, distance
 end
 
 function QuestieMap:DrawWaypoints(icon, waypoints, zone, color, entity)

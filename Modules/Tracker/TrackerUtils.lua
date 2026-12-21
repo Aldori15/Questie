@@ -35,7 +35,6 @@ local WorldMapFrame = QuestieCompat.WorldMapFrame
 
 local tinsert = table.insert
 
-local categoryNameCache = {}
 local shortcutButtons = {LeftButton = "left", RightButton = "right"}
 local shortcutSettings = {
     "trackerbindOpenQuestLog", "trackerbindUntrack", "trackerbindShareQuest", "trackerbindSetTomTom",
@@ -117,20 +116,23 @@ function TrackerUtils:ShowQuestObjectivesOnMap(objectives)
     end
 end
 
----@param quest table The table provided by QuestieDB.GetQuest(questId)
-function TrackerUtils:ShowFinisherOnMap(quest)
+local function OpenQuestMap(quest)
     local spawn, zone = QuestieMap:GetNearestQuestSpawn(quest)
-    if spawn then
-        WorldMapFrame:Show()
-        local uiMapId = ZoneDB:GetUiMapIdByAreaId(zone)
-        WorldMapFrame:SetMapID(uiMapId)
-        TrackerUtils:FlashFinisher(quest)
-    end
+    if not spawn then return false end
+    WorldMapFrame:Show()
+    WorldMapFrame:SetMapID(ZoneDB:GetUiMapIdByAreaId(zone))
+    return true
+end
+
+function TrackerUtils:ShowFinisherOnMap(quest)
+    if OpenQuestMap(quest) then self:FlashFinisher(quest) end
 end
 
 ---@param quest Quest
 function TrackerUtils:ShowQuestOnMap(quest)
-    self:ShowFinisherOnMap(quest)
+    if OpenQuestMap(quest) then
+        MapIconFlash.Pulse(QuestieMap:GetFramesForQuest(quest.Id))
+    end
 end
 
 ---@param objective table The table provided by QuestieDB.GetQuest(questId).Objectives[objective]
@@ -153,12 +155,7 @@ end
 
 ---@param quest table The table provided by QuestieDB.GetQuest(questId)
 function TrackerUtils:FlashFinisher(quest)
-    local frames = {}
-    for _, frameName in pairs(QuestieMap.questIdFrames[quest.Id] or {}) do
-        local frame = _G[frameName]
-        if frame then frames[frame] = frame end
-    end
-    MapIconFlash.FlashFrames(frames)
+    MapIconFlash.FlashFrames(QuestieMap:GetFramesForQuest(quest.Id))
 end
 
 ---@param button string
@@ -214,54 +211,46 @@ function TrackerUtils.ShareQuest(questId)
     return true
 end
 
+local ITEM_FLAG_HAS_LOOT = 0x04
+
 ---@param itemId number
 ---@return boolean
 function TrackerUtils:IsQuestItemUsable(itemId)
-    if itemId and (GetItemSpell(itemId) or IsEquippableItem(itemId)) then
-        return true
-    end
-
-    return false
+    if not itemId then return false end
+    if GetItemSpell(itemId) or IsEquippableItem(itemId) then return true end
+    local flags = QuestieDB.QueryItemSingle(itemId, "flags")
+    return flags ~= nil and bit.band(flags, ITEM_FLAG_HAS_LOOT) ~= 0
 end
 
 ---@param quest Quest
----@return ItemId[]
+---@return ItemId[] items
+---@return boolean hasSourceItem
 function TrackerUtils:GetUsableQuestItemIds(quest)
-    local usableQuestItems = {}
-    local seenQuestItems = {}
-
-    local function AddUsableQuestItem(itemId)
-        if itemId and (not seenQuestItems[itemId]) and QuestieDB.QueryItemSingle(itemId, "class") == 12 and GetItemCount(itemId) > 0 and self:IsQuestItemUsable(itemId) then
-            seenQuestItems[itemId] = true
-            tinsert(usableQuestItems, itemId)
+    local items, seen = {}, {}
+    local function Add(itemId)
+        if not itemId or itemId <= 0 or seen[itemId] then return end
+        seen[itemId] = true
+        if not quest.NativeOnly and QuestieDB.QueryItemSingle(itemId, "class") ~= 12 then return end
+        if GetItemCount(itemId) > 0 and self:IsQuestItemUsable(itemId) then
+            tinsert(items, itemId)
         end
     end
 
     if quest.NativeOnly then
-        local itemId = quest.sourceItemId
-        if itemId and GetItemCount(itemId) > 0 and self:IsQuestItemUsable(itemId) then
-            tinsert(usableQuestItems, itemId)
-        end
-        return usableQuestItems
+        Add(quest.sourceItemId)
+        return items, #items > 0
     end
 
-    local sourceItemId = quest.sourceItemId
-    if sourceItemId == nil then
-        sourceItemId = QuestieDB.QueryQuestSingle(quest.Id, "sourceItemId")
-    end
-    AddUsableQuestItem(sourceItemId)
-
+    Add(quest.sourceItemId or QuestieDB.QueryQuestSingle(quest.Id, "sourceItemId"))
     for _, itemId in ipairs(quest.requiredSourceItems or {}) do
-        AddUsableQuestItem(itemId)
+        Add(itemId)
     end
 
+    local hasSourceItem = #items > 0
     for _, objective in ipairs(quest.ObjectiveData or {}) do
-        if objective.Type == "item" then
-            AddUsableQuestItem(objective.Id)
-        end
+        if objective.Type == "item" then Add(objective.Id) end
     end
-
-    return usableQuestItems
+    return items, hasSourceItem
 end
 
 ---Use the same item selection for layout and unchanged-data checks.
@@ -270,34 +259,17 @@ end
 ---@return ItemId[] items
 ---@return boolean usableWhenComplete
 function TrackerUtils:GetQuestItemButtonState(quest, complete)
-    local items = self:GetUsableQuestItemIds(quest)
-    local isComplete = quest.isComplete == true or #quest.Objectives == 0
-    if complete ~= 1 or not isComplete then return items, false end
-
-    local sourceItemId = quest.sourceItemId
-    if sourceItemId == nil and not quest.NativeOnly then
-        sourceItemId = QuestieDB.QueryQuestSingle(quest.Id, "sourceItemId")
-    end
-    local sourceItem = sourceItemId and sourceItemId > 0
-        and (quest.NativeOnly or QuestieDB.QueryItemSingle(sourceItemId, "class") == 12)
-        and GetItemCount(sourceItemId) > 0 and self:IsQuestItemUsable(sourceItemId)
-    if sourceItem then return items, true end
-
-    for _, itemId in pairs(quest.requiredSourceItems or {}) do
-        if itemId and QuestieDB.QueryItemSingle(itemId, "class") == 12
-            and GetItemCount(itemId) > 0 and self:IsQuestItemUsable(itemId) then
-            return items, true
-        end
-    end
-    return items, false
+    local items, hasSourceItem = self:GetUsableQuestItemIds(quest)
+    return items, hasSourceItem and complete == 1 and (quest.isComplete == true or #quest.Objectives == 0)
 end
 
 ---@param quest Quest
+---@param questIndex number?
 ---@return string|nil completionText Quest Completion text string or nil
-function TrackerUtils:GetCompletionText(quest)
+function TrackerUtils:GetCompletionText(quest, questIndex)
     local completionText
     if GetQuestLogCompletionText then
-        local questIndex = GetQuestLogIndexByID(quest.Id)
+        questIndex = questIndex or GetQuestLogIndexByID(quest.Id)
         if questIndex then
             completionText = GetQuestLogCompletionText(questIndex)
         end
@@ -316,21 +288,6 @@ end
 ---@return string
 function TrackerUtils:GetZoneNameByID(zoneId, fallback)
     return ZoneDB.GetZoneName(zoneId, fallback)
-end
-
----@param catId number Catagory ID number
----@return string CatagoryName Catagory Name (Localized) or "Unknown Category"
-function TrackerUtils:GetCategoryNameByID(catId)
-    if categoryNameCache[catId] then
-        return categoryNameCache[catId]
-    end
-
-    if type(catId) == "number" and catId < 0 and type(l10n.questCategoryLookup[catId]) == "string" then
-        categoryNameCache[catId] = l10n(l10n.questCategoryLookup[catId])
-        return categoryNameCache[catId]
-    end
-
-    return "Unknown Category"
 end
 
 function TrackerUtils:UnFocus()

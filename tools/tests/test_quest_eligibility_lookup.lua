@@ -47,7 +47,7 @@ modules.QuestieServer = {GetQuestAvailabilityState = function(_, id) return stat
     IsQuestConditionRestricted = function() return nil end,
     IsICCQuestActive = function(_, id) return state.bridge[id] end,
     IsWintergraspQuestActive = function() end, IsPooledQuestActive = function() end}
-modules.QuestieEvent = {IsEventQuestInCurrentExpansion = function(_, id) return id == 24 end,
+modules.QuestieEvent = {IsEventQuest = function(_, id) return id == 24 end,
     IsEventActiveForQuest = function(_, id) return state.events[id] end, IsServerQuestActive = function() end}
 modules.QuestieQuestBlacklist = {AQWarEffortQuests = {}, ScourgeInvasionQuests = {}}
 modules.DailyQuests = {ShouldBeHidden = function(id) return state.dailyHidden[id] end,

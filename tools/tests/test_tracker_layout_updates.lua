@@ -39,7 +39,9 @@ env.GetNumQuestLogEntries = function() return #rows end
 env.GetQuestSortIndex = function() return 1 end
 env.GetQuestLogSpecialItemInfo = function(index) return index == 3 and specialItem or nil end
 env.GetQuestLogCompletionText = function(index) return completionTexts[index] end
+local indexReads = 0
 local function logIndex(id)
+    indexReads = indexReads + 1
     for index, row in ipairs(rows) do if row.id == id then return index end end
 end
 env.QuestieCompat = {C_Timer = {}, C_Map = {}, GetQuestLogIndexByID = logIndex,
@@ -58,8 +60,15 @@ module("QuestiePlayer").currentQuestlog = {[1] = known}
 module("QuestiePlayer").GetPlayerLevel = function() return playerLevel end
 module("QuestieDB").HasQuestData = function(id) return id == 1 end
 module("QuestieDB").QueryQuestSingle = function() end
-module("QuestieDB").QueryItemSingle = function(id)
-    if id ~= 999 then return 12 end -- The native-only quest's item is absent from QuestieDB.
+local flags = {[11617] = 4, [8049] = 2052, [11172] = 0}
+env.bit = bit or bit32 or {band = function(value, mask)
+    assert(mask == 4)
+    return math.floor(value / 4) % 2 * 4
+end}
+module("QuestieDB").QueryItemSingle = function(id, field)
+    if id == 999 then return end -- Native-only item absent from QuestieDB.
+    if field == "class" then return id == 25 and 2 or 12 end
+    if field == "flags" then return flags[id] end
 end
 local cache = {[2] = {objectives = {{type = "item", text = "Crystal", raw_text = "Crystal: 0/8",
     numFulfilled = 0, numRequired = 8, raw_finished = false}}}}
@@ -81,6 +90,7 @@ env.TrackerBaseFrame = {Update = function()
     layouts = layouts + 1
     if failLayout then failLayout = false; error("interrupted layout") end
 end}
+env.TrackerVisibility = {IsHidden = function() return false end}
 env.TrackerLinePool = {ResetLinesForChange = noop, ResetButtonsForChange = noop,
     HideAllStatusIcons = noop, RefreshHighlight = noop, GetLastLine = function() end}
 env.TrackerQuestOrder = {GetSortedQuestIds = function(_, quests)
@@ -92,6 +102,18 @@ env.trackerMarginLeft, env.trackerMarginRight = 2, 2
 env.lastTrackerUpdate, env.isFirstRun = 0, false
 env.trackerBaseFrame = {IsShown = function() return false end}
 env.QuestieCombatQueue = {Queue = function(_, fn) fn() end}
+local retry
+env.C_Timer.NewTimer = function(delay, callback)
+    assert(not retry, "only one redraw timer may be pending")
+    retry = {delay = delay, callback = callback, Cancel = function() retry = nil end}
+    return retry
+end
+local function fireRetry()
+    local timer = assert(retry)
+    retry = nil
+    clock = clock + timer.delay
+    timer.callback()
+end
 local source = read("Modules/Tracker/QuestieTracker.lua")
 run(assert(source:match("(local layoutRevision.-)\nfunction QuestieTracker:UpdateFormatting")))
 local function check() clock = clock + 1; tracker:UpdateFromQuestLog() end
@@ -102,7 +124,9 @@ local function changes(fn, label)
     check()
     equal(layouts, before + 1, label .. " settles without a second layout")
 end
+indexReads = 0
 check()
+equal(indexReads, 0, "signature reuses mapped and native log indices")
 equal(layouts, 1, "first check lays out")
 for _ = 1, 8 do check() end
 equal(layouts, 1, "unchanged log events skip row layout")
@@ -166,23 +190,137 @@ revision = data.GetLayoutRevision(data.Refresh())
 rows[4] = nil
 assert(data.GetLayoutRevision(data.Refresh()) ~= revision, "abandonment changes membership revision")
 
+local oldRefresh, oldLayouts = data.Refresh, layouts
+env.TrackerVisibility.IsHidden = function() return true end
+data.Refresh = function() error("hidden tracker scanned the quest log") end
+check()
+data.Refresh = oldRefresh
+env.TrackerVisibility.IsHidden = function() return false end
+check()
+equal(layouts, oldLayouts + 1, "showing the tracker restores the layout")
+check()
+equal(layouts, oldLayouts + 1, "restored tracker skips unchanged events")
+
+-- Reuse the rendered row while the structural redraw is held in combat.
+do
+    run(read("Modules/Tracker/TrackerObjectiveText.lua"))
+    env.TrackerObjectiveText = module("TrackerObjectiveText")
+    env.QuestLogCache, env.QuestieLib = module("QuestLogCache"), module("QuestieLib")
+    env.QuestieLib.GetObjectiveDescription = function(_, obj) return obj.Description end
+    env.QuestieLib.GetRGBForObjective = function() return "" end
+    local objective = {Index = 1, Description = "Kobold Worker", Collected = 1, Needed = 8,
+        NativeText = "Kobold Worker: 1/8", HasCounter = true}
+    local live = {numFulfilled = 2, numRequired = 8}
+    cache[15] = {objectives = {live, [3] = {numFulfilled = 4, numRequired = 5}}}
+    local writes, text = 0
+    local line = {Quest = {Id = 15}, Objective = objective, IsVisible = function() return true end,
+        label = {GetText = function() return text end, SetText = function(_, value) writes, text = writes + 1, value end}}
+    env.TrackerLinePool.UpdateObjectiveLines = function(callback)
+        callback(line)
+        callback({Objective = "objective"}) -- Achievement
+        callback({}) -- Timer or completion text
+        callback({Objective = {IsRequiredSourceItem = true}})
+    end
+    local before = layouts
+    combat = true
+    tracker.UpdateCombatProgress({[15] = {1}})
+    assert(text:find("Kobold Worker: 2/8", 1, true))
+    tracker.UpdateCombatProgress({[15] = {1}})
+    equal(writes, 1, "unchanged text is left alone")
+    live.numFulfilled = 3
+    tracker.UpdateCombatProgress({[16] = {1}})
+    equal(writes, 1, "another quest cannot update this row")
+    tracker.UpdateCombatProgress({[15] = {1}})
+    assert(text:find("3/8", 1, true))
+    equal(objective.Collected, 1, "display does not mutate quest state")
+    line.Objective = {NativeOnly = true, NativeIndex = 3, Index = 1, NativeText = "Token: 0/5", HasCounter = true}
+    tracker.UpdateCombatProgress({[15] = {3}})
+    assert(text:find("Token: 4/5", 1, true))
+    line.IsVisible = function() return false end
+    live.numFulfilled = 6
+    line.Objective = objective
+    tracker.UpdateCombatProgress({[15] = {1}})
+    equal(writes, 3, "hidden labels are untouched")
+    equal(layouts, before, "combat progress never lays out the tracker")
+    combat = false
+    cache[15] = nil
+end
+
 -- Real event coalescing must retain force priority and allow the next update to queue.
 local queue, requests = {}, {}
-env.QuestieCombatQueue.Queue = function(_, fn) queue[#queue + 1] = fn end
+env.QuestieCombatQueue.Queue = function(_, fn) queue[#queue + 1] = fn; return true end
+-- No later event should be needed to recover a throttled request.
+tracker:Update(true)
+before = layouts
+clock = clock + 0.05
+tracker.QueueUpdate()
+table.remove(queue, 1)()
+assert(math.abs(retry.delay - 0.05) < 0.0001, "retry waits only for the remaining window")
+tracker:UpdateFromQuestLog()
+fireRetry()
+equal(layouts, before + 1, "full redraw survives a later log check")
+tracker:UpdateFromQuestLog()
+fireRetry()
+equal(layouts, before + 1, "log-only retry skips an unchanged layout")
+
+tracker:Update(true)
+tracker:UpdateFromQuestLog()
+tracker:Update()
+before = layouts
+combat = true
+fireRetry()
+equal(layouts, before, "timer cannot draw in combat")
+tracker.QueueUpdate("log")
+equal(#queue, 1, "combat retry and log check merge")
+combat = false
+table.remove(queue, 1)()
+equal(layouts, before + 1, "combat retry retains upgraded full redraw")
+
+tracker:Update()
+assert(retry)
+tracker:Update(true)
+equal(retry, nil, "forced layout cancels the retry")
+tracker:Update()
+tracker.QueueUpdate("force")
+fireRetry()
+equal(#queue, 1, "retry merges with a pending forced update")
+equal(layouts, before + 2, "timer leaves the forced update to the queue")
+table.remove(queue, 1)()
+equal(layouts, before + 3, "queued force runs once")
+
 local oldUpdate, oldCheck = tracker.Update, tracker.UpdateFromQuestLog
 tracker.Update = function(_, force) requests[#requests + 1] = force and "forced" or "explicit" end
 tracker.UpdateFromQuestLog = function() requests[#requests + 1] = "check" end
-local eventSource = read("Modules/Quest/QuestEventHandler.lua")
-local queueUpdate = run(assert(eventSource:match("(local trackerUpdateQueued.-)\nlocal function CacheRequiredItemConditionStates"))
-    .. "\nreturn QueueTrackerUpdate")
-for _ = 1, 8 do queueUpdate(false) end
-equal(#queue, 1, "ordinary log checks coalesce during combat")
-queueUpdate(true)
+local queueUpdate = tracker.QueueUpdate
+local enqueue = env.QuestieCombatQueue.Queue
+env.QuestieCombatQueue.Queue = function() return false end
+queueUpdate("force")
+env.QuestieCombatQueue.Queue = enqueue
+for _ = 1, 8 do queueUpdate("log") end
+equal(#queue, 1, "rejected startup request leaves the slot free")
+table.remove(queue, 1)()
+equal(requests[1], "check", "rejected force does not leak")
+queueUpdate("log")
+for _ = 1, 8 do queueUpdate() end
+queueUpdate("log")
+equal(#queue, 1, "event and log requests share one slot")
+table.remove(queue, 1)()
+equal(requests[2], "explicit", "full refresh supersedes log checks")
+queueUpdate()
+queueUpdate("force")
+queueUpdate("log")
+queueUpdate()
 equal(#queue, 1, "acceptance upgrades the pending slot")
 table.remove(queue, 1)()
-equal(requests[1], "forced", "forced update wins")
-queueUpdate(false); table.remove(queue, 1)()
-equal(requests[2], "check", "queue resets for later log checks")
+equal(requests[3], "forced", "forced update wins")
+local record = tracker.Update
+tracker.Update = function() queueUpdate("log") end
+queueUpdate()
+table.remove(queue, 1)()
+tracker.Update = record
+equal(#queue, 1, "refresh can queue a follow-up")
+table.remove(queue, 1)()
+equal(requests[4], "check", "queue resets for later log checks")
 
 -- Execute the production display/CVar registrations with original 3.3.5 event names.
 local events, delayed = {}, {}
@@ -204,6 +342,67 @@ equal(#queue, 1, "geometry refresh waits in combat queue")
 table.remove(queue, 1)()
 equal(requests[#requests], "forced", "geometry refresh bypasses unchanged-data check")
 equal(events.UI_SCALE_CHANGED, nil, "no unsupported native event")
+
+do
+    itemReady = false
+    env.QuestieDB = module("QuestieDB")
+    env.QuestieDB.requiredItemConditionQuestIds = {}
+    env.GetItemInfo = noop
+    env.GetCursorInfo = noop
+    local regression, scans = false, 0
+    env.QuestLogCache = {HasPendingItemRegression = function() return regression end}
+    env._QuestEventHandler = {UpdateAllQuests = function(_, confirm)
+        equal(confirm, regression, "preserve item regression checks")
+        scans = scans + 1
+    end}
+    run(assert(source:match("(local pendingQuestLoot.-)\nfunction QuestieTracker:HasQuest")))
+    run("local requiredItemConditionUpdatePending = false\n" .. assert(read("Modules/Quest/QuestEventHandler.lua")
+        :match("(function _QuestEventHandler:BagUpdate%(%).-\nend)")))
+    local function settle()
+        env._QuestEventHandler:BagUpdate()
+        equal(#delayed, 1, "loot and bag events share one timer")
+        table.remove(delayed, 1)()
+    end
+
+    local q = {Id = 4005, sourceItemId = 11617, requiredSourceItems = {11172, 11617}, Objectives = {}}
+    tracker:QuestItemLooted("item:11617", false)
+    tracker:QuestItemLooted("item:25", true)
+    equal(#delayed, 0, "ignore party loot and non-quest items")
+    tracker:QuestItemLooted("item:11617", true)
+    tracker:QuestItemLooted("item:8049", true)
+    settle()
+    equal(#queue, 0, "loot messages before bag contents")
+    equal(#env.TrackerUtils:GetUsableQuestItemIds(q), 0, "missing container")
+    bags[11617], bags[11172] = 1, 11
+    settle()
+    equal(#queue, 1, "late container queues a tracker update")
+    local ids, complete = env.TrackerUtils:GetQuestItemButtonState(q, 1)
+    assert(#ids == 1 and ids[1] == 11617 and complete, "deduplicate source container and exclude collection items")
+    bags[8049] = 1
+    regression = true
+    settle()
+    equal(scans, 2, "combined flags and pending regression share a scan")
+    equal(#queue, 1, "both arrivals share one combat-safe redraw")
+    table.remove(queue, 1)()
+    regression = false
+    settle()
+    equal(scans, 2, "settled loot is consumed once")
+    tracker:QuestItemLooted("item:11172", true)
+    settle()
+    equal(#queue, 0, "no button for ordinary quest loot")
+    bags[11617] = nil
+    equal(#env.TrackerUtils:GetUsableQuestItemIds(q), 0, "opened container no longer displayed")
+    tracker:QuestItemLooted("item:11617", true)
+    clock = clock + 6
+    bags[11617] = 1
+    settle()
+    equal(#queue, 0, "stale loot request expires")
+    tracker:QuestItemLooted("item:11617", true)
+    table.remove(delayed, 1)()
+    equal(#queue, 1, "loot chat after the bag event needs no further trigger")
+    table.remove(queue, 1)()
+end
+
 tracker.Update, tracker.UpdateFromQuestLog = oldUpdate, oldCheck
 
 -- The event fixture skips row creation. Reuse the full renderer fixture to observe
@@ -287,6 +486,23 @@ renderer = renderer:sub(1, assert(renderer:find(marker, 1, true)) - 1) .. [=[
     loader:ImportModule("TrackerBaseFrame").isSizing = true
     tracker:UpdateFormatting()
     equal(base:GetWidth(), 300, "headerless tracker follows auto ratio sizing")
+
+    local order = loader:ImportModule("TrackerQuestOrder")
+    local sort = order.GetSortedQuestIds
+    order.GetSortedQuestIds = function() error("collapsed tracker sorted quests") end
+    profile.trackerHeaderEnabled = true
+    env.Questie.db.char.isTrackerExpanded = false
+    tracker:Update(true)
+    equal(#rows, 0, "collapsed header skips quest and achievement rows")
+    equal(base:GetWidth(), header:GetWidth() + profile.trackerFontSizeHeader + 10, "collapsed redraw fits header")
+    order.GetSortedQuestIds = sort
+    env.Questie.db.char.isTrackerExpanded = true
+    tracker:Update(true)
+    assert(#rows > 0, "expanding restores rows")
+    env.Questie.db.char.isTrackerExpanded = false
+    profile.trackerHeaderEnabled = false
+    tracker:Update(true)
+    assert(#rows > 0, "headerless layout still measures its rows")
 end
 ]=]
 if setfenv then setfenv(assert(loadstring(renderer, "tracker resize regression")), _G)()

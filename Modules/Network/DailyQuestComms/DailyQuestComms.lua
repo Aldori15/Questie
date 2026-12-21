@@ -160,15 +160,15 @@ local function _AddUnavailableQuestsToSnapshot(snapshot, npcId, questIds)
     end
 end
 
+local function _GetGroupDistribution()
+    if QuestieCompat.IsInPvPInstance() then return nil end
+    if IsInRaid() then return "RAID" end
+    if IsInGroup() then return "PARTY" end
+end
+
 local function _CanSendToDistribution(distribution)
-    if distribution == "GUILD" then
-        return IsInGuild()
-    elseif distribution == "RAID" then
-        return IsInRaid()
-    elseif distribution == "PARTY" then
-        return IsInGroup() and not IsInRaid()
-    end
-    return false
+    if distribution == "GUILD" then return IsInGuild() end
+    return distribution == _GetGroupDistribution()
 end
 
 local function _CancelPendingUnavailableQuestResponse(distribution)
@@ -276,17 +276,16 @@ local function _SendSerializedEventToAvailableChannels(serializedEvent, askGuild
         sent = _SendCommMessage(serializedEvent, "GUILD") or sent
     end
 
-    if IsInRaid() then
-        sent = _SendCommMessage(serializedEvent, "RAID") or sent
-    elseif IsInGroup() then
-        sent = _SendCommMessage(serializedEvent, "PARTY") or sent
+    local distribution = _GetGroupDistribution()
+    if distribution then
+        sent = _SendCommMessage(serializedEvent, distribution) or sent
     end
 
     return sent
 end
 
 local function _HasUnavailableQuestSyncAudience()
-    return IsInGuild() or IsInRaid() or IsInGroup()
+    return IsInGuild() or _GetGroupDistribution() ~= nil
 end
 
 local function _IsUnavailableQuestBroadcastDistribution(distribution)

@@ -309,7 +309,7 @@ item = function(itemId, objective, objectiveData)
             end
         end
     end
-    if item and not item.Hidden and objectiveData and objectiveData.FallbackSpawnList then
+    if item and not item.Hidden and not item.VendorOnly and objectiveData and objectiveData.FallbackSpawnList then
         for _, source in pairs(ret) do
             if (source.Spawns and next(source.Spawns)) or (source.Waypoints and next(source.Waypoints)) then
                 return ret

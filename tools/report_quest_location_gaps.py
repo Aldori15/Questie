@@ -118,7 +118,7 @@ def analyze(quests, npcs, objects, items, blacklist=None, npc_source_cache=None,
                              "hasBaseLocation": source_kind != "item" and has_location(source_kind, source_id)}
                             for source_kind, source_id in sorted(providers)]}
 
-    gaps, covered, counts = [], [], Counter()
+    gaps, covered, destinations_missing, counts = [], [], [], Counter()
     for quest_id, quest in sorted(quests.items()):
         if quest_id in hidden:
             counts["blacklistedQuestsSkipped"] += 1
@@ -133,6 +133,9 @@ def analyze(quests, npcs, objects, items, blacklist=None, npc_source_cache=None,
                 mapped_hints.append(_at(hint, 4, 0) or 0)
         trigger_location = _points(_at(quest.get("triggerEnd"), 2))
         counts["questsWithMappedGuide"] += bool(mapped_hints or trigger_location)
+        destination = bool(mapped_hints or trigger_location) or any(
+            type(item) is int and item > 0 and mapped("item", item)
+            for item in _values(quest.get("requiredSourceItems")))
         common = {"questId": quest_id, "name": quest.get("name"), "zoneOrSort": quest.get("zoneOrSort")}
         objective_index = 0
         raw_objectives = quest.get("objectives")
@@ -143,6 +146,7 @@ def analyze(quests, npcs, objects, items, blacklist=None, npc_source_cache=None,
                 if type(identity) is not int or identity < 1:
                     continue
                 if mapped(kind, identity):
+                    destination = True
                     continue
                 alternate = trigger_location or any(index in (0, objective_index) for index in mapped_hints)
                 row = {**common, "category": "objective", "objectiveIndex": objective_index,
@@ -157,7 +161,9 @@ def analyze(quests, npcs, objects, items, blacklist=None, npc_source_cache=None,
         for objective in _values(_at(raw_objectives, 5)):
             objective_index += 1
             identities = [value for value in _values(_at(objective, 1)) if type(value) is int and value > 0]
-            if identities and not any(mapped("monster", value) for value in identities):
+            if any(mapped("monster", value) for value in identities):
+                destination = True
+            elif identities:
                 alternate = trigger_location or any(index in (0, objective_index) for index in mapped_hints)
                 row = {**common, "category": "objective", "objectiveIndex": objective_index,
                        "targets": [target("monster", value) for value in identities],
@@ -167,6 +173,8 @@ def analyze(quests, npcs, objects, items, blacklist=None, npc_source_cache=None,
             actors = [(kind, identity) for index, kind in ((1, "monster"), (2, "object"), (3, "item"))
                       for identity in _values(_at(quest.get(field), index)) if type(identity) is int and identity > 0]
             missing = [target(kind, identity) for kind, identity in actors if not mapped(kind, identity)]
+            if role == "finisher" and len(missing) < len(actors):
+                destination = True
             if missing:
                 gaps.append({**common, "category": role, "targets": missing,
                              "hasMappedAlternativeActor": any(mapped(kind, identity) for kind, identity in actors),
@@ -174,7 +182,11 @@ def analyze(quests, npcs, objects, items, blacklist=None, npc_source_cache=None,
                              "reason": role + "HasNoBaseLocation"})
         if not quest.get("startedBy"):
             counts["questsWithoutStarterRelations"] += 1
+        if not destination:
+            destinations_missing.append(quest_id)
+    counts["questsWithoutMappedDestination"] = len(destinations_missing)
     packet = {"format": "questie-potential-location-gaps", "version": 1,
+              "questIdsWithoutMappedDestination": destinations_missing,
               "limitations": list(LIMITATIONS), "summary": dict(counts),
               "potentialGaps": gaps, "unlocatedObjectivesWithMappedGuide": covered}
     packet["summary"].update({"potentialGapRecords": len(gaps),
@@ -212,7 +224,7 @@ def main(argv=None):
     for kind in ("quest", "npc", "object", "item"):
         parser.add_argument("--" + kind + "-db", type=Path,
                             default=ROOT / "Database/AzerothCore" / ("acore" + kind.title() + "DB.lua"))
-    parser.add_argument("--blacklist", type=Path, default=ROOT / "Database/Corrections/QuestieQuestBlacklist.lua")
+    parser.add_argument("--blacklist", type=Path, default=ROOT / "Database/Blacklists/QuestieQuestBlacklist.lua")
     parser.add_argument("--npc-source-cache", type=Path)
     parser.add_argument("--quest-source-cache", type=Path)
     parser.add_argument("--report", type=Path, default=ROOT / "tools/reports/quest-location-coverage.json")

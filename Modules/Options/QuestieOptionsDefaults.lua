@@ -181,6 +181,7 @@ function QuestieOptionsDefaults:Load()
                 trivial = false,
                 repeatable = true,
                 pvp = true,
+                dungeon = true,
                 rejectSharedInBattleground = false,
                 abandonBreadcrumbFollowup = false,
             },
@@ -295,6 +296,7 @@ function QuestieOptionsDefaults:Load()
         global = {
             questieLocale = 'enUS',
             questieLocaleDiff = false,
+            journeyHint = "entry",
             journeyKeybindDefaultApplied = false,
         }
     }

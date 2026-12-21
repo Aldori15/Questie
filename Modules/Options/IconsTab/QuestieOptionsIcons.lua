@@ -1664,7 +1664,7 @@ function QuestieOptionsUtils.ExecuteTheme(info, value)
             SetCVar("questPOI", "1") -- enable them
         end
         if WorldMapQuestShowObjectives then -- if wotlk blizzard objectives button exists
-            WorldMapQuestShowObjectives:SetChecked(false) -- check it
+            WorldMapQuestShowObjectives:SetChecked(true)
         end
         QuestieIconVisibility:SetBoth("objective", false)
         Questie.db.profile.ICON_SLAY = Questie.icons["slay"]

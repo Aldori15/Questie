@@ -87,7 +87,7 @@ local modules = {
         HasRequiredClass = function(mask) return mask ~= 99 end,
     },
     QuestieCorrections = {hiddenQuests = {[19007] = true}},
-    QuestieEvent = {IsEventQuestInCurrentExpansion = function() return false end},
+    QuestieEvent = {IsEventQuest = function() return false end},
     l10n = {},
 }
 local env = setmetatable({QuestieCompat = {C_Map = {}}}, {__index = _G})

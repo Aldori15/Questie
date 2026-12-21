@@ -149,10 +149,23 @@ end
 
 function QuestieMap.utils.SetLineDrawOrder(frame)
     local drawLayers, strata = GetDrawLayers(false)
-    frame.questieDrawLayerParent = drawLayers.line
-    frame:SetParent(drawLayers.line)
-    frame:SetFrameStrata(strata)
-    frame:SetFrameLevel(drawLayers.line:GetFrameLevel() + 1)
+    local root = drawLayers.root
+    -- Higher frame levels can distort patrol textures on the 3.3.5 world map.
+    local frameLevel = root:GetFrameLevel() + 1
+
+    frame.questieDrawLayerParent = nil
+
+    if frame:GetParent() ~= root then
+        frame:SetParent(root)
+    end
+
+    if frame:GetFrameStrata() ~= strata then
+        frame:SetFrameStrata(strata)
+    end
+
+    if frame:GetFrameLevel() ~= frameLevel then
+        frame:SetFrameLevel(frameLevel)
+    end
 end
 
 function QuestieMap.utils.IsExplored(uiMapId, x, y)

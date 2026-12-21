@@ -152,9 +152,7 @@ function TrackerVisibility.HandleCombatEnded()
             QuestieTracker:Expand()
         end
 
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
+        QuestieTracker.QueueUpdate()
     elseif Questie.db.profile.hideTrackerInCombat and hiddenByCombat then
         if IsInInstance() and Questie.db.profile.hideTrackerInInstances then
             hiddenByCombat = false

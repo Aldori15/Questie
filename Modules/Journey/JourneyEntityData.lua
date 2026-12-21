@@ -22,6 +22,12 @@ function Data.IdLabel(kind)
     return l10n(idSettings[kind].label)
 end
 
+function Data.ItemName(id)
+    local name = DB.QueryItemSingle(id, "name")
+    if name and name ~= "" then return name end
+    return (GetItemInfo(id))
+end
+
 function Data.Color(kind, id)
     if kind == "item" then
         local _, _, quality = GetItemInfo(id)

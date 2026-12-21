@@ -527,6 +527,44 @@ function QuestieQuest:UnhideQuest(id)
     if QuestieJourney.RefreshCompletionView then QuestieJourney:RefreshCompletionView() end
 end
 
+local function _ShowFinisher(quest)
+    local questId = quest.Id
+    local acceptance = QuestLifecycle.GetAcceptance(questId)
+    if not acceptance then return end
+    local wasComplete = quest.WasComplete
+    quest.WasComplete, quest.isComplete = true, true
+
+    -- Broadcast while the log entry still exists, even when cleanup is already pending.
+    if QuestieQuest:ShouldShowQuestNotes(questId) or QuestieQuest:KeepsUntrackedTurnIn(questId) then
+        QuestieQuest.RegisterObjectiveTooltips(quest)
+    end
+    Questie:SendMessage("QC_ID_BROADCAST_QUEST_UPDATE", questId)
+    if acceptance.finisherPending then return end
+    if wasComplete then
+        QuestieQuest:AddFinisher(quest)
+        _UpdateOptionalTravelHints(quest)
+        return
+    end
+
+    acceptance.finisherPending = true
+    TrackerUtils:ClearTomTomTargetForQuest(questId)
+    AutoRoute.ScheduleUpdate()
+    ThreadLib.ThreadCallbackInstant(function()
+        if QuestLifecycle.IsRetained(questId, acceptance) then
+            QuestieMap:UnloadQuestFrames(questId, nil, nil, nil, true)
+        end
+    end, function(success)
+        acceptance.finisherPending = nil
+        if not QuestLifecycle.IsCurrentAcceptance(questId, acceptance) then return end
+        if not success then
+            quest.WasComplete, quest.isComplete = nil, nil
+        elseif quest.WasComplete and QuestLogCache.TryGetQuest(questId) then
+            QuestieQuest:AddFinisher(quest)
+            _UpdateOptionalTravelHints(quest)
+        end
+    end)
+end
+
 ---@param questId number
 function QuestieQuest:UpdateQuest(questId)
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest:UpdateQuest]", questId)
@@ -538,35 +576,10 @@ function QuestieQuest:UpdateQuest(questId)
     -- A quest still in the live log must continue to update its objective icons.
     if quest and (not Questie.db.char.complete[questId] or _IsQuestInLog(questId)) then
         if not QuestLogCache.TryGetQuest(questId) then return end
-        local acceptance = QuestLifecycle.GetAcceptance(questId)
         QuestieQuest:PopulateQuestLogInfo(quest)
-
         local isComplete = quest:IsComplete()
-        Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest:UpdateQuest] QuestDB:IsComplete() flag is: " .. isComplete)
-
         if isComplete == 1 then
-            -- Quest is complete
-            Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest:UpdateQuest] Quest is: Complete!")
-
-            -- Update state before starting asynchronous frame cleanup so later events
-            -- cannot observe the old incomplete state while the cleanup is running.
-            quest.WasComplete = true
-
-            -- Register tooltips synchronously so quest removal cannot invalidate QuestLogCache first.
-            if QuestieQuest:ShouldShowQuestNotes(questId) or QuestieQuest:KeepsUntrackedTurnIn(questId) then
-                QuestieQuest.RegisterObjectiveTooltips(quest)
-            end
-            -- The broadcast reads QuestLogCache, which a quick turn-in can remove before cleanup finishes.
-            Questie:SendMessage("QC_ID_BROADCAST_QUEST_UPDATE", questId)
-
-            -- Only remove the map icons, but keep the tooltips
-            _UnloadQuestFrames(questId, function()
-                if QuestLifecycle.IsCurrentAcceptance(questId, acceptance) and quest.WasComplete
-                    and QuestLogCache.TryGetQuest(questId) then
-                    QuestieQuest:AddFinisher(quest)
-                    _UpdateOptionalTravelHints(quest)
-                end
-            end)
+            _ShowFinisher(quest)
         elseif isComplete == -1 then
             -- Failed quests should be shown as available again
             Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest:UpdateQuest] Quest has: Failed!")
@@ -587,12 +600,20 @@ function QuestieQuest:UpdateQuest(questId)
             local hasQuestLogObjectives = questLogObjectives and next(questLogObjectives) ~= nil
             local sourceItemMissing = quest and not hasQuestLogObjectives and quest.sourceItemId > 0 and QuestieQuest:CheckQuestSourceItem(questId) == false
 
-            if quest and (quest.WasComplete or sourceItemMissing) then
+            -- Item quests can reach their required counts before the client sets the completion flag.
+            if hasQuestLogObjectives and quest.Objectives and #quest.Objectives > 0
+                and #quest.Objectives == #questLogObjectives
+                and _CountCompletedObjectives(quest.Objectives) == #quest.Objectives then
+                _ShowFinisher(quest)
+            elseif quest.WasComplete or sourceItemMissing then
                 Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest:UpdateQuest] Quest was once complete or Quest Item(s) were removed. Resetting quest.")
 
                 -- Reset quest objectives and quest flags before asynchronous cleanup.
                 QuestLifecycle.InvalidateQuestWork(questId)
                 quest.Objectives = {}
+                for _, objective in pairs(quest.SpecialObjectives or {}) do
+                    objective.AlreadySpawned = {}
+                end
                 quest.WasComplete = nil
                 quest.isComplete = nil
 
@@ -613,48 +634,12 @@ function QuestieQuest:UpdateQuest(questId)
                     AvailableQuests.CalculateAndDrawAll(nil, true)
                 end)
             else
-                -- Sometimes objective(s) are all complete but the quest doesn't get flagged as "1". So far the only
-                -- quests I've found that does this are quests involving an item(s). Checks all objective(s) and if they
-                -- are all complete, simulate a "Complete Quest" so the quest finisher appears on the map.
-                local allObjectivesComplete = false
-                if quest.Objectives and #quest.Objectives > 0 then
-                    local numCompleteObjectives = _CountCompletedObjectives(quest.Objectives)
-
-                    if numCompleteObjectives == #quest.Objectives then
-                        Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest:UpdateQuest] All Quest Objective(s) are Complete! Manually setting quest to Complete!")
-
-                        -- Update state before starting asynchronous frame cleanup.
-                        quest.WasComplete = true
-                        quest.isComplete = true
-                        allObjectivesComplete = true
-
-                        -- Register tooltips synchronously so quest removal cannot invalidate QuestLogCache first.
-                        if QuestieQuest:ShouldShowQuestNotes(questId) or QuestieQuest:KeepsUntrackedTurnIn(questId) then
-                            QuestieQuest.RegisterObjectiveTooltips(quest)
-                        end
-                        Questie:SendMessage("QC_ID_BROADCAST_QUEST_UPDATE", questId)
-
-                        -- Only remove the map icons, but keep the tooltips
-                        _UnloadQuestFrames(questId, function()
-                            if QuestLifecycle.IsCurrentAcceptance(questId, acceptance) and quest.WasComplete
-                                and QuestLogCache.TryGetQuest(questId) then
-                                QuestieQuest:AddFinisher(quest)
-                                _UpdateOptionalTravelHints(quest)
-                            end
-                        end)
-                    else
-                        Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest:UpdateQuest] Quest Objective Status is: " .. numCompleteObjectives .. ", out of: " .. #quest.Objectives .. ". No updates required.")
-                    end
+                if QuestieQuest:ShouldShowQuestNotes(questId) then
+                    QuestieQuest:UpdateObjectiveNotes(quest)
+                else
+                    QuestieTooltips:RemoveQuest(questId)
                 end
-
-                if not allObjectivesComplete then
-                    if QuestieQuest:ShouldShowQuestNotes(questId) then
-                        QuestieQuest:UpdateObjectiveNotes(quest)
-                    else
-                        QuestieTooltips:RemoveQuest(questId)
-                    end
-                    Questie:SendMessage("QC_ID_BROADCAST_QUEST_UPDATE", questId)
-                end
+                Questie:SendMessage("QC_ID_BROADCAST_QUEST_UPDATE", questId)
             end
         end
     end
@@ -845,9 +830,7 @@ function QuestieQuest:GetAllQuestIds()
         end
     end
 
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 
     -- This function is yieldable and must not be wrapped with hooksecurefunc on Lua 5.1.
     if Questie.db.profile.nameplateEnabled then
@@ -997,19 +980,14 @@ end
 ---@param quest Quest
 function QuestieQuest:UpdateObjectiveNotes(quest)
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieQuest] UpdateObjectiveNotes:", quest.Id)
-    local function updateTracker()
-        QuestieCombatQueue:Queue(function()
-            QuestieTracker:Update()
-        end)
-    end
 
     for objectiveIndex, objective in pairs(quest.Objectives) do
-        _RunPopulateObjective(quest, objectiveIndex, objective, false, updateTracker)
+        _RunPopulateObjective(quest, objectiveIndex, objective, false, QuestieTracker.QueueUpdate)
     end
 
     if next(quest.SpecialObjectives) then
         for _, objective in pairs(quest.SpecialObjectives) do
-            _RunPopulateObjective(quest, 0, objective, true, updateTracker)
+            _RunPopulateObjective(quest, 0, objective, true, QuestieTracker.QueueUpdate)
         end
     end
 end
@@ -1404,6 +1382,14 @@ function QuestieQuest:PopulateObjective(quest, objectiveIndex, objective, blockI
     -- For completed and uncompleted objectives
     _RegisterObjectiveTooltips(objective, quest.Id, blockItemTooltips)
 
+    -- Keep the instruction registered, but let the quest-log objective own the pins.
+    if objective.SharedObjectiveIndex and quest.Objectives[objective.SharedObjectiveIndex] then
+        if next(objective.AlreadySpawned) then
+            _UnloadAlreadySpawnedIcons(objective)
+        end
+        return
+    end
+
     if completed then
         _UnloadAlreadySpawnedIcons(objective)
         if wasCompleted == false then
@@ -1497,10 +1483,10 @@ end
 _UnloadAlreadySpawnedIcons = function(objective)
     for _, spawn in pairs(objective.AlreadySpawned) do
         for _, mapIcon in pairs(spawn.mapRefs) do
-            QuestieFramePool:UnloadFrame(mapIcon)
+            if mapIcon.data == spawn.data then QuestieFramePool:UnloadFrame(mapIcon) end
         end
         for _, minimapIcon in pairs(spawn.minimapRefs) do
-            QuestieFramePool:UnloadFrame(minimapIcon)
+            if minimapIcon.data == spawn.data then QuestieFramePool:UnloadFrame(minimapIcon) end
         end
         spawn.mapRefs = {}
         spawn.minimapRefs = {}
@@ -2174,11 +2160,19 @@ function QuestieQuest:PopulateQuestLogInfo(quest)
         -- Delivery quests can lack the client's completion flag. Missing map
         -- guidance or an unfinished server event does not establish completion.
         -- Verified optional travel hints do not prevent displaying the finisher.
-        quest.isComplete = true
-        AvailableQuests.RemoveQuest(quest.Id, function()
-            QuestieQuest:AddFinisher(quest)
-            _UpdateOptionalTravelHints(quest)
-        end)
+        local acceptance = QuestLifecycle.GetAcceptance(quest.Id)
+        local function RestoreDelivery()
+            if QuestLifecycle.IsCurrentAcceptance(quest.Id, acceptance) and quest.isComplete then
+                QuestieQuest:AddFinisher(quest)
+                _UpdateOptionalTravelHints(quest)
+            end
+        end
+        if quest.isComplete then
+            RestoreDelivery()
+        else
+            quest.isComplete = true
+            AvailableQuests.RemoveQuest(quest.Id, RestoreDelivery)
+        end
     end
 
     return true

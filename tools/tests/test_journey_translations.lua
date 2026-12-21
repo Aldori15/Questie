@@ -98,9 +98,11 @@ end
 
 env.LibStub = function() return {} end
 env.QuestieCompat = {UiMapData = {[5] = {name = "Westfall"}}}
+local dungeonAreaName
 env.QuestieCompat.C_Map = {
     GetAreaInfo = function(id)
         if id == 1 then return "English compatibility name" end
+        if id == 2 then return dungeonAreaName end
         if id == 3 then return "Nom de carte déjà traduit" end
     end,
     GetMapInfo = function(id) if id == 4 then return {name = "Westfall"} end end,
@@ -128,6 +130,15 @@ assert(zones:GetZoneName(2) == l10n("The Deadmines"), "Dungeon names localize")
 assert(zoneDB.GetZoneName(1) == westfall, "Area-only lookup also prefers Questie's translation")
 assert(zoneDB.GetZoneName(7) == l10n("Blackrock Depths"), "Dungeon category names localize")
 assert(zoneDB.GetZoneName(8) == l10n("The Deadmines"), "Alternative dungeon areas resolve")
+local deadmines = l10n("The Deadmines")
+assert(deadmines ~= "The Deadmines", "Dungeon fixture has a French translation")
+assert(zoneDB:GetLocalizedDungeonName(2) == deadmines, "Dungeon names localize when the map API has no name")
+dungeonAreaName = "The Deadmines"
+assert(zoneDB:GetLocalizedDungeonName(8) == deadmines, "English map names localize for alternative dungeon areas")
+dungeonAreaName = "Nom de donjon déjà traduit"
+assert(zoneDB:GetLocalizedDungeonName(2) == dungeonAreaName, "Already localized map dungeon names are preserved")
+assert(zoneDB:GetLocalizedDungeonName(1) == nil, "Non-dungeon areas return no dungeon name")
+dungeonAreaName = "The Deadmines"
 assert(zoneDB.GetZoneName(101, "Unknown Zone") == "Unknown Zone", "Tracker does not reinterpret area IDs")
 assert(zones:GetZoneName(4) == westfall and zones:GetZoneName(5) == westfall, "Known map fallback names localize")
 assert(zones:GetZoneName(6) == l10n("Unknown Zone"), "Unknown zones use the localized fallback")
@@ -137,6 +148,7 @@ assert(browser.Zone(1).title == westfall, "Zone tabs display the translated name
 l10n:SetUILocale("enUS")
 assert(browser.Zone(1).title == "Westfall", "Zone labels follow the selected Questie locale")
 assert(zoneDB.GetZoneName(1) == "Westfall", "Cached area names follow the selected Questie locale")
+assert(zoneDB:GetLocalizedDungeonName(2) == "The Deadmines", "Dungeon names follow the selected Questie locale")
 assert(#warnings == 0, table.concat(warnings, "\n"))
 local count = 0
 for _ in pairs(keys) do count = count + 1 end

@@ -14,18 +14,12 @@ from validate_acore_quest_relations import load_disabled_quest_ids
 
 
 DISABLES_SECTION_START = "-- AzerothCore quests disabled by the final `disables` SQL state."
-DISABLES_SECTION_END = "-- Automatic overrides"
+DISABLES_SECTION_END = "-- Explicit visibility overrides"
 
 BLACKLIST_VALUE_PATTERN = re.compile(
     r"^\s*\[(?P<quest_id>\d+)\]\s*=\s*(?P<value>[^,\r\n]+)",
     re.MULTILINE,
 )
-
-FULL_WOTLK_BLACKLIST_VALUES = {
-    "true",
-    "QuestieCorrections.WOTLK_ONLY",
-    "QuestieCorrections.TBC_AND_WOTLK",
-}
 
 
 def extract_between(text: str, start_marker: str, end_marker: str) -> str:
@@ -40,18 +34,6 @@ def extract_between(text: str, start_marker: str, end_marker: str) -> str:
     return text[start:end]
 
 
-def extract_function_body(text: str, start_marker: str, end_marker: str) -> str:
-    start = text.find(start_marker)
-    if start < 0:
-        raise ValueError(f"Missing function marker: {start_marker}")
-
-    end = text.find(end_marker, start)
-    if end < 0:
-        raise ValueError(f"Missing function marker: {end_marker}")
-
-    return text[start:end]
-
-
 def parse_blacklist_entries(text: str):
     return {
         int(match.group("quest_id")): match.group("value").strip()
@@ -60,7 +42,7 @@ def parse_blacklist_entries(text: str):
 
 
 def is_fully_blacklisted_in_wotlk(value: str) -> bool:
-    return value in FULL_WOTLK_BLACKLIST_VALUES
+    return value == "true"
 
 
 def get_quest_names(acore_source: Path):
@@ -98,7 +80,7 @@ def main() -> int:
     parser.add_argument(
         "--blacklist",
         type=Path,
-        default=Path("Database/Corrections/QuestieQuestBlacklist.lua"),
+        default=Path("Database/Blacklists/QuestieQuestBlacklist.lua"),
         help="Path to QuestieQuestBlacklist.lua",
     )
     parser.add_argument(
@@ -117,33 +99,19 @@ def main() -> int:
         parser.error(f"Questie blacklist file does not exist: {blacklist_path}")
 
     blacklist_text = blacklist_path.read_text(encoding="utf-8")
-    load_body = extract_function_body(
+    load_body = extract_between(
         blacklist_text,
         "function QuestieQuestBlacklist:Load()",
         "QuestieQuestBlacklist.AQWarEffortQuests",
     )
-    auto_start = blacklist_text.find(
-        "function QuestieQuestBlacklist.LoadAutoBlacklistWotlk()"
-    )
-    if auto_start < 0:
-        raise ValueError(
-            "Missing function marker: "
-            "function QuestieQuestBlacklist.LoadAutoBlacklistWotlk()"
-        )
-    auto_body = blacklist_text[auto_start:]
     disables_body = extract_between(
         load_body,
         DISABLES_SECTION_START,
         DISABLES_SECTION_END,
     )
 
-    static_entries = parse_blacklist_entries(load_body)
-    auto_entries = parse_blacklist_entries(auto_body)
+    effective_entries = parse_blacklist_entries(load_body)
     disables_section_entries = parse_blacklist_entries(disables_body)
-
-    effective_entries = dict(static_entries)
-    for quest_id, value in auto_entries.items():
-        effective_entries.setdefault(quest_id, value)
 
     acore_disabled = load_disabled_quest_ids(acore_source)
     section_ids = {

@@ -46,10 +46,6 @@ env.QuestieDB = env.QuestieLoader:ImportModule("QuestieDB")
 env.UnitFactionGroup = function() return "Alliance" end
 env.QuestieProfessions = env.QuestieLoader:ImportModule("QuestieProfessions")
 env.QuestieCorrections = env.QuestieLoader:ImportModule("QuestieCorrections")
-local registry = assert(read("Compat/Compat.lua"):match(
-    "(local correctionsRegistry = {}.-)\nfunction QuestieCompat:ADDON_LOADED"))
-compile(registry, "@Compat/Compat.lua")()
-load("Compat/Corrections.lua")
 local manifest = read("Database/AzerothCore/AzerothCore.xml")
 local count = 0
 for name in manifest:gmatch('<Script file="([^"]+)"') do
@@ -96,36 +92,13 @@ local function run(fn)
         assert(ok, err)
     until coroutine.status(thread) == "dead"
 end
-local function noStatic() error("legacy static correction was applied", 2) end
-local function empty() return {} end
-for _, name in ipairs({"ItemRuntimeCorrections", "NPCRuntimeCorrections",
-    "ObjectRuntimeCorrections", "QuestRuntimeCorrections"}) do
-    local mod = env.QuestieLoader:ImportModule(name)
-    mod.ApplyFactionFixes = empty
-end
--- Runtime helper behavior is covered by test_runtime_corrections.lua.
-modules.QuestRuntimeCorrections.LoadEventTooltipTargets = empty
-for _, name in ipairs({"QuestieQuestBlacklist", "QuestieNPCBlacklist", "QuestieItemBlacklist"}) do
-    local mod = env.QuestieLoader:ImportModule(name)
-    for _, method in ipairs({"Load", "LoadAutomatics", "LoadReverseLinkFixes",
-        "LoadReverseStartQuestFixes"}) do
-        mod[method] = noStatic
-    end
-
-    -- Blacklist Load() methods are runtime initialization,
-    -- not obsolete static database corrections.
-    if name == "QuestieQuestBlacklist"
-        or name == "QuestieNPCBlacklist"
-        or name == "QuestieItemBlacklist" then
-        mod.Load = empty
-    end
-
-    mod.LoadAutoBlacklistWotlk = empty
-end
--- MinimalInit receives blank static blacklist modules and the real Compat
--- callback still contributes intentional true/false Questie blacklist entries.
-env.QuestieCompat.LoadCorrections = noStatic
 load("Database/Corrections/QuestieCorrections.lua")
+for _, kind in ipairs({"Item", "NPC", "Object", "Quest"}) do
+    load("Database/Corrections/" .. kind .. "RuntimeCorrections.lua")
+end
+load("Database/Blacklists/QuestieItemBlacklist.lua")
+load("Database/Blacklists/QuestieNPCBlacklist.lua")
+load("Database/Blacklists/QuestieQuestBlacklist.lua")
 -- Exercise the real pre-compilation startup path. Locale/UI work and waypoint
 -- optimization have separate tests; source loading and corrections remain real.
 modules.Townsfolk = {Initialize = function() end}
@@ -140,6 +113,16 @@ local initialize = compile('local QuestieInit, QuestieCorrections = QuestieLoade
     .. 'local coYield = coroutine.yield\n' .. fullLoader .. '\nreturn loadFullDatabase',
     "@QuestieInit full database loader")()
 run(initialize)
+equal(db.npcData[27575][db.npcKeys.name], "Lord Afrasastrasz", "Wyrmrest commander")
+equal(db.questData[12435][db.questKeys.name], "Report to Lord Afrasastrasz", "Wyrmrest report title")
+equal(db.questData[12435][db.questKeys.objectivesText][1],
+    "Speak with Lord Afrasastrasz at Wyrmrest Temple.", "Wyrmrest report objective")
+equal(db.questData[12372][db.questKeys.objectivesText][1],
+    "Afrasastrasz at Wyrmrest Temple has asked you to slay 3 Azure Dragons, slay 5 Azure Drakes, "
+    .. "and to destabilize the Azure Dragonshrine while riding a Wyrmrest Defender into battle.",
+    "Defending Wyrmrest Temple objective")
+equal(db.questData[24656][db.questKeys.objectives][6][1][1], 71522, "Alliance Pilfering Perfume spell")
+equal(db.questData[24541][db.questKeys.objectives][6][1][1], 71539, "Horde Pilfering Perfume spell")
 equal(db.questData[12541][db.questKeys.parentQuest], 0, "quest zero correction baked into base")
 equal(db.npcData[1][db.npcKeys.maxLevel], 80, "NPC max-level correction baked into base")
 equal(db.itemData[25][db.itemKeys.npcDrops][1], 19994, "item drop baked into base")
@@ -147,16 +130,77 @@ equal(db.objectData[31][db.objectKeys.factionID], 84, "object faction baked into
 for quest, reward in pairs({[2]=250,[6]=150,[7]=250}) do
     equal(db.questData[quest][db.questKeys.reputationReward][1][2], reward, "quest reputation " .. quest)
 end
-equal(env.QuestieCorrections.hiddenQuests[13240], false, "cached/fresh blacklist registration")
+equal(env.QuestieCorrections.hiddenQuests[13240], false, "fresh startup preserves dungeon dailies")
 
 -- Validate runtime lookups against the emitted catalogs, including both faction views.
-local blacklistModule = modules.QuestieQuestBlacklist
-local oldLoad, oldAuto = blacklistModule.Load, blacklistModule.LoadAutoBlacklistWotlk
-load("Database/Corrections/QuestieQuestBlacklist.lua")
-local inactive = blacklistModule:Load()
-for id, hidden in pairs(blacklistModule.LoadAutoBlacklistWotlk()) do inactive[id] = hidden end
-for id, hidden in pairs(env.QuestieCorrections.hiddenQuests) do inactive[id] = hidden end
-blacklistModule.Load, blacklistModule.LoadAutoBlacklistWotlk = oldLoad, oldAuto
+local inactive = env.QuestieCorrections.hiddenQuests
+for id, value in pairs(inactive) do
+    assert(type(value) == "boolean" or value == "HIDE_ON_MAP", "Unexpected quest visibility for " .. id)
+end
+for _, id in ipairs({
+    6131, 7737, 10520, 10560, 10985, 11027, 11195, 11497, 11498, 13372, 13374, 13384, 13662,
+    14079, 14081, 14082, 14083, 14084, 14085, 14086, 14087, 14088, 14089, 14203, 14351,
+}) do
+    assert(db.questData[id] and not inactive[id], "AzerothCore quest incorrectly hidden: " .. id)
+end
+equal(inactive[25444], true, "Zalazane event hidden by default")
+equal(inactive[25199], true, "Gnomeregan event hidden by default")
+equal(inactive[3861], "HIDE_ON_MAP", "CLUCK! remains searchable")
+equal(inactive[13440], true, "Midsummer quest hidden outside event")
+equal(inactive[11517], true, "Sun's Reach phase controls Nasuun")
+equal(inactive[9319], true, "disabled Midsummer quest remains hidden")
+load("Database/Events/QuestieEventQuests.lua")
+load("Database/Events/QuestieEvent.lua")
+local event = modules.QuestieEvent
+local registrations = event.GetServerQuestRegistrations()
+local registered = {}
+for _, row in ipairs(event.eventQuests) do
+    local id = row[2]
+    assert(not registered[id], "duplicate event quest " .. id)
+    registered[id] = true
+    equal(inactive[id], true, "event quest hidden by default " .. id)
+    equal(registrations[id].name, row[1], "calendar and server event match " .. id)
+    local starters = db.questData[id][db.questKeys.startedBy]
+    assert(starters and next(starters), "event quest has no starter " .. id)
+end
+for _, id in ipairs({9319, 9322, 9323, 9367, 9368, 9386, 9388, 9389, 8767, 8862, 8863, 8864, 8865,
+        8876, 8877, 8878, 8879, 8880, 8881, 8882, 11321, 11392, 11401, 11413, 11419, 11528,
+        11558, 11883, 11976, 12306, 13203}) do
+    equal(inactive[id], true, "unavailable seasonal quest stays hidden " .. id)
+    equal(registrations[id], nil, "event cannot reactivate unavailable quest " .. id)
+end
+equal(registrations[8788].eventId, 52, "Winter Veil gifts")
+equal(registrations[13966].eventId, 52, "Wrath gift")
+equal(registrations[8860].eventId, 6, "New Year celebrations")
+equal(registrations[12286].name, "Hallow's End", "Candy Bucket follows its object spawn")
+equal(registrations[13952].name, "Day of the Dead", "The Grateful Dead follows its starter spawn")
+
+local midsummer = {}
+for id, registration in pairs(registrations) do
+    if registration.name == "Midsummer" then midsummer[id] = true end
+end
+event.SetServerQuestStates(midsummer)
+equal(event:IsEventActiveForQuest(13440), true, "Midsummer opens Desecrate this Fire!")
+equal(event:IsEventQuest(9319), false, "disabled quest stays out of Journey event lists")
+equal(inactive[9319], true, "Midsummer cannot override the server disable")
+event.SetServerQuestStates({})
+equal(inactive[13440], true, "clearing the server restores default visibility")
+
+local itemRules = env.QuestieCorrections.questItemBlacklist
+for _, id in ipairs({1179, 3927, 8932}) do
+    equal(itemRules[id], "vendors", "vendor-only item " .. id)
+    assert(db.itemData[id][db.itemKeys.vendors][1], "missing vendor for " .. id)
+end
+equal(itemRules[2589], true, "linen cloth drops remain hidden")
+equal(itemRules[20879], true, "Idol of Life drops remain hidden")
+equal(itemRules[20889], nil, "Qiraji Regal Drape boss drops")
+equal(itemRules[16705], nil, "Dreadmist Wraps boss drops")
+local npcRules = env.QuestieCorrections.questNPCBlacklist
+for _, id in ipairs({8001, 17544, 21155}) do
+    equal(npcRules[id], true, "unavailable NPC " .. id)
+end
+equal(npcRules[15799], nil, "Classic-only restriction does not apply to Eazel")
+
 local catalogs = {monster = db.npcData, object = db.objectData, item = db.itemData}
 local function reference(kind, id, label)
     if not id or id == 0 then return end
@@ -317,7 +361,10 @@ load("Modules/Quest/IsleOfQuelDanas.lua")
 local isle = modules.IsleOfQuelDanas
 local profile = env.Questie.db.profile
 profile.isleOfQuelDanasPhase = isle.MAX_ISLE_OF_QUEL_DANAS_PHASES
+inactive[7737] = true
 env.QuestieCorrections:MinimalInit()
+equal(env.QuestieCorrections.hiddenQuests[7737], nil, "reinitialization resets runtime quest visibility")
+equal(env.QuestieCorrections.hiddenQuests[13240], false, "reinitialization preserves dungeon dailies")
 verifyHandle()
 equal(env.QuestieCorrections.hiddenQuests[11496], nil, "final phase does not add a permanent blacklist entry")
 equal(isle.GetHiddenQuests()[11496], true, "final phase hides Sanctum Wards")

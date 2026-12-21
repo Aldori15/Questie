@@ -25,8 +25,6 @@ local TrackerQuestItemButtons = QuestieLoader:ImportModule("TrackerQuestItemButt
 -------------------------
 ---@type QuestieMap
 local QuestieMap = QuestieLoader:ImportModule("QuestieMap")
----@type QuestieCombatQueue
-local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 ---@type QuestieLib
 local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 local TrackerData = QuestieLoader:ImportModule("TrackerData")
@@ -121,9 +119,7 @@ local function ToggleAllQuestsInZone(expandZone)
         end
     end
 
-    QuestieCombatQueue:Queue(function()
-        QuestieTracker:Update()
-    end)
+    QuestieTracker.QueueUpdate()
 end
 
 ---@param questFrame Frame
@@ -232,9 +228,7 @@ function TrackerLinePool.Initialize(questFrame)
                     self:RefreshTimedQuestUpdater()
                     timeElapsed = 0
 
-                    QuestieCombatQueue:Queue(function()
-                        QuestieTracker:Update(true)
-                    end)
+                    QuestieTracker.QueueUpdate("force")
                     return
                 end
             end
@@ -360,9 +354,7 @@ function TrackerLinePool.Initialize(questFrame)
                         Questie.db.char.collapsedZones[self.zoneId] = true
                     end
 
-                    QuestieCombatQueue:Queue(function()
-                        QuestieTracker:Update()
-                    end)
+                    QuestieTracker.QueueUpdate()
                 end
             end
         end)
@@ -501,9 +493,7 @@ function TrackerLinePool.Initialize(questFrame)
                     Questie.db.char.minAllQuestsInZone[self.zoneId][self.questId] = true
                 end
             end
-            QuestieCombatQueue:Queue(function()
-                QuestieTracker:Update()
-            end)
+            QuestieTracker.QueueUpdate()
         end)
 
         if Questie.db.profile.trackerFadeMinMaxButtons then
@@ -559,8 +549,6 @@ function TrackerLinePool.Initialize(questFrame)
             coYield()
         end
     end
-
-    TrackerQuestItemButtons.Initialize()
 end
 
 function TrackerLinePool.ResetLinesForChange()

@@ -48,8 +48,9 @@ end
 ---Explicit UI/settings updates bypass this optimization; countdown seconds do not affect layout.
 ---@param quests table<QuestId, Quest> @The already refreshed display records, shared with quest ordering.
 ---@param zoneMatches table<QuestId, boolean>?
+---@param logIndices table<QuestId, number>?
 ---@return number
-function TrackerData.GetLayoutRevision(quests, zoneMatches)
+function TrackerData.GetLayoutRevision(quests, zoneMatches, logIndices)
     for id, quest in pairs(quests) do
         local complete = quest:IsComplete()
         local items, usableWhenComplete = TrackerUtils:GetQuestItemButtonState(quest, complete)
@@ -57,7 +58,7 @@ function TrackerData.GetLayoutRevision(quests, zoneMatches)
         AppendSignature(parts, quest.NativeOnly, quest.name, quest.level, quest.zoneName, quest.zoneOrSort,
             complete, quest.isComplete, quest.isDaily, quest.objectivesLoaded,
             not quest.NativeOnly and QuestieLib:GetQuestTypeSuffix(id) or "",
-            TrackerUtils:GetCompletionText(quest), table.concat(items, ","), usableWhenComplete,
+            TrackerUtils:GetCompletionText(quest, logIndices and logIndices[id]), table.concat(items, ","), usableWhenComplete,
             zoneMatches and zoneMatches[id])
         local cached = QuestLogCache.questLog_DO_NOT_MODIFY[id]
         AppendObjectives(parts, quest.Objectives, cached and cached.objectives)
@@ -132,7 +133,8 @@ end
 
 ---Merge database-backed map objects with native-only tracker records.
 ---Enumerate beyond the visible count to include quests under collapsed headers.
-function TrackerData.Refresh()
+---@param logIndices table<QuestId, number>? Indices for this refresh only.
+function TrackerData.Refresh(logIndices)
     local quests, present, headers, precedingHeader = {}, {}, {}, nil
     local mappedQuests = QuestiePlayer.currentQuestlog
     local visibleEntries = GetNumQuestLogEntries()
@@ -147,6 +149,7 @@ function TrackerData.Refresh()
             if sortKey then headers[sortKey] = title end
         elseif id and id > 0 then
             present[id] = true
+            if logIndices then logIndices[id] = index end
             if not QuestieDB.HasQuestData(id) or id == nativePreviewQuestId then
                 local header = precedingHeader
                 if index > visibleEntries then

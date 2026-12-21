@@ -1,4 +1,5 @@
 local JourneyList = QuestieLoader:CreateModule("JourneyList")
+local Browser = QuestieLoader:ImportModule("JourneyBrowser")
 local EntityData = QuestieLoader:ImportModule("JourneyEntityData")
 local SearchResults = QuestieLoader:ImportModule("QuestieSearchResults")
 local l10n = QuestieLoader:ImportModule("l10n")
@@ -76,8 +77,10 @@ function JourneyList.Create(parent, onClick)
         local leftInset = (data.icon and 28 or 6) + (data.indent or 0)
         local titleWidth = math.max(0, width - leftInset - rightInset)
         local note = data.note
-        if not note and data.searchResult and EntityData.ShowId(data.kind) then
-            note = EntityData.IdLabel(data.kind) .. l10n(": ") .. data.id
+        local idLabel
+        if data.searchResult and EntityData.ShowId(data.kind) then
+            idLabel = EntityData.IdLabel(data.kind) .. l10n(": ") .. data.id
+            note = note and (note .. "  " .. idLabel) or idLabel
         end
         row.text:SetText(data.text)
         row.note:SetText(note or "")
@@ -87,6 +90,10 @@ function JourneyList.Create(parent, onClick)
         if note then
             local noteWidth = math.ceil(QuestieCompat.GetUnboundedStringWidth(row.note))
             local freeWidth = titleWidth - math.ceil(QuestieCompat.GetUnboundedStringWidth(row.text)) - NOTE_GAP
+            if idLabel and noteWidth > freeWidth and data.note then
+                row.note:SetText(data.note)
+                noteWidth = math.ceil(QuestieCompat.GetUnboundedStringWidth(row.note))
+            end
             local shownWidth = math.min(noteWidth, freeWidth)
             if shownWidth > 0 and (shownWidth == noteWidth or (data.note and shownWidth >= MIN_NOTE_WIDTH)) then
                 row.note:SetWidth(shownWidth)
@@ -144,6 +151,7 @@ function JourneyList.Create(parent, onClick)
                 row.icon:SetTexCoord(unpack(data.iconCoords or defaultIconCoords))
                 local width = list:GetWidth() - (limit > 0 and 29 or 8)
                 local rightInset = UpdateCompletion(row, data.completion, width)
+                if data.searchResult and data.kind == "quest" then data.note = Browser.QuestSearchNote(data.id) end
                 LayoutText(row, data, width, rightInset)
                 if data.header then
                     row.text:SetTextColor(1, 0.79, 0.23)
@@ -160,6 +168,15 @@ function JourneyList.Create(parent, onClick)
             end
         end
         for index = count + 1, #frames do frames[index]:Hide() end
+        if list.onRowsChanged then list.onRowsChanged() end
+    end
+
+    function list:GetVisibleRow(key)
+        for _, row in ipairs(frames) do
+            if row:IsShown() and row.data and (not key or row.data.key == key) then
+                return row
+            end
+        end
     end
 
     function list:SetRows(newRows, selectedKey, scroll)

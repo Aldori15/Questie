@@ -4,7 +4,6 @@ local _QuestieJourney = QuestieJourney.private
 ---@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
 local QuestieTracker = QuestieLoader:ImportModule("QuestieTracker")
-local QuestieCombatQueue = QuestieLoader:ImportModule("QuestieCombatQueue")
 local OptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
 
 local AceGUI = LibStub("AceGUI-3.0")
@@ -182,7 +181,7 @@ StaticPopupDialogs["QUESTIE_JOURNEY_IMPORT_CONFIRM"] = {
         _pendingJourneyImport = nil
         QuestieJourney:RefreshCompletionView()
         if Questie.db.profile.trackerQuestSort == "latest" then
-            QuestieCombatQueue:Queue(function() QuestieTracker:Update(true) end)
+            QuestieTracker.QueueUpdate("force")
         end
         QuestieJourney:HideCharacterBrowserFrame()
         Questie:Print(l10n("Journey imported. Open the My Journey tab to see the changes."))

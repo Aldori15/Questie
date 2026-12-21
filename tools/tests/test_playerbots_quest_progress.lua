@@ -17,7 +17,8 @@ local function module(name)
 end
 QuestieLoader = {CreateModule=function(_, name) return module(name) end,
                  ImportModule=function(_, name) return module(name) end}
-QuestieCompat = {HBD={}}
+local pvp = false
+QuestieCompat = {HBD={}, IsInPvPInstance=function() return pvp end}
 Questie = {db={profile={}}}
 DEFAULT_CHAT_FRAME = {AddMessage=function(_, message) printed[#printed+1] = message end}
 function GetTime() return now end
@@ -436,18 +437,52 @@ assert(not entry("Healbot"), "snapshot-only bridge did not clean departed bot")
 comms:ResetAll(); loadAddon()
 receive("CAPS_BEGIN"); receive("CAPS~INVENTORY_OPEN_V1"); receive("CAPS_END")
 local beforeUnsupported = #sent
+roster = {}
+frame.OnEvent(frame, "PARTY_MEMBERS_CHANGED")
 advance(31)
+roster = {"Human"}
+frame.OnEvent(frame, "PARTY_MEMBERS_CHANGED")
 assert(#sent == beforeUnsupported, "unsupported bridge was probed again")
 
 -- Without any bridge answer, HELLO is retried only a few times.
 local beforeSilent = #sent
 comms:ResetAll(); loadAddon()
-for _=1,5 do advance(31) end
-local hellos = 0
-for i=beforeSilent+1,#sent do
-    if sent[i].message == "HELLO~1" then hellos = hellos + 1 end
+for i=1,120 do
+    advance(1)
+    frame.OnEvent(frame, "PARTY_MEMBERS_CHANGED")
+    frame.OnEvent(frame, "RAID_ROSTER_UPDATE")
+    assert(#sent - beforeSilent == math.min(4, 1 + math.floor(i / 30)), "roster event bypassed discovery limits")
 end
-assert(hellos == 4, "realm without a bridge kept receiving HELLO probes")
+raidRoster = {"Owner", "Human", "Tankbot"}
+frame.OnEvent(frame, "RAID_ROSTER_UPDATE")
+assert(#sent == beforeSilent + 4, "raid conversion restarted discovery")
+raidRoster, roster = nil, {}
+frame.OnEvent(frame, "PARTY_MEMBERS_CHANGED")
+roster = {"Human"}
+frame.OnEvent(frame, "PARTY_MEMBERS_CHANGED")
+assert(#sent == beforeSilent + 5 and sent[#sent].channel == "PARTY", "new group did not restart discovery")
+advance(4)
+roster = {}
+frame.OnEvent(frame, "PARTY_MEMBERS_CHANGED")
+roster = {"Human"}
+frame.OnEvent(frame, "PARTY_MEMBERS_CHANGED")
+assert(#sent == beforeSilent + 5, "rejoining bypassed the cooldown")
+advance(26)
+assert(#sent == beforeSilent + 6, "deferred discovery did not resume")
+
+-- Loading inside PvP defers discovery without using the normal retry budget.
+local beforePvP = #sent
+pvp = true
+raidRoster = {"Owner", "Human"}
+loadAddon()
+for i=1,120 do
+    advance(1)
+    frame.OnEvent(frame, "RAID_ROSTER_UPDATE")
+end
+assert(#sent == beforePvP)
+pvp = false
+for i=1,5 do advance(31) end
+assert(#sent == beforePvP + 4, "discovery did not resume with full retry budget")
 
 -- Party and raid discovery use the same connected roster as departure cleanup.
 comms:ResetAll()
@@ -460,7 +495,12 @@ for i=beforeRaid+2,#sent do assert(sent[i].channel == "RAID") end
 progress("Tankbot",raidTank,5)
 assert(entry("Tankbot").fulfilled == 5)
 local beforeReconnect = #sent
+pvp = true
 connected.Healbot = true
+frame.OnEvent(frame, "RAID_ROSTER_UPDATE")
+advance(2)
+assert(#sent == beforeReconnect, "active bridge requested progress in PvP")
+pvp = false
 advance(2)
 assert(#sent == beforeReconnect + 1 and sent[#sent].message:find("~Healbot~", 1, true),
     "reconnected raid member was not requested")

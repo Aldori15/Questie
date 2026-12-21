@@ -68,7 +68,6 @@ local function setup()
     }
     modules.QuestieEvent = {
         GetServerQuestRegistrations = function() return {} end,
-        IsQuestVisibleForExpansion = function() return true end,
         IsServerQuestActive = function(id) return states[id] end,
         SetServerQuestStates = function(value)
             local changed = false
@@ -238,7 +237,7 @@ local function availabilitySetup(s, drawStarters)
             if name == "Questiedbcharhidden" then debug.setupvalue(fn, i, env.Questie.db.char.hidden) end
         end
     end
-    modules.QuestieEvent.IsEventQuestInCurrentExpansion = function() return false end
+    modules.QuestieEvent.IsEventQuest = function() return false end
     modules.QuestieQuestBlacklist.AQWarEffortQuests = {}
     modules.QuestieQuestBlacklist.SunsReachQuests = {}
     modules.QuestieLib.GetEffectiveQuestLevel = function() return 80, 1, 0 end
@@ -789,10 +788,18 @@ end
 
 do
     local state = setup()
+    state.reply({"E:23:374:0:1", "E:71:375:0:0", "E:4:374:1:0", "E:5:375:1:1", "E:3:376:1:0"}, "EVENTS,HEARTBEAT")
+    equal(state.gate(7905), true, "Elwynn announcer available during setup")
+    equal(state.gate(7926), false, "Mulgore announcer leaves when the Faire opens")
+    tests = tests + 1
+end
+
+do
+    local state = setup()
     local registrations, calls = {}, {}
-    for id = 100001, 100100 do registrations[id] = {name = "Midsummer", expansion = 1} end
-    for id = 100101, 100120 do registrations[id] = {name = "Winter Veil", expansion = 1} end
-    for id = 100121, 100140 do registrations[id] = {name = "Lunar Festival", expansion = 1} end
+    for id = 100001, 100100 do registrations[id] = {name = "Midsummer"} end
+    for id = 100101, 100120 do registrations[id] = {name = "Winter Veil"} end
+    for id = 100121, 100140 do registrations[id] = {name = "Lunar Festival"} end
     state.modules.QuestieEvent.GetServerQuestRegistrations = function() return registrations end
     local holidayActive = state.server.IsHolidayActive
     state.server.IsHolidayActive = function(self, id)
@@ -831,6 +838,63 @@ do
     equal(state.gate(100001), nil, "capability removal clears memoized active holiday result")
     equal(state.gate(100101), nil, "capability removal clears memoized inactive holiday result")
     equal(calls[141], 1, "capability removal caches unknown only within its refresh")
+    tests = tests + 1
+end
+
+do
+    local state = setup()
+    local registrations = {
+        [8827] = {name = "Winter Veil"},
+        [8828] = {name = "Winter Veil"},
+        [8744] = {name = "Winter Veil", startDate = "25/12", endDate = "2/1", eventId = 52},
+        [8860] = {name = "Winter Veil", startDate = "31/12", endDate = "1/1", eventId = 6},
+        [100001] = {name = "Winter Veil", startDate = "25/12", endDate = "2/1"},
+    }
+
+    state.modules.QuestieEvent.GetServerQuestRegistrations = function() return registrations end
+
+    -- Winter Veil before Christmas.
+    state.reply({"E:2:141:1:1", "E:52:0:0:0", "E:6:0:0:0"}, "EVENTS,HEARTBEAT")
+    equal(state.gate(8827), true, "Winter's Presents is active")
+    equal(state.gate(8828), true, "Winter's Presents is active")
+    equal(state.gate(8744), false, "gifts remain inactive before Christmas")
+    equal(state.gate(8860), false, "New Year remains inactive")
+    equal(state.gate(100001), nil, "custom dates retain calendar fallback")
+
+    -- Christmas gifts become available.
+    state.reply({"E:2:141:1:1", "E:52:0:0:1", "E:6:0:0:0"}, "EVENTS,HEARTBEAT")
+    equal(state.gate(8744), true, "Christmas event enables gifts")
+    equal(state.gate(8860), false, "Christmas does not enable New Year")
+
+    -- New Year begins.
+    state.reply({"E:2:141:1:1", "E:52:0:0:1", "E:6:0:0:1"}, "EVENTS,HEARTBEAT")
+    equal(state.gate(8860), true, "New Year event enables its quests")
+
+    -- New Year ends while Winter Veil remains active.
+    state.reply({"E:2:141:1:1", "E:52:0:0:1", "E:6:0:0:0"}, "EVENTS,HEARTBEAT")
+    equal(state.gate(8860), false, "New Year ending removes its quests")
+
+    -- All holiday events end.
+    state.reply({"E:2:141:1:0", "E:52:0:0:0", "E:6:0:0:0"}, "EVENTS,HEARTBEAT")
+    equal(state.gate(8827), false, "Winter Veil ending removes quests")
+    equal(state.gate(8828), false, "Winter Veil ending removes quests")
+    equal(state.gate(8744), false, "Christmas gifts are inactive")
+    equal(state.gate(8860), false, "New Year is inactive")
+    equal(state.gate(100001), false, "inactive holiday restricts custom dates")
+
+    -- Specific event metadata is unavailable.
+    state.reply({"E:2:141:1:1"}, "EVENTS,HEARTBEAT")
+    equal(state.gate(8827), true, "parent holiday remains active")
+    equal(state.gate(8744), nil, "unknown gift event retains fallback")
+    equal(state.gate(8860), nil, "unknown New Year event retains fallback")
+
+    -- Loss of server authority restores calendar fallback.
+    state.reply({}, "HEARTBEAT")
+
+    for id in pairs(registrations) do
+        equal(state.gate(id), nil, "bridge loss restores calendar fallback")
+    end
+
     tests = tests + 1
 end
 
@@ -1452,7 +1516,7 @@ env.unpack = table.unpack
 env.Questie.Colorize = function(_, text) return text end
 assert(loadfile("Localization/l10n.lua", "t", env))()
 assert(loadfile("Localization/Translations/ServerProgress.lua", "t", env))()
-assert(loadfile("Database/Corrections/QuestieQuestBlacklist.lua", "t", env))()
+assert(loadfile("Database/Blacklists/QuestieQuestBlacklist.lua", "t", env))()
 modules.QuestieJourneyUtils = {GetZoneName = function(_, id) return "Zone " .. id end}
 assert(loadfile("Modules/Network/QuestieServerProgress.lua", "t", env))()
 local progress = modules.QuestieServerProgress
@@ -1618,6 +1682,27 @@ tests = tests + 1
 
 do
     local s = setup()
+    local env, event = s.env, s.modules.QuestieEvent
+    env.QuestieCompat.C_DateAndTime = {GetCurrentCalendarTime = function() return {month = 2, monthDay = 10} end}
+    env.strsplit = function(_, value) return value:match("(%d+)/(%d+)") end
+    env.Questie.db.profile.announceWorldEvents = false
+    event.private = {}
+    assert(loadfile("Database/Events/QuestieEventQuests.lua", "t", env))()
+    assert(loadfile("Database/Events/QuestieEvent.lua", "t", env))()
+    event.eventQuests = {}
+    env.date = function() return "26" end
+    event:Load(false)
+    equal(event.private.announcedEvents["Lunar Festival"], nil, "year-specific dates override the default")
+    env.date = function() return "29" end
+    event:Load(true)
+    equal(event.eventQuests, nil, "final calendar pass releases registration rows")
+    equal(event.GetServerQuestRegistrations()[8788].eventId, 52, "server metadata survives calendar cleanup")
+    equal(event.private.announcedEvents["Lunar Festival"], true, "unlisted year retains the calendar fallback")
+    tests = tests + 1
+end
+
+do
+    local s = setup()
     local env, event, db = s.env, s.modules.QuestieEvent, s.modules.QuestieDB
     env.QuestieCompat.C_DateAndTime = {GetCurrentCalendarTime = function() return {month = 12, monthDay = 20} end}
     env.date = function() return "26" end
@@ -1625,7 +1710,8 @@ do
     env.CalendarGetHolidayInfo = function() return "Feast of Winter Veil", "", "" end
     s.modules.l10n = setmetatable({}, {__call = function(_, value) return value end})
     event.private = {}
-    assert(loadfile("Database/Corrections/QuestieEvent.lua", "t", env))()
+    assert(loadfile("Database/Events/QuestieEventQuests.lua", "t", env))()
+    assert(loadfile("Database/Events/QuestieEvent.lua", "t", env))()
     event.eventQuests = {}
     db.seasonalVendorEvents = {[13418] = {2}, [14844] = {3, 4, 5}}
     db.npcKeys = {spawns = 7, waypoints = 8}
@@ -1653,7 +1739,8 @@ do
     local event = s.modules.QuestieEvent
     local corrections = s.modules.QuestieCorrections
     event.private = {}
-    assert(loadfile("Database/Corrections/QuestieEvent.lua", "t", s.env))()
+    assert(loadfile("Database/Events/QuestieEventQuests.lua", "t", s.env))()
+    assert(loadfile("Database/Events/QuestieEvent.lua", "t", s.env))()
     local ids = {25444, 25445, 25446, 25461, 25470, 25480, 25495}
     for _, id in ipairs(ids) do db.questData[id] = true end
     db.questData[999] = true
@@ -1681,7 +1768,7 @@ do
     for _, id in ipairs(ids) do
         equal(event.IsServerQuestActive(id), true, "active non-holiday gate " .. id)
         equal(event.activeQuests[id], nil, "activation does not bypass ordinary level filters " .. id)
-        equal(event:IsEventQuestInCurrentExpansion(id), false, "not classified as a seasonal quest " .. id)
+        equal(event:IsEventQuest(id), false, "not classified as a seasonal quest " .. id)
     end
     calculate()
     equal(drawn[25444], true, "event start restores eligible starter")

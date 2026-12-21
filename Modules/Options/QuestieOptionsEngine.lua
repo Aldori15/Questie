@@ -48,7 +48,12 @@ local function RegisterLazyDropdown()
         end
         local function prepareMenu()
             if not widget.open and not widget.questieMenuBuilt then
-                setList(widget, widget.list, widget.questieListOrder, widget.questieItemType)
+                local order = widget.questieListOrder
+                local option = widget:GetUserData("option")
+                if not order and option and type(option.sorting) == "table" then
+                    order = option.sorting
+                end
+                setList(widget, widget.list, order, widget.questieItemType)
                 widget.questieMenuBuilt = true
             end
             if AceConfigDialog.tooltip then AceConfigDialog.tooltip:Hide() end

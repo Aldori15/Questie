@@ -48,35 +48,63 @@ local function _GetValidQuestFrame(questId, frameList, frameName)
     return nil
 end
 
-local function _ShowQuestIcons(frames, restored)
+local function _ForEachQuestFrameList(visit, frames, restored)
+    if frames then
+        for questId, frameList in pairs(frames) do
+            visit(questId, frameList, restored)
+        end
+        return
+    end
+
+    -- The registry can change while a full refresh yields. Only snapshot the IDs.
+    local questIds = {}
+    for questId in pairs(QuestieMap.questIdFrames) do
+        questIds[#questIds + 1] = questId
+    end
+    for i, questId in ipairs(questIds) do
+        local frameList = QuestieMap.questIdFrames[questId]
+        if frameList then visit(questId, frameList, restored) end
+        if i % TICKS_PER_YIELD == 0 and coRunning() then coYield() end
+    end
+end
+
+local function _UpdateQuestIconFade(icon)
+    local data = icon.data
+    if data.Type ~= "complete" and (data.QuestData.FadeIcons or (data.ObjectiveData and data.ObjectiveData.FadeIcons)) then
+        icon:FadeOut()
+    else
+        icon:FadeIn()
+    end
+end
+
+local function _ShowQuestIcons(questId, frameList, restored)
     local trackerHiddenQuests = Questie.db.char.TrackerHiddenQuests
-    local yieldCount = 0
-    for questId, frameList in pairs(frames or QuestieMap.questIdFrames) do
-        if (not trackerHiddenQuests) or (not trackerHiddenQuests[questId]) then -- Skip quests which are completely hidden from the Tracker menu
-            for _, frameName in pairs(frameList) do -- this may seem a bit expensive, but its actually really fast due to the order things are checked
-                ---@type IconFrame
-                local icon = _GetValidQuestFrame(questId, frameList, frameName)
-                if icon then
-                    local objectiveString = tostring(questId) .. " " .. tostring(icon.data.ObjectiveIndex)
-                    if (not Questie.db.char.TrackerHiddenObjectives) or (not Questie.db.char.TrackerHiddenObjectives[objectiveString]) then
-                        if icon.hidden and (not icon:ShouldBeHidden()) then
-                            icon:FakeShow()
-                            if restored then restored[#restored + 1] = icon end
-                        end
-                        if (icon.data.QuestData.FadeIcons or (icon.data.ObjectiveData and icon.data.ObjectiveData.FadeIcons)) and icon.data.Type ~= "complete" then
-                            icon:FadeOut()
-                        else
-                            icon:FadeIn()
-                        end
+    if (not trackerHiddenQuests) or (not trackerHiddenQuests[questId]) then
+        for _, frameName in pairs(frameList) do
+            ---@type IconFrame
+            local icon = _GetValidQuestFrame(questId, frameList, frameName)
+            if icon then
+                local objectiveString = tostring(questId) .. " " .. tostring(icon.data.ObjectiveIndex)
+                if (not Questie.db.char.TrackerHiddenObjectives) or (not Questie.db.char.TrackerHiddenObjectives[objectiveString]) then
+                    if icon.hidden and (not icon:ShouldBeHidden()) then
+                        icon:FakeShow()
+                        if restored then restored[#restored + 1] = icon end
                     end
+                    _UpdateQuestIconFade(icon)
                 end
             end
         end
+    end
+end
 
-        yieldCount = yieldCount + 1
-        if yieldCount >= TICKS_PER_YIELD and coRunning() then
-            yieldCount = 0
-            coYield()
+local function _HideQuestIcons(questId, frameList)
+    for _, frameName in pairs(frameList) do
+        local icon = _GetValidQuestFrame(questId, frameList, frameName)
+        if icon and (not icon.hidden) and icon:ShouldBeHidden() then
+            icon:FakeHide()
+        end
+        if icon then
+            _UpdateQuestIconFade(icon)
         end
     end
 end
@@ -106,50 +134,25 @@ function MapIconVisibility.ShowManualIcons()
     end
 end
 
-local function _HideQuestIcons(frames)
-    local yieldCount = 0
-    for questId, frameList in pairs(frames or QuestieMap.questIdFrames) do
-        for _, frameName in pairs(frameList) do -- this may seem a bit expensive, but its actually really fast due to the order things are checked
-            local icon = _GetValidQuestFrame(questId, frameList, frameName)
-            if icon and (not icon.hidden) and icon:ShouldBeHidden() then -- check for function to make sure its a frame
-                -- Hides Objective Icons
-                icon:FakeHide()
-            end
-            if icon then
-                if (icon.data.QuestData.FadeIcons or (icon.data.ObjectiveData and icon.data.ObjectiveData.FadeIcons)) and icon.data.Type ~= "complete" then
-                    icon:FadeOut()
-                else
-                    icon:FadeIn()
-                end
-            end
-        end
-
-        yieldCount = yieldCount + 1
-        if yieldCount >= TICKS_PER_YIELD and coRunning() then
-            yieldCount = 0
-            coYield()
-        end
-    end
-end
-
 --- Shows all quest icons asynchronously.
 function MapIconVisibility.ShowQuestIcons()
     assert(coRunning(), "ShowQuestIcons must be called from a coroutine")
-    _ShowQuestIcons()
+    _ForEachQuestFrameList(_ShowQuestIcons)
 end
 
 --- Hides all quest icons asynchronously.
 function MapIconVisibility.HideQuestIcons()
     assert(coRunning(), "HideQuestIcons must be called from a coroutine")
-    _HideQuestIcons()
+    _ForEachQuestFrameList(_HideQuestIcons)
 end
 
 function MapIconVisibility.RefreshQuestPins(questId)
-    local frames = {[questId] = QuestieMap.questIdFrames[questId]}
+    local frameList = QuestieMap.questIdFrames[questId]
+    if not frameList then return end
     if Questie.db.char.hidden[questId] then
-        _HideQuestIcons(frames)
+        _HideQuestIcons(questId, frameList)
     else
-        _ShowQuestIcons(frames)
+        _ShowQuestIcons(questId, frameList)
     end
 end
 
@@ -189,8 +192,8 @@ function MapIconVisibility.RefreshQuestIconVisibility(previousFocus)
             end
         end
         local restored = frames and {}
-        _HideQuestIcons(frames)
-        _ShowQuestIcons(frames, restored)
+        _ForEachQuestFrameList(_HideQuestIcons, frames)
+        _ForEachQuestFrameList(_ShowQuestIcons, frames, restored)
         if restored and #restored > 0 then
             QuestieCompat.HBDPins:RefreshRestoredPins(restored)
         end

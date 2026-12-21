@@ -101,6 +101,12 @@ require an unambiguous map projection.
 Teleporting, ambiguous, or unverified transport geometry remains unmapped.
 Explicit quest-bound escort paths are excluded from ordinary NPC patrol lines.
 
+For multi-floor instances, keep matching AzerothCore `Data/vmaps` files
+beside `Data/dbc`. NPC and object generation read the instance trees, tiles
+and WMO models. Each matching group uses its own WDM elevation rules.
+Groups must agree on a single floor with a matching client map rectangle.
+Missing or ambiguous geometry falls back to the existing map resolver.
+
 ```powershell
 Invoke-QuestiePython tools/generate_acore_npc_base.py generate `
     --acore-source $acoreSource `
@@ -128,6 +134,37 @@ area triggers, and proximity events. Interactions use existing NPC or object
 locations when a fixed endpoint is unsuitable. Reviewed complex scripts require
 matching behavior fingerprints; changed or ambiguous cases remain in guide
 coverage without copying legacy coordinates. Eligibility calculations are unchanged.
+
+The generator reads `WorldMapArea.dbc` beside `AreaGroup.dbc`. It uses the
+map and zone from that file to place single-point outdoor event POIs for quests
+without another guide or standard objective. For a diamond-shaped event area,
+it can use the exported position of a single quest credit NPC inside the area.
+Reviewed scripted events use the summon, movement destination or event starter
+only when it falls inside the event boundary. Alterac Valley quests 7141 and
+7142 use their single event POIs on map 30. Without a matching world map
+entry, the point stays unresolved. The report records skipped POIs under
+`guideCoverage.eventPois.omissions`. The Living Flare event uses the
+Hellfire Peninsula trigger from the creature export and checks the SmartAI
+and spell chain before adding the Fel Spark hint.
+
+Optional travel hints include reviewed vehicle summons, quest portals and the two
+quest-specific departures in `npc_taxi.cpp`. Temporary portals point to the NPC
+who opens them. Inspect `guideCoverage.extra.flights` for the departure NPC or
+object, spell evidence and any changed source bindings.
+
+`acore_quest_routes.py` checks additional departures, quest item sites,
+scripted encounters and PvP capture locations. Capture markers show possible
+sites regardless of live ownership. Waygates use the departure area trigger and
+check its teleport against the opposite gate. Only the Darkweb Victim spawn
+with the Kurzel summon script receives a marker.
+
+Run `python -B tools/report_quest_guide_history.py` with `QUESTIE_TEST_LUA`
+configured and PR #166 in local Git history to compare the pre-merge, merge
+and working databases. It writes `tools/reports/quest-guide-audit.json` and
+does not regenerate databases. The comparison checks for event coordinates,
+hint slots and referenced entities across both factions and phases 1 and 9.
+It does not establish coordinate equivalence or prove that a different guide
+covers the same quest stage.
 
 ```powershell
 Invoke-QuestiePython tools/generate_acore_quest_base.py generate `

@@ -103,10 +103,11 @@ local options = loader:ImportModule("QuestieOptions")
 local initialize = options.Initialize
 -- Follow the TOC order for the tabs involved in this refactor.
 loadModule("Modules/Options/AdvancedTab/QuestieOptionsAdvanced.lua")
+loadModule("Modules/Options/AutoTab/QuestieOptionsAuto.lua")
 loadModule("Modules/Options/GeneralTab/QuestieOptionsGeneral.lua")
 loadModule("Modules/Options/IconsTab/QuestieOptionsIcons.lua")
 loadModule("Modules/Options/NameplateTab/QuestieOptionsNameplate.lua")
-for _, tab in ipairs({"map", "tracker", "auto"}) do
+for _, tab in ipairs({"map", "tracker"}) do
     options.tabs[tab] = {Initialize = function() return {type = "group", args = {}} end}
 end
 local initialization = coroutine.create(function() options:Initialize() end)
@@ -120,11 +121,27 @@ equal(env.QuestieConfigFrame, nil, "no legacy settings frame is published")
 equal(next(env.UISpecialFrames), nil, "controller does not register an obsolete Escape frame")
 equal(options.OpenOldConfigWindow, nil, "obsolete settings command method is absent")
 
-local instant = registered.args.general_tab.args.interface_options_group.args.instantQuest
+local interface = registered.args.general_tab.args.interface_options_group.args
+equal(interface.replayJourneyTutorial.width, 1.2, "compact tutorial button in Interface Options")
+local instant = interface.instantQuest
 local nameplate = registered.args.nameplate_tab.args.nameplate_options_group.args.nameplateEnabled
 local unexplored = registered.args.icons_tab.args.map_settings_group.args.hideUnexploredMapIconsToggle
 local advanced = registered.args.advanced_tab.args
 local tests = 1
+do
+    local auto = registered.args.auto_tab.args
+    local npcRules = auto.npcrules_group
+    local dungeon = npcRules.args.npc_dungeonquests
+    equal(npcRules.disabled(), true, "NPC rules depend on Auto Accept")
+    auto.autoaccept.set(nil, true)
+    equal(npcRules.disabled(), false, "NPC rules are available when Auto Accept is enabled")
+    equal(dungeon.disabled, nil, "Dungeon/Raid Quests is editable")
+    equal(dungeon.get(), true, "Dungeon/Raid Quests defaults to enabled")
+    dungeon.set(nil, false)
+    equal(profile.autoAccept.dungeon, false, "Dungeon/Raid Quests saves to the active profile")
+    equal(dungeon.get(), false, "Dungeon/Raid Quests reads the saved value")
+    tests = tests + 1
+end
 do
     local journeyRefreshes, trackerRefreshes = 0, 0
     loader:ImportModule("QuestieJourney").RefreshDisplay = function() journeyRefreshes = journeyRefreshes + 1 end
@@ -255,4 +272,80 @@ equal(#messages, 1, "removed settings command reports invalid input")
 assert(messages[1]:find("Invalid command", 1, true), "removed settings command follows normal invalid-command handling")
 equal(env.QuestieConfigFrame, nil, "slash commands never allocate the obsolete settings frame")
 tests = tests + 1
+do
+    local combat, poi, checked, enabled, queued, hints = false, nil, nil, nil, nil, 0
+    local buttons = {}
+    env.GetCVar = function(name) assert(name == "questPOI"); return poi end
+    env.SetCVar = function(name, value) assert(name == "questPOI"); poi = value end
+    env.InCombatLockdown = function() return combat end
+    env.WorldMapQuestShowObjectives = {SetChecked = function(_, value) checked = value end}
+    env.Questie.SetIcons, quest.SmoothReset = noop, noop
+    loader:ImportModule("QuestieIconVisibility").SetBoth = function(_, kind, value)
+        assert(kind == "objective")
+        enabled = value
+    end
+    loader:ImportModule("QuestieCombatQueue").Queue = function(_, callback) queued = callback end
+    loader:ImportModule("JourneyHints").Initialize = function() hints = hints + 1 end
+    loader:ImportModule("QuestieLib").AddonPath = ""
+    local engine = loader:ImportModule("QuestieOptionsEngine")
+    engine.StyleActionButton = function(_, action) action.frame.styled = true end
+    engine.SetActionButtonSelected = function(_, action, value) action.frame.selected = value end
+    env.UIParent = {GetWidth = function() return 640 end, GetHeight = function() return 480 end}
+    env.CreateFrame = function(kind, name)
+        local f = setmetatable({shown = true}, {__index = function() return noop end})
+        function f:SetScript(event, fn) self[event] = fn end
+        function f:SetSize(w, h) self.w, self.h = w, h end
+        function f:GetWidth() return self.w end
+        function f:GetHeight() return self.h end
+        function f:SetScale(value) self.scale = value end
+        function f:CreateFontString() return {SetPoint = noop, SetText = noop, SetWidth = noop, GetStringHeight = function() return 20 end} end
+        function f:SetNormalTexture(path) self.texture = path end
+        function f:Hide() self.shown = false end
+        function f:Show() self.shown = true end
+        if name then env[name] = f end
+        if kind == "Button" then buttons[#buttons + 1] = f end
+        return f
+    end
+    loadModule("Modules/Tutorial/ChooseObjectiveType.lua")
+    loadModule("Modules/Tutorial/Tutorial.lua")
+    local tutorial = loader:ImportModule("Tutorial")
+    tutorial.Initialize()
+    assert(#buttons == 0 and hints == 1, "no chooser without questPOI")
+    poi, combat = "0", true
+    tutorial.Initialize()
+    assert(queued and #buttons == 0 and hints == 1, "defer both tutorials during combat")
+    combat = false
+    queued()
+    local frame = env.QuestieTutorialChooseObjectiveType
+    assert(frame.scale < 1 and #buttons == 6 and hints == 2)
+    combat = true
+    frame:OnEvent("PLAYER_REGEN_DISABLED")
+    buttons[2].OnClick()
+    assert(not frame.shown and not env.Questie.db.global.tutorialObjectiveTypeChosen)
+    combat = false
+    frame:OnEvent("PLAYER_REGEN_ENABLED")
+    assert(frame.shown)
+    for i, theme in ipairs({"questie", "pfquest", "blizzard"}) do
+        local button, preview = buttons[i * 2 - 1], buttons[i * 2]
+        assert(button.styled and preview.texture:match("%.blp$"))
+        preview.OnEnter()
+        assert(button.selected)
+        preview.OnLeave()
+        assert(not button.selected)
+        for _, target in ipairs({button, preview}) do
+            frame:Show()
+            env.Questie.db.global.tutorialObjectiveTypeChosen = nil
+            poi = theme == "blizzard" and "0" or "1"
+            target.OnClick()
+            assert(not frame.shown and env.Questie.db.global.tutorialObjectiveTypeChosen)
+            equal(profile.iconTheme, theme, "selected preset")
+            equal(checked, theme == "blizzard", "map checkbox")
+            equal(poi, checked and "1" or "0", "objective CVar")
+            equal(enabled, not checked, "Questie objective visibility")
+        end
+    end
+    tutorial.Initialize()
+    assert(#buttons == 6 and not frame.shown and hints == 3)
+    tests = tests + 1
+end
 print("3.3.5 options regression tests passed (" .. tests .. " groups)")

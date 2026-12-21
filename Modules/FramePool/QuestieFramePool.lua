@@ -74,6 +74,7 @@ function QuestieFramePool:GetFrame()
     end
 
     _ReinitFrame(frame)
+    frame._generation = (frame._generation or 0) + 1
 
     usedFrames[frame.frameId] = frame
     return frame

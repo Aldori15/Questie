@@ -34,8 +34,6 @@ for location, zone in ipairs({215, 12, 3519}) do
 end
 modules.ZoneDB = {zoneIDs = setmetatable({ELWYNN_FOREST = 12, MULGORE = 215, TEROKKAR_FOREST = 3519},
     {__index = function(_, key) return key end})}
-modules.QuestieCorrections = {itemObjectiveFirst = {}, killCreditObjectiveFirst = {},
-    questTooltipHints = {}, objectiveTooltipHints = {}, triggerEndTooltipTargets = {}}
 local function loadFile(path)
     local source = read(path)
     local func
@@ -46,24 +44,19 @@ local function loadFile(path)
     end
     func()
 end
+loadFile("Database/Corrections/QuestieCorrections.lua")
 for _, kind in ipairs({"Item", "NPC", "Object", "Quest"}) do
     loadFile("Database/Corrections/" .. kind .. "RuntimeCorrections.lua")
 end
-local function apply(kind)
-    local result, calls = {}, 0
-    if kind == "Quest" then
-        modules.QuestRuntimeCorrections:LoadEventTooltipTargets()
-    end
-    modules[kind .. "RuntimeCorrections"]:ApplyFactionFixes(result, function(target, incoming)
-        calls = calls + 1
-        for id, fields in pairs(incoming) do
-            target[id] = target[id] or {}
-            for key, value in pairs(fields) do target[id][key] = value end
-        end
-    end)
-    assert(calls == (kind == "Quest" and 1 or kind == "Object" and 3 or 2), kind .. " faction application should be consolidated")
-    assert(next(result), kind .. " faction overrides missing")
-    return result
+for _, kind in ipairs({"Item", "NPC", "Quest"}) do
+    modules["Questie" .. kind .. "Blacklist"].Load = function() return {} end
+end
+local function apply()
+    local db = modules.QuestieDB
+    db.itemDataOverrides, db.npcDataOverrides = {}, {}
+    db.objectDataOverrides, db.questDataOverrides = {}, {}
+    modules.QuestieCorrections:MinimalInit()
+    return db.itemDataOverrides, db.npcDataOverrides, db.objectDataOverrides, db.questDataOverrides
 end
 for _, current in ipairs({"Alliance", "Horde"}) do
     faction = current
@@ -78,10 +71,8 @@ for _, current in ipairs({"Alliance", "Horde"}) do
     modules.QuestieDB.questFactionSelections = {[1947] = {startedBy = {{900001}}}}
     modules.QuestieDB.itemFactionSelections = {[25911] = {objectDrops = {current == "Horde" and 182936 or 182799}}}
     if current == "Horde" then modules.QuestieDB.questFactionSelections[3741] = {reputationReward = {}} end
-    local items = apply("Item")
-    local npcs = apply("NPC")
-    local objects = apply("Object")
-    local quests = apply("Quest")
+    local items, npcs, objects, quests = apply()
+    assert(items[20810].npcDrops[1] == (current == "Horde" and 15612 or 15440))
     assert(modules.QuestieCorrections.triggerEndTooltipTargets == modules.QuestieDB.questEventTooltipTargets,
         "verified event actors were discarded because no map coordinates were supplied")
     assert(items[49698].npcDrops[1] == (current == "Horde" and 36669 or 36670))
@@ -131,28 +122,26 @@ for _, current in ipairs({"Alliance", "Horde"}) do
     if current == "Horde" then assert(next(quests[3741].reputationReward) == nil) end
     assert(quests[6681] == nil, "handwritten letter distributors returned")
     npcs[5676].zoneID = -1
-    assert(apply("NPC")[5676].zoneID ~= -1, "runtime tables leaked between initializations")
+    assert(modules.QuestieDB.npcFactionGeometry[5676].zoneID ~= -1, "runtime tables leaked between initializations")
 end
 local eventTargets = modules.QuestieDB.questEventTooltipTargets
 modules.QuestieDB.questEventTooltipTargets = {[999] = {{"monster", 900001}}}
-apply("Quest")
+apply()
 assert(modules.QuestieCorrections.triggerEndTooltipTargets[999][1][2] == 900001
     and modules.QuestieCorrections.triggerEndTooltipTargets[155] == nil,
     "event actor registrations leaked between generated views")
 modules.QuestieDB.questEventTooltipTargets = nil
-apply("Quest")
+apply()
 assert(next(modules.QuestieCorrections.triggerEndTooltipTargets) == nil, "absent event metadata retained stale actors")
 modules.QuestieDB.questEventTooltipTargets = eventTargets
-apply("Quest")
+apply()
 modules.QuestieDB.questFactionSelections = nil
-local ok, failure = pcall(apply, "Quest")
+local ok, failure = pcall(apply)
 assert(not ok and tostring(failure):find("regenerate acoreQuestDB.lua", 1, true), "missing generated selections went unnoticed")
 modules.QuestieDB.scriptedSpawnSources = nil
-ok, failure = pcall(apply, "NPC")
+ok, failure = pcall(apply)
 assert(not ok and tostring(failure):find("regenerate acoreNpcDB.lua", 1, true), "missing scripted spawn sources went unnoticed")
 local helpers = modules.QuestieCorrections
-assert(helpers.itemObjectiveFirst[503] and helpers.itemObjectiveFirst[5088])
-assert(helpers.killCreditObjectiveFirst[10503] and helpers.killCreditObjectiveFirst[24507])
 assert(helpers.triggerEndTooltipTargets[155][1][1] == "monster"
     and helpers.triggerEndTooltipTargets[155][1][2] == 467
     and helpers.triggerEndTooltipTargets[8149][1][1] == "object"
@@ -170,14 +159,6 @@ for _, location in ipairs({1, 2, 3}) do
     assert(point[1] == expected, "Darkmoon location changed")
 end
 -- Exercise the actual initializer's availability inference in isolation.
-local initialize = assert(read("Database/Corrections/QuestieCorrections.lua"):match(
-    "(function QuestieCorrections:Initialize.-)\nlocal WAYPOINT_MIN_DISTANCE"))
-initialize = 'local QuestieDB = QuestieLoader:ImportModule("QuestieDB")\n'
-    .. 'local QuestieCorrections = QuestieLoader:ImportModule("QuestieCorrections")\n' .. initialize
-local initializeChunk
-if setfenv then initializeChunk = setfenv(assert(loadstring(initialize)), env)
-else initializeChunk = assert(load(initialize, "Initialize", "t", env)) end
-initializeChunk()
 modules.QuestieCorrections.MinimalInit = function() end
 modules.QuestieDB.raceKeys.ALL_ALLIANCE = 1101
 modules.QuestieDB.raceKeys.ALL_HORDE = 690
@@ -193,12 +174,28 @@ modules.QuestieDB.questData = {
     [8] = {startedBy = {nil, {100}}, requiredRaces = 0},
     [9] = {startedBy = {{1}}, finishedBy = {nil, {100}}, requiredRaces = 0},
     [10] = {startedBy = {{1, 99}}, requiredRaces = 0},
+    [11] = {finishedBy = {{1}}, requiredRaces = 0, requiredItemConditions = {42}},
+    [12] = {startedBy = {{1, 2}}, requiredRaces = 0, requiredItemConditions = {}},
 }
 modules.QuestieCorrections:Initialize()
 local quests = modules.QuestieDB.questData
 assert(quests[1].requiredRaces == 1101 and quests[7].requiredRaces == 690)
 assert(quests[6].requiredRaces == 77, "AC's explicit race mask was replaced")
-for _, id in ipairs({2, 3, 4, 5, 8, 9, 10}) do
+for _, id in ipairs({2, 3, 4, 5, 8, 9, 10, 11, 12}) do
     assert(quests[id].requiredRaces == 0, "Uncertain endpoints became a race restriction: " .. id)
 end
+local indexed = modules.QuestieDB.requiredItemConditionQuestIds
+assert(indexed[11] and not indexed[12], "Required item condition index is incorrect")
+
+loadFile("Modules/Libs/RamerDouglasPeucker.lua")
+local paths = {
+    [12] = {{1, 1}, {2, 1}, {4, 1}},
+    STORMWIND_CITY = {{{1, 1}, {4, 1}}, {{8, 8}}},
+}
+modules.QuestieDB.npcData = {[1] = {waypoints = paths}}
+modules.QuestieCorrections:PreCompile()
+local optimized = modules.QuestieDB.npcData[1].waypoints
+assert(#optimized[12][1] == 3 and optimized[12][1][2][1] == 2.5, "Flat path subdivision changed")
+assert(#optimized.STORMWIND_CITY[1] == 5 and optimized.STORMWIND_CITY[1][2][1] == 1.75)
+assert(optimized.STORMWIND_CITY[2][1][1] == 8, "Separate path lost its position")
 print("Runtime correction consolidation tests passed")

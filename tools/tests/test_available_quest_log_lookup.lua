@@ -50,7 +50,7 @@ modules.ZoneDB = {zoneIDs = {ICECROWN = 210}, GetDungeons = function() return {}
 modules.QuestieServer = {GetQuestAvailabilityState = function() return nil end,
     GetStateControlledQuests = function() return nil end}
 modules.QuestieCorrections = {hiddenQuests = {}}
-modules.QuestieEvent = {IsEventQuestInCurrentExpansion = function() return false end}
+modules.QuestieEvent = {IsEventQuest = function() return false end}
 modules.DailyQuests = {ShouldBeHidden = function() return false end, IsAtDailyQuestLimit = function() return false end}
 modules.IsleOfQuelDanas = {GetHiddenQuests = function() return {} end}
 modules.QuestieQuestBlacklist = {AQWarEffortQuests = {}, ScourgeInvasionQuests = {}, SunsReachQuests = {}}

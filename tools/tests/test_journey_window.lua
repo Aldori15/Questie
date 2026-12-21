@@ -33,6 +33,13 @@ env.GameTooltip = {GetOwner = noop}
 
 local methods = {}
 function methods:SetScript(key, callback) self.scripts[key] = callback end
+function methods:HookScript(key, callback)
+    local original = self.scripts[key]
+    self.scripts[key] = function(...)
+        if original then original(...) end
+        callback(...)
+    end
+end
 function methods:GetScript(key) return self.scripts[key] end
 function methods:Fire(key, ...) if self.scripts[key] then self.scripts[key](self, ...) end end
 function methods:GetParent() return self.parent end
@@ -92,6 +99,7 @@ end
 setmetatable(module(nil, "l10n"), {__call = function(_, key, ...) return key:format(...) end})
 modules.l10n.translations = {["Elwynn Forest"] = {enUS = true}, Westfall = {enUS = true}}
 modules.l10n.zoneLookup = {[0] = {[12] = "Elwynn Forest", [40] = "Westfall"}}
+modules.l10n.questCategoryLookup = {[-161] = "Mage"}
 module(nil, "QuestieOptions").HideFrame = noop
 module(nil, "QuestieOptionsEngine").StyleActionButton = function(_, action) action.frame.styled = true end
 modules.QuestieOptionsEngine.SetActionButtonSelected = function(_, action, selected) action.frame.selected = selected end
@@ -105,7 +113,9 @@ db.IsRaidQuest = function(id)
     assert(env.QuestieCompat.QuestTag[id], "raid browser only checks tagged quests")
     return env.QuestieCompat.QuestTag[id] == 62
 end
-db.QueryQuestSingle = function(id) return ({[60] = "Kobold Candles", [9] = "The Killing Fields", [160] = "Other quest",
+db.QueryQuestSingle = function(id, key)
+    if key == "zoneOrSort" then return ({[60] = 12, [9] = 40, [160] = 0, [1860] = -161, [999] = -9999})[id] end
+    return ({[60] = "Kobold Candles", [9] = "The Killing Fields", [160] = "Other quest",
     [117] = "Thunderbrew Lager", [6281] = "Continue to Stormwind"})[id] end
 db.GetQuest = function(id) return {Id = id} end
 db.IsComplete = function() return 0 end
@@ -122,7 +132,7 @@ modules.JourneyEntityData.Color = function() return 1, 1, 1 end
 
 assert(loadfile("Modules/Map/InstanceLocations.lua", "t", env))()
 assert(loadfile("Database/Zones/zoneDB.lua", "t", env))()
-for _, file in ipairs({"QuestieJourney", "QuestieJourneyUtils", "JourneyBrowser", "JourneyList", "JourneyWindow"}) do
+for _, file in ipairs({"QuestieJourney", "QuestieJourneyUtils", "JourneyBrowser", "JourneyList", "JourneyHints", "JourneyWindow"}) do
     assert(loadfile("Modules/Journey/" .. file .. ".lua", "t", env))()
 end
 do
@@ -164,12 +174,69 @@ do
     list:Fire("OnSizeChanged")
     equal(row.note:GetText(), "", "the Journey ID setting controls the row label")
     env.Questie.db.profile.showJourneyObjectID = true
+
+    local results = {}
+    for _, id in ipairs({1860, 9, 60, 160, 999}) do
+        results[#results + 1] = {kind = "quest", id = id, text = "Quest", searchResult = true}
+    end
+    list:SetSize(400, 125)
+    list:SetRows(results)
+    equal(results[1].note, "Mage", "class sort resolves to a category")
+    equal(results[2].note, "Westfall", "positive area resolves to a zone")
+    equal(results[3].note, "1/2", "progress takes priority over the zone")
+    equal(results[4].note, nil, "zero has no location")
+    equal(results[5].note, nil, "unknown sort has no location")
+    equal(row.note:GetText(), "Mage  Quest ID: 1860", "category and ID share a wide row")
+    list:SetWidth(110)
+    list:Fire("OnSizeChanged")
+    equal(row.note:GetText(), "Mage", "narrow rows drop the ID as a whole")
+end
+do
+    db.ItemPointers = {[11] = true, [12] = true}
+    db.QueryItemSingle = function(id) return id == 11 and "Localized item" or "" end
+    env.GetItemInfo = function(id)
+        assert(id == 12, "valid database names skip the client lookup")
+        return "Client item"
+    end
+    for _, query in ipairs({"12", "client item", "localized item"}) do
+        local items
+        modules.JourneyBrowser.Search(query, noop, function(kind, matches)
+            if kind == "item" then items = matches end
+        end)
+        equal(items[1].text, query == "localized item" and "Localized item" or "Client item", "item search uses displayed names")
+    end
+    db.ItemPointers, db.QueryItemSingle, env.GetItemInfo = {}, nil, nil
 end
 local journey = modules.QuestieJourney
 journey.zoneMap = {[12] = {[60] = true}, [40] = {[9] = true, [117] = true, [6281] = true}}
-journey.zones = {[1] = {[12] = "Elwynn Forest", [40] = "Westfall"},
-    [5] = {[206] = "Utgarde Keep", [4812] = "Icecrown Citadel"}}
-journey.continents = {[1] = "Eastern Kingdoms", [6] = "Battlegrounds", [7] = "Mage", [8] = "Professions", [9] = "Events"}
+journey.continents = {[1] = "Eastern Kingdoms", [2] = "Kalimdor", [6] = "Battlegrounds", [7] = "Mage", [8] = "Professions", [9] = "Events"}
+do
+    assert(loadfile("Localization/lookups/lookupZones.lua", "t", env))()
+    local instances = modules.l10n.zoneCategoryLookup[5]
+    local raids = {1977, 2717, 3607, 3805, 3836, 3923, 4603, 4722, 4812}
+    local zones = modules.ZoneDB
+    local rebuild, relevant = zones.RebuildZonesWithQuests, zones.GetRelevantZones
+    zones.RebuildZonesWithQuests = function() return journey.zoneMap end
+    local includeRaids = true
+    zones.GetRelevantZones = function()
+        local group = {[206] = instances[206]}
+        if includeRaids then
+            for _, id in ipairs(raids) do group[id] = assert(instances[id]) end
+        end
+        return {[1] = {[12] = "Elwynn Forest", [40] = "Westfall"}, [5] = group}
+    end
+    journey:RefreshQuestZoneData()
+    for _, id in ipairs(raids) do
+        equal(journey.zones[10][id], instances[id], "Wrath raid belongs to Raids")
+        equal(journey.zones[5][id], nil, "raid removed from Dungeons")
+    end
+    includeRaids = false
+    journey:RefreshQuestZoneData()
+    equal(journey.continents[10], nil, "empty raid directory disappears after refresh")
+    includeRaids = true
+    journey:RefreshQuestZoneData()
+    zones.RebuildZonesWithQuests, zones.GetRelevantZones = rebuild, relevant
+end
 journey.private.questsByZone.CategorizeQuests = function(_, ids)
     local group = {value = "a", text = "Available Quests", children = {}}
     local repeatable = {value = "r", text = "Repeatable Quests", children = {}}
@@ -184,7 +251,15 @@ journey.private.GetEntryText = function(_, entry) return entry.Title end
 
 do
     local entries = {}
-    for _, row in ipairs(modules.JourneyBrowser.Build({kind = "overview"}, {}, noop)) do entries[row.key] = row end
+    local order = {}
+    for _, row in ipairs(modules.JourneyBrowser.Build({kind = "overview"}, {}, noop)) do
+        entries[row.key] = row
+        if row.source.kind == "group" then order[#order + 1] = row.source.id end
+    end
+    equal(table.concat(order, ","), "2,1,5,6,10,7,8,9", "overview groups follow map order")
+    equal(entries["group:5"].text, "Dungeons", "dungeons have a separate directory")
+    equal(entries["group:10"].text, "Raids", "raids have a separate directory")
+    equal(entries["group:10"].art, modules.JourneyBrowser.Art("raid"), "raid directory artwork")
     local icons = modules.QuestieLib.AddonPath .. "Icons\\"
     equal(entries["recommended:0"].icon, icons .. "available.blp", "available quests use the quest marker")
     equal(entries["all:0"].icon, icons .. "QuestBook.blp", "all quests use the quest book")
@@ -198,11 +273,12 @@ end
 
 do
     local entries = {}
-    local zoneNames = module(nil, "l10n")
-    assert(loadfile("Localization/lookups/lookupZones.lua", "t", env))()
-    journey.zones[5][2717] = assert(zoneNames.zoneCategoryLookup[5][2717], "Molten Core is in the instance directory")
     for _, row in ipairs(modules.JourneyBrowser.Build({kind = "group", id = 5}, {}, noop)) do entries[row.key] = row end
     equal(entries["zone:206"].art, modules.JourneyBrowser.Art("dungeon"), "Utgarde Keep uses dungeon art")
+    equal(entries["zone:4812"], nil, "Icecrown Citadel is absent from the dungeon list")
+    entries = {}
+    for _, row in ipairs(modules.JourneyBrowser.Build({kind = "group", id = 10}, {}, noop)) do entries[row.key] = row end
+    equal(entries["zone:206"], nil, "Utgarde Keep is absent from the raid list")
     equal(entries["zone:4812"].art, modules.JourneyBrowser.Art("raid"), "Icecrown Citadel uses raid art")
     equal(entries["zone:2717"].art, modules.JourneyBrowser.Art("raid"), "Molten Core uses raid art")
 end
@@ -365,6 +441,7 @@ env.Questie.db.char.journey = {{Title = "A note", Timestamp = 100, Event = "Note
 journey:OpenTab("journey")
 drain(window)
 assert(FindRow("entry:1"), "saved history appears in the history tab")
+equal(FindRow("entry:1").data.icon, "Interface\\Icons\\INV_Misc_Note_03", "manual notes use note artwork")
 
 local categorized = 0
 local categorize = journey.private.questsByZone.CategorizeQuests
@@ -393,6 +470,8 @@ do
     db.IsDailyQuest = function(id) return id == 118 end
     db.IsWeeklyQuest, db.IsMonthlyQuest = noop, noop
     journey.zoneMap[40][60] = true
+    journey.zoneMap[206] = {[60] = true}
+    journey.zoneMap[4812] = {[9] = true, [6281] = true}
     env.Questie.db.char.complete = {[60] = true, [117] = true, [118] = true}
     journey.private.questsByZone.CategorizeQuests = function(_, ids, forSummary)
         local groups = {
@@ -428,6 +507,8 @@ do
     FinishCount()
     equal(FindRow("group:1").completionBar.text.text, "1/3", "group counts shared quests once and excludes unobtainable quests")
     equal(FindRow("all:0").completionBar.text.text, "1/3", "global total counts a shared quest once")
+    equal(FindRow("group:5").completionBar.text.text, "1/1", "dungeons count only dungeon quests")
+    equal(FindRow("group:10").completionBar.text.text, "0/2", "raid locations count quests independently of raid tags")
     equal(FindRow("raid:0").completionBar.text.text, "0/1", "raid tally counts only eligible raid quests")
     equal(FindRow("recommended:0").data.completion, nil, "available quests does not have a completion bar")
 
@@ -455,4 +536,127 @@ end
 journey:HideJourneyWindow()
 equal(window:IsShown(), false, "Journey closes through its normal entry point")
 equal(window:GetScript("OnUpdate"), nil, "closing removes the background job")
+do
+    local hints, hint = modules.JourneyHints, modules.TutorialHint
+    local global = env.Questie.db.global
+    local minimap, map, choice = create("Button"), create("Button"), create("Frame")
+    env.QuestieTutorialChooseObjectiveType = choice
+    env.Questie.minimapConfigIcon = {GetMinimapButton = function() return minimap end}
+    env.Questie.WorldMap = {Button = map}
+    methods.IsVisible = methods.IsShown
+    function methods:UnregisterAllEvents() self.event = nil end
+    local shown, accept, skip
+    function hint.Hide() shown, accept, skip = nil, nil, nil end
+    function hint.Show(anchor, text, side, gotIt, dismiss)
+        assert(anchor:IsVisible() and text and not env.combat)
+        shown, accept, skip = anchor, gotIt, dismiss
+        return true
+    end
+    map:Hide()
+    global.journeyHint = "entry"
+    hints.Initialize()
+    local events = native[#native]
+    assert(not shown, "objective selection takes priority")
+    choice:Hide()
+    equal(shown, minimap, "minimap entry")
+    minimap:Hide()
+    assert(not shown)
+    map:Show()
+    equal(shown, map, "world map fallback")
+    skip()
+    map:Hide()
+    minimap:Show()
+    hints.Initialize()
+    assert(not shown and global.journeyHint == "done" and not events.event)
+
+    hints.Replay()
+    equal(shown, minimap, "replay after skip")
+    accept()
+    drain(window)
+    equal(shown, FindButton("Quests"), "zone step")
+    shown:Fire("OnClick")
+    equal(shown, search, "search step")
+    window:Hide()
+    assert(not shown and global.journeyHint == "search")
+    journey:Show()
+    equal(shown, search, "resume on reopening")
+    search:Fire("OnEditFocusGained")
+    equal(shown, FindButton("+"), "search focus advances")
+    shown:Fire("OnClick")
+    drain(window)
+    equal(global.journeyHint, "categories", "overview opened")
+    equal(shown, assert(FindRow("group:5")), "point at the Dungeons row")
+    local list = scroll:GetParent()
+    local height = list:GetHeight()
+    list:SetHeight(175)
+    list:Fire("OnSizeChanged")
+    scroll:SetValue(1)
+    equal(shown, assert(FindRow("group:5")), "follow the category when its row changes")
+    scroll:SetValue(99)
+    assert(not shown, "never point at a recycled row after Dungeons scrolls out")
+    scroll:SetValue(0)
+    list:SetHeight(height)
+    list:Fire("OnSizeChanged")
+    equal(shown, assert(FindRow("group:5")), "restore the category hint on scrolling back")
+    shown:Fire("OnClick")
+    drain(window)
+    equal(global.journeyHint, "dungeon", "dungeons opened")
+    equal(shown, assert(FindRow("zone:206")), "point at the first dungeon row")
+    shown:Fire("OnClick")
+    drain(window)
+    equal(shown, FindButton("My Journey"), "dungeon selected")
+    shown:Fire("OnClick")
+    equal(shown, FindButton("Questie Options"), "history opened")
+    modules.QuestieOptions.OpenConfigWindow = noop
+    shown:Fire("OnClick")
+    assert(not shown and global.journeyHint == "done" and not events.event)
+    hints.Replay()
+    journey:OpenZone()
+    env.combat = true
+    hint.Hide()
+    events:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+    assert(not shown)
+    env.combat = false
+    events:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+    equal(shown, FindButton("Quests"), "resume after combat")
+    accept()
+    accept()
+    accept()
+    drain(window)
+    equal(global.journeyHint, "categories", "Got it opens Overview")
+    accept()
+    drain(window)
+    equal(global.journeyHint, "dungeon", "Got it opens Dungeons")
+    window:Hide()
+    hints.Initialize()
+    journey:OpenZone(12)
+    equal(global.journeyHint, "dungeon", "returning in another zone preserves the dungeon step")
+    equal(shown, FindButton("+"), "resume prompt points to navigation")
+    accept()
+    drain(window)
+    assert(FindRow("zone:206"), "resume restores the dungeon directory")
+    equal(global.journeyHint, "dungeon", "resume does not acknowledge the pending step")
+    accept()
+    accept()
+    accept()
+    assert(not shown and global.journeyHint == "done")
+
+    window:Hide()
+    minimap:Hide()
+    map:Show()
+    local openedMap
+    modules.WorldMapButton.OpenJourney = function()
+        openedMap = true
+        map:Hide()
+        journey:OpenZone(12)
+    end
+    hints.Replay()
+    accept()
+    assert(openedMap and global.journeyHint == "zone")
+    skip()
+    window:Hide()
+    hints.Replay()
+    assert(window:IsShown() and global.journeyHint == "zone", "replay without either map button")
+    skip()
+end
 print("Journey window regressions passed (navigation, combat, pooled rows, search cancellation and saved history)")

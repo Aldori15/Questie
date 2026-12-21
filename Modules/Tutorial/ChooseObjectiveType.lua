@@ -1,84 +1,76 @@
 ---@type Tutorial
 local Tutorial = QuestieLoader:ImportModule("Tutorial")
----@type l10n
 local l10n = QuestieLoader:ImportModule("l10n")
----@type QuestieOptionsUtils
-local QuestieOptionsUtils = QuestieLoader:ImportModule("QuestieOptionsUtils")
----@type QuestieLib
-local QuestieLib = QuestieLoader:ImportModule("QuestieLib");
+local OptionsEngine = QuestieLoader:ImportModule("QuestieOptionsEngine")
+local OptionsUtils = QuestieLoader:ImportModule("QuestieOptionsUtils")
+local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
+
+local function AddChoice(frame, theme, image, text, x)
+    local function Choose()
+        if InCombatLockdown() then return end
+        OptionsUtils.ExecuteTheme(nil, theme)
+        Questie.db.global.tutorialObjectiveTypeChosen = true
+        frame:UnregisterAllEvents()
+        frame:Hide()
+    end
+
+    local button = CreateFrame("Button", nil, frame)
+    button:SetSize(220, 26)
+    button:SetPoint("BOTTOM", x, 18)
+    local label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    label:SetPoint("CENTER")
+    label:SetText(l10n(text))
+    local action = {frame = button}
+    OptionsEngine:StyleActionButton(action)
+    button:SetScript("OnClick", Choose)
+
+    local preview = CreateFrame("Button", nil, frame)
+    preview:SetSize(220, 220)
+    preview:SetPoint("BOTTOM", button, "TOP", 0, 10)
+    preview:SetNormalTexture(QuestieLib.AddonPath .. "Modules\\Tutorial\\" .. image .. ".blp")
+    preview:SetScript("OnClick", Choose)
+    preview:SetScript("OnEnter", function() OptionsEngine:SetActionButtonSelected(action, true) end)
+    preview:SetScript("OnLeave", function() OptionsEngine:SetActionButtonSelected(action, false) end)
+end
 
 ---@return Frame
 function Tutorial.CreateChooseObjectiveTypeFrame()
-    local baseFrame = CreateFrame("Frame", "QuestieTutorialChooseObjectiveType", UIParent, false)
-    baseFrame:SetSize(740, 358)
-    baseFrame:SetPoint("CENTER", 0, 50)
-    baseFrame:SetFrameStrata("HIGH")
-    baseFrame:EnableMouse(true)
-    baseFrame:SetMovable(true)
-    baseFrame:RegisterForDrag("LeftButton")
-    baseFrame:SetScript("OnDragStart", baseFrame.StartMoving)
-    baseFrame:SetScript("OnDragStop", baseFrame.StopMovingOrSizing)
-    baseFrame:SetBackdrop({
-        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+    local frame = CreateFrame("Frame", "QuestieTutorialChooseObjectiveType", UIParent)
+    frame:SetPoint("CENTER")
+    frame:SetFrameStrata("DIALOG")
+    frame:SetClampedToScreen(true)
+    frame:EnableMouse(true)
+    frame:SetMovable(true)
+    frame:RegisterForDrag("LeftButton")
+    frame:SetScript("OnDragStart", frame.StartMoving)
+    frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+    frame:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
         edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true,
         edgeSize = 16,
-        insets = { left = 4, right = 4, top = 4, bottom = 4 },
+        insets = {left = 4, right = 4, top = 4, bottom = 4},
     })
-    baseFrame:SetBackdropColor(0, 0, 0, 1)
-    baseFrame:SetBackdropBorderColor(1, 1, 1, 1)
+    frame:SetBackdropColor(0.07, 0.07, 0.08, 0.98)
+    frame:SetBackdropBorderColor(1, 0.82, 0)
 
-    local titleText = baseFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    titleText:SetText(l10n("Welcome to Questie"))
-    titleText:SetFont("Fonts\\FRIZQT__.TTF", 16)
-    titleText:SetPoint("TOP", 0, -10)
+    local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOP", 0, -18)
+    title:SetText(l10n("Welcome to Questie"))
+    local prompt = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    prompt:SetPoint("TOP", title, "BOTTOM", 0, -10)
+    prompt:SetWidth(700)
+    prompt:SetText(l10n("Click a preview or its button to choose how quest objectives appear on your map."))
+    frame:SetSize(740, 320 + title:GetStringHeight() + prompt:GetStringHeight())
+    frame:SetScale(math.min(1, (UIParent:GetWidth() - 24) / frame:GetWidth(), (UIParent:GetHeight() - 24) / frame:GetHeight()))
 
-    local customText = baseFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    customText:SetText(l10n("With WotLK Phase 4 Blizzard introduced their own quest objective system.\n\nPlease choose the objective style you want to use:"))
-    customText:SetPoint("TOP", 0, -35)
+    AddChoice(frame, "questie", "onlyQuestie", "Questie Objectives", -240)
+    AddChoice(frame, "pfquest", "pfQuest", "pfQuest Objectives", 0)
+    AddChoice(frame, "blizzard", "onlyBlizzard", "Blizzard Objectives", 240)
 
-    local onlyQuestieImage = baseFrame:CreateTexture(nil, "OVERLAY")
-    onlyQuestieImage:SetTexture(QuestieLib.AddonPath.."Modules\\Tutorial\\onlyQuestie.blp")
-    onlyQuestieImage:SetSize(220, 220)
-    onlyQuestieImage:SetPoint("TOPLEFT", 20, -90)
-
-    local pdfQuestImage = baseFrame:CreateTexture(nil, "OVERLAY")
-    pdfQuestImage:SetTexture(QuestieLib.AddonPath.."Modules\\Tutorial\\pfQuest.blp")
-    pdfQuestImage:SetSize(220, 220)
-    pdfQuestImage:SetPoint("TOP", 0, -90)
-
-    local onlyBlizzardImage = baseFrame:CreateTexture(nil, "OVERLAY")
-    onlyBlizzardImage:SetTexture(QuestieLib.AddonPath.."Modules\\Tutorial\\onlyBlizzard.blp")
-    onlyBlizzardImage:SetSize(220, 220)
-    onlyBlizzardImage:SetPoint("TOPRIGHT", -20, -90)
-
-    local acceptOnlyQuestieButton = CreateFrame("Button", nil, baseFrame, "UIPanelButtonTemplate")
-    acceptOnlyQuestieButton:SetText(l10n("Questie Objectives"))
-    acceptOnlyQuestieButton:SetSize(140, 24)
-    acceptOnlyQuestieButton:SetPoint("BOTTOMLEFT", 60, 15)
-    acceptOnlyQuestieButton:SetScript("OnClick", function()
-        Questie.db.global.tutorialObjectiveTypeChosen = true
-        QuestieOptionsUtils.ExecuteTheme(nil, 'questie')
-        baseFrame:Hide()
+    frame:RegisterEvent("PLAYER_REGEN_DISABLED")
+    frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+    frame:SetScript("OnEvent", function(self, event)
+        if event == "PLAYER_REGEN_DISABLED" then self:Hide() else self:Show() end
     end)
-
-    local acceptPfQuestButton = CreateFrame("Button", nil, baseFrame, "UIPanelButtonTemplate")
-    acceptPfQuestButton:SetText(l10n("pfQuest Objectives"))
-    acceptPfQuestButton:SetSize(140, 24)
-    acceptPfQuestButton:SetPoint("BOTTOM", 0, 15)
-    acceptPfQuestButton:SetScript("OnClick", function()
-        Questie.db.global.tutorialObjectiveTypeChosen = true
-        QuestieOptionsUtils.ExecuteTheme(nil, 'pfquest')
-        baseFrame:Hide()
-    end)
-
-    local acceptOnlyBlizzardButton = CreateFrame("Button", nil, baseFrame, "UIPanelButtonTemplate")
-    acceptOnlyBlizzardButton:SetText(l10n("Blizzard Objectives"))
-    acceptOnlyBlizzardButton:SetSize(140, 24)
-    acceptOnlyBlizzardButton:SetPoint("BOTTOMRIGHT", -60, 15)
-    acceptOnlyBlizzardButton:SetScript("OnClick", function()
-        Questie.db.global.tutorialObjectiveTypeChosen = true
-        QuestieOptionsUtils.ExecuteTheme(nil, 'blizzard')
-        baseFrame:Hide()
-    end)
+    return frame
 end

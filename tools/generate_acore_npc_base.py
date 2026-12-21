@@ -724,6 +724,12 @@ def write_stream(stream, records, scripted_spawns=None, runtime_geometry=None):
                      for k, v in runtime_geometry["darkmoon"].items()}) + '\n')
         stream.write('QuestieDB.seasonalVendorEvents = ' + lua_value({"n:" + k: acore_runtime_geometry.typed(v)
                      for k, v in runtime_geometry.get("seasonalVendors", {}).items()}) + '\n')
+        transformations = runtime_geometry.get("npcTransformations", {})
+        for source, targets in transformations.items():
+            names = [records.get(entry, {}).get("s:name") for entry in [int(source), *targets]]
+            if not all(names) or len(set(names)) != len(names):
+                raise ValueError(f"Missing or ambiguous NPC names for transformation {source}")
+        stream.write('QuestieDB.npcTransformations = ' + lua_value(acore_runtime_geometry.typed(transformations)) + '\n')
 
 
 def candidate_size(records, scripted_spawns=None, runtime_geometry=None):

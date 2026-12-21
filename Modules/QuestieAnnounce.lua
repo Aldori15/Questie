@@ -16,20 +16,18 @@ local Sounds = QuestieLoader:ImportModule("Sounds")
 --- COMPATIBILITY ---
 local IsInGroup = QuestieCompat.IsInGroup
 local IsInRaid = QuestieCompat.IsInRaid
-local LE_PARTY_CATEGORY_INSTANCE = QuestieCompat.LE_PARTY_CATEGORY_INSTANCE
 local C_Timer = QuestieCompat.C_Timer
 
 local strfind = string.find
 
 local itemCache = {} -- cache data since this happens on item looted it could happen a lot with auto loot
 
-local alreadySentBandaid = {} -- TODO: rewrite the entire thing its a lost cause
+local handledMessages = {}
 
 -- === Below code borrowed from ShutUp to implement Questie logo swapping for chat messages ===
 
 -- Compatibility: 2.5.5+ uses ChatFrameUtil.AddMessageEventFilter/RemoveMessageEventFilter instead of ChatFrame_AddMessageEventFilter/RemoveMessageEventFilter
 local ChatFrameAddMessageEventFilter = ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter or ChatFrame_AddMessageEventFilter
-local ChatFrameRemoveMessageEventFilter = ChatFrameUtil and ChatFrameUtil.RemoveMessageEventFilter or ChatFrame_RemoveMessageEventFilter
 
 -- Safe wrapper for ChatFrameAddMessageEventFilter that handles initialization timing issues
 local function SafeAddMessageEventFilter(event, filter)
@@ -65,28 +63,18 @@ function QuestieAnnounce:InitializeLogoFilter()
     SafeAddMessageEventFilter("CHAT_MSG_PARTY_LEADER", QuestieAnnounce.LogoFilter)
     SafeAddMessageEventFilter("CHAT_MSG_RAID", QuestieAnnounce.LogoFilter)
     SafeAddMessageEventFilter("CHAT_MSG_RAID_LEADER", QuestieAnnounce.LogoFilter)
-    SafeAddMessageEventFilter("CHAT_MSG_INSTANCE_CHAT", QuestieAnnounce.LogoFilter)
-    SafeAddMessageEventFilter("CHAT_MSG_INSTANCE_CHAT_LEADER", QuestieAnnounce.LogoFilter)
 end
 
 -- === End logo swapping code block ===
 
-local _GetAnnounceMarker
-
----@return string
-_GetAnnounceMarker = function()
+local function _GetAnnounceMarker()
     local locale = l10n:GetUILocale()
-    if IsInRaid() or IsInGroup() then
-        if locale == "ruRU" then
-            return "{звезда} Questie: ";
-        elseif locale == "frFR" then
-            return "{rt1} Questie : ";
-        else
-            return "{rt1} Questie: "
-        end
-    else
-        return ""
+    if locale == "ruRU" then
+        return "{звезда} Questie: "
+    elseif locale == "frFR" then
+        return "{rt1} Questie : "
     end
+    return "{rt1} Questie: "
 end
 
 ---@param questId QuestId
@@ -141,21 +129,21 @@ local function _ResolveGrammarEscapes(text, count)
     end))
 end
 
-local _has_seen_incomplete = {}
-local _has_sent_announce = {}
-local _announced_progress = {}
+local seenIncomplete = {}
+local announcedObjectives = {}
+local announcedProgress = {}
 
 ---@param objectiveStateKey string
 ---@param numFulfilled number
 ---@param numRequired number
 local function _PrimeObjectiveState(objectiveStateKey, numFulfilled, numRequired)
     if numRequired ~= numFulfilled then
-        _has_seen_incomplete[objectiveStateKey] = true
-        _announced_progress[objectiveStateKey] = numFulfilled
+        seenIncomplete[objectiveStateKey] = true
+        announcedProgress[objectiveStateKey] = numFulfilled
     else
-        _has_seen_incomplete[objectiveStateKey] = nil
+        seenIncomplete[objectiveStateKey] = nil
         if numRequired and numRequired > 0 then
-            _announced_progress[objectiveStateKey] = numFulfilled
+            announcedProgress[objectiveStateKey] = numFulfilled
         end
     end
 end
@@ -171,21 +159,21 @@ end
 local function _ClearObjectiveStateForQuest(questId)
     local prefix = tostring(questId) .. "\001"
 
-    for key in pairs(_has_seen_incomplete) do
+    for key in pairs(seenIncomplete) do
         if strfind(key, prefix, 1, true) == 1 then
-            _has_seen_incomplete[key] = nil
+            seenIncomplete[key] = nil
         end
     end
 
-    for key in pairs(_has_sent_announce) do
+    for key in pairs(announcedObjectives) do
         if strfind(key, prefix, 1, true) == 1 then
-            _has_sent_announce[key] = nil
+            announcedObjectives[key] = nil
         end
     end
 
-    for key in pairs(_announced_progress) do
+    for key in pairs(announcedProgress) do
         if strfind(key, prefix, 1, true) == 1 then
-            _announced_progress[key] = nil
+            announcedProgress[key] = nil
         end
     end
 end
@@ -207,8 +195,8 @@ function QuestieAnnounce:ObjectiveChanged(questId, objectiveIndex, text, numFulf
     -- Announce objective progress (1/10, 2/10, ...) without duplicate spam.
     if numRequired ~= numFulfilled then
         if numFulfilled > 0 and Questie.db.profile.questAnnounceObjectiveProgress then
-            if _announced_progress[objectiveStateKey] ~= numFulfilled then
-                _announced_progress[objectiveStateKey] = numFulfilled
+            if announcedProgress[objectiveStateKey] ~= numFulfilled then
+                announcedProgress[objectiveStateKey] = numFulfilled
                 QuestieAnnounce:AnnounceObjectiveToChannel(questId, _ResolveGrammarEscapes(text, numFulfilled), objectiveProgress, true)
             end
         end
@@ -216,11 +204,11 @@ function QuestieAnnounce:ObjectiveChanged(questId, objectiveIndex, text, numFulf
 
     -- Announce completed objective
     if (numRequired ~= numFulfilled) then
-        _has_seen_incomplete[objectiveStateKey] = true
-    elseif _has_seen_incomplete[objectiveStateKey] and not _has_sent_announce[objectiveStateKey] then
-        _has_seen_incomplete[objectiveStateKey] = nil
-        _has_sent_announce[objectiveStateKey] = true
-        _announced_progress[objectiveStateKey] = numFulfilled
+        seenIncomplete[objectiveStateKey] = true
+    elseif seenIncomplete[objectiveStateKey] and not announcedObjectives[objectiveStateKey] then
+        seenIncomplete[objectiveStateKey] = nil
+        announcedObjectives[objectiveStateKey] = true
+        announcedProgress[objectiveStateKey] = numFulfilled
         QuestieAnnounce:AnnounceObjectiveToChannel(questId, _ResolveGrammarEscapes(text, numFulfilled), objectiveProgress)
     end
 end
@@ -258,54 +246,41 @@ function _QuestieAnnounce:AnnounceSelf(questId, itemId)
     Questie:Print(l10n("You picked up %s which starts %s!", itemLink, questHyperLink));
 end
 
----@return boolean
-local function _ShouldAnnounceToGroup()
+---@return "PARTY"|"RAID"|nil
+local function _GetAnnounceChannel()
+    if QuestieCompat.IsInPvPInstance() then return nil end
     local channel = Questie.db.profile.questAnnounceChannel
-    if channel == "both" then
-        return IsInRaid() or IsInGroup()
-    elseif channel == "raid" then
-        return IsInRaid()
-    elseif channel == "party" then
-        return IsInGroup() and not IsInRaid()
-    else
-        return false
+    if IsInRaid() then
+        if channel == "both" or channel == "raid" then
+            return "RAID"
+        end
+    elseif (channel == "both" or channel == "party") and IsInGroup() then
+        return "PARTY"
     end
 end
 
 ---@return boolean
 function _QuestieAnnounce:AnnounceEnabledAndPlayerInChannel()
-    if Questie.db.profile.questAnnounceLocally == true then
-        return true -- we always want to print if this option is enabled
-    end
-    return _ShouldAnnounceToGroup()
-end
-
-function _QuestieAnnounce.GetChatMessageChannel()
-    if IsInRaid() then
-        return "RAID"
-    elseif IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
-        return "INSTANCE_CHAT"
-    else
-        return "PARTY"
-    end
+    return Questie.db.profile.questAnnounceLocally == true or _GetAnnounceChannel() ~= nil
 end
 
 ---@param message string
 ---@param localMessage? string
 function _QuestieAnnounce:AnnounceToChannel(message, localMessage)
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieAnnounce] raw msg: ", message)
-    if (not message) or alreadySentBandaid[message] or Questie.db.profile.questieShutUp then
+    if (not message) or handledMessages[message] or Questie.db.profile.questieShutUp then
         return
     end
 
-    alreadySentBandaid[message] = true
+    handledMessages[message] = true
 
     if Questie.db.profile.questAnnounceLocally == true then
         Questie:Print(localMessage)
     end
 
-    if _ShouldAnnounceToGroup() then
-        SendChatMessage(_GetAnnounceMarker() .. message, _QuestieAnnounce.GetChatMessageChannel())
+    local channel = _GetAnnounceChannel()
+    if channel then
+        SendChatMessage(_GetAnnounceMarker() .. message, channel)
     end
 end
 

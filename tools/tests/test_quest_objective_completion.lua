@@ -174,6 +174,60 @@ for _, history in ipairs({false, true}) do
     tests = tests + 1
 end
 
+for _, inferred in ipairs({false, true}) do
+    local s, cleanups, broadcasts = setup(false), 0, 0
+    local map = s.modules.QuestieMap
+    local unload = map.UnloadQuestFrames
+    map.UnloadQuestFrames = function(self, id, _, _, _, localOnly)
+        assert(localOnly, "completion must preserve party objectives")
+        cleanups = cleanups + 1
+        unload(self, id)
+    end
+    s.env.Questie.SendMessage = function(_, message)
+        if message == "QC_ID_BROADCAST_QUEST_UPDATE" then broadcasts = broadcasts + 1 end
+    end
+    s.finish(inferred)
+    s.finish(inferred)
+    s.runJobs()
+    s.finish(inferred)
+    s.runJobs()
+    equal(cleanups, 1, "repeated completion shares one cleanup")
+    equal(broadcasts, 3, "every completion still broadcasts")
+    equal(s.count("complete"), 2, "one turn-in pair survives repeated completion")
+    tests = tests + 1
+end
+
+do
+    local s = setup(false)
+    s.finish(true)
+    table.remove(s.jobs, 1).callback(false)
+    equal(s.quest.WasComplete, nil, "failed cleanup clears completion")
+    equal(s.quest.isComplete, nil, "failed cleanup clears inferred readiness")
+    s.finish(true)
+    s.runJobs()
+    equal(s.count("complete"), 2, "failed cleanup can retry")
+    tests = tests + 1
+end
+
+do
+    local s = setup(false)
+    s.module:UpdateObjectiveNotes(s.quest)
+    s.runJobs()
+    local objective = s.quest.Objectives[1]
+    local _, spawn = next(objective.AlreadySpawned)
+    local map, mini = spawn.mapRefs[1], spawn.minimapRefs[1]
+    map.data, mini.data = {}, {}
+    s.modules.QuestieFramePool.UnloadFrame = function(_, frame)
+        assert(frame ~= map and frame ~= mini, "stale spawn references must not release replacement pins")
+    end
+    s.setObjectives({{type = "item", text = "Wicked Sun Brooch", raw_text = "Wicked Sun Brooch: 1/1",
+        numFulfilled = 1, numRequired = 1, finished = true}})
+    s.module:SetObjectivesDirty(s.quest.Id)
+    coroutine.wrap(function() s.module:PopulateObjective(s.quest, 1, objective) end)()
+    equal(next(objective.AlreadySpawned), nil, "completed objective discards stale references")
+    tests = tests + 1
+end
+
 -- Old native and inferred completion callbacks cannot finish a new incomplete acceptance.
 for _, inferred in ipairs({false, true}) do
     local s = setup(false)
@@ -400,6 +454,63 @@ do
     tests = tests + 1
 end
 
+do
+    local s = setup(false)
+    s.setTravel(1)
+    local env, modules, quest = s.env, s.modules, s.quest
+    local currentZone = 210
+    modules.QuestiePlayer.GetCurrentZoneId = function() return currentZone end
+    modules.Phasing.IsSpawnDataVisible = function(point) return not point.hidden end
+    modules.QuestieDB.QueryNPCSingle = function(_, field)
+        if field == "spawns" then return {[493] = {{36, 41}}} end
+        return "Keeper Remulos"
+    end
+    env.QuestieCompat.HBDPins, env.QuestieCompat.C_Map = {}, {}
+    env.QuestieCompat.HBD.GetPlayerWorldPosition = function() return 0, 0, 571 end
+    env.QuestieCompat.HBD.GetWorldCoordinatesFromZone = function(_, x, y) return x, y, 571 end
+    env.QuestieCompat.HBD.GetWorldDistance = function(_, _, _, _, x, y) return x + y end
+    assert(loadfile("Modules/Map/QuestieMap.lua", "t", env))()
+    local map = modules.QuestieMap
+    local npc = {87.06, 77.02}
+    local hint = quest.SpecialObjectives[1]
+    hint.spawnList = {[30630] = {Name = "Lilliandra", Type = "monster",
+        Spawns = {[210] = {npc}, [493] = {{1, 1}}, [139] = {{4, 4}}}}}
+    local point, zone, name, id, kind, distance = map:GetNearestQuestSpawn(quest)
+    equal(point[1], npc[1], "local departure wins over closer remote spawns")
+    equal(zone, 210, "Icecrown waypoint")
+    equal(name, "Lilliandra", "departure name")
+    equal(id, 30630, "departure ID")
+    equal(kind, "monster", "departure type")
+    equal(distance, npc[1] / 100 + npc[2] / 100, "sort distance matches departure")
+    local function target()
+        local _, _, label = map:GetNearestQuestSpawn(quest)
+        return label
+    end
+    currentZone = 493
+    equal(target(), "Keeper Remulos", "local turn-in wins even with a closer travel hint")
+    currentZone = 4395
+    equal(target(), "Keeper Remulos", "unrelated zone")
+    currentZone = nil
+    equal(target(), "Keeper Remulos", "unknown zone")
+    currentZone = 210
+    npc.hidden = true
+    equal(target(), "Keeper Remulos", "phased out departure")
+    npc.hidden = false
+    hint.Optional = nil
+    equal(target(), "Keeper Remulos", "ordinary special objective")
+    hint.Optional = true
+    quest.ObjectiveData = {{Type = "item"}}
+    equal(target(), "Keeper Remulos", "completed collection quest")
+    quest.ObjectiveData = {}
+    quest.HideIcons = true
+    equal(target(), "Keeper Remulos", "hidden departure")
+    quest.HideIcons = false
+    quest.SpecialObjectives[2] = {Optional = true, Type = "object", spawnList = {
+        [193053] = {Name = "Portal", Type = "object", Spawns = {[210] = {{20, 30}}}}}}
+    equal(target(), "Portal", "closest local departure can be an object")
+    tests = tests + 1
+end
+
 -- Finished bombing/collection quests keep normal cleanup; their takeoff helper
 -- must not return after completion merely because travel guidance is optional.
 do
@@ -452,7 +563,7 @@ for _, entry in ipairs({{1141, 12238, 148, 35.71, 44.68}, {1579, 6717, 148, 35.7
     env.QuestieCompat.HBD.GetWorldDistance = function(_, _, x, y, a, b) return math.abs(a - x) + math.abs(b - y) end
     modules.QuestieLib.GetEffectiveQuestLevel = function() return 70, 70 end
     modules.ZoneDB.zoneIDs = {ICECROWN = 210}
-    modules.QuestieCorrections = {hiddenQuests = {}, itemObjectiveFirst = {}, killCreditObjectiveFirst = {},
+    modules.QuestieCorrections = {hiddenQuests = {},
         triggerEndTooltipTargets = {}, questItemBlacklist = {}, questNPCBlacklist = {}}
     assert(loadfile("Database/QuestieDB.lua", "t", env))()
     assert(loadfile("Database/questDB.lua", "t", env))()

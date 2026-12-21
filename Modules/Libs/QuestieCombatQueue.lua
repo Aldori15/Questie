@@ -112,9 +112,9 @@ function QuestieCombatQueue.Initialize()
 end
 
 function QuestieCombatQueue:Queue(func, ...)
-    if started then
-        queueTail = queueTail + 1
-        _Queue[queueTail] = _AcquireEntry(func, ...)
-        _StartTicker()
-    end
+    if not started then return false end
+    queueTail = queueTail + 1
+    _Queue[queueTail] = _AcquireEntry(func, ...)
+    _StartTicker()
+    return true
 end

@@ -1,13 +1,123 @@
 import copy
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import acore_quest_guides as guides
+from acore_quest_guide_labels import clean_guide_labels
+import generate_acore_quest_base as generator
 
 
 class QuestGuideTests(unittest.TestCase):
+    def test_helper_labels_use_only_the_matching_objective_and_keep_marker_references(self):
+        quest = {"RequiredNpcOrGo1": 23921, "ObjectiveText1": "Southwest Plague Tank Destroyed",
+                 "RequiredNpcOrGo3": 23923, "ObjectiveText3": "Northeast Plague Tank Destroyed"}
+        items = {33164: {"name": "Ever-burning Torches"}}
+        npcs = {23923: {"name": "Halgrind Torch Bunny 03"}}
+        targets = {"n:1": {"n:1": "monster", "n:2": 23923}}
+        item = {"n:1": "item", "n:2": 33164}
+        guide = {"n:2": 3, "n:3": "Original", "n:4": 0, "n:5": targets,
+                 "n:6": {"n:1": "Use %s on %s", "n:2": item, "n:3": targets["n:1"]}}
+        clean_guide_labels({"n:1": guide}, quest, items, npcs, {})
+        self.assertEqual(guide["n:3"], "Use Ever-burning Torches on Northeast Plague Tank")
+        self.assertEqual(guide["n:6"], {"n:1": "Use %s here", "n:2": item})
+        self.assertEqual(guide["n:5"]["n:1"]["n:2"], 23923)
+
+    def test_helper_fallback_and_real_target_names(self):
+        def label(name, kind="monster", text=""):
+            target = {12: {"name": name, "type": 8}}
+            quest = {"RequiredNpcOrGo1": 12, "ObjectiveText1": text}
+            guide = {"n:3": "Unchanged", "n:6": {"n:1": "Use %s at %s", "n:2": {"n:1": "item", "n:2": 1},
+                                                  "n:3": {"n:1": kind, "n:2": 12}}}
+            clean_guide_labels({"n:1": guide}, quest, {1: {"name": "Tool"}}, target, target)
+            return guide["n:3"]
+
+        for name in ("Kill Credit Bunny", "Goblin Equipment Trigger", "Invisible Helper"):
+            self.assertEqual(label(name), "Use Tool here")
+        self.assertEqual(label("Skorn Tower E Bunny", text="East Tower Targeted"), "Use Tool at East Tower")
+        self.assertEqual(label("Sprinkle", text="Scare Sprinkle"), "Unchanged")
+        self.assertEqual(label("Prairie Stalker"), "Unchanged")
+        self.assertEqual(label("Ley Line Focus", "object"), "Unchanged")
+        self.assertEqual(label("Viewing Room Spell Focus (DND)", "object"), "Use Tool at Viewing Room")
+        self.assertEqual(label("Thane Illskar's Spell Focus", "object"), "Use Tool near Thane Illskar")
+
+    def test_spell_hit_icon_requires_matching_credit_to_invoker(self):
+        hit = dict(source_type=0, entryorguid=25310, event_type=8, event_param1=45414,
+                   action_type=33, action_param1=25310, target_type=7)
+        hint = dict(rule="questItemSpellTargetCondition", questId=11576, kind="monster",
+                    entry=25310, spellId=45414)
+        quests = {11576: {"RequiredNpcOrGo1": 25310}}
+        npcs = {25310: {"AIName": "SmartAI"}}
+
+        def classify(**changes):
+            return guides.spell_credit_icons([hint], quests, npcs, [{**hit, **changes}], [])
+
+        self.assertEqual(classify()[0]["rule"], "spellHit")
+        for change in (dict(event_type=6), dict(event_param1=99), dict(action_param1=99),
+                       dict(action_type=11), dict(target_type=1)):
+            self.assertFalse(classify(**change))
+        quests[11576]["RequiredNpcOrGo1"] = 99
+        self.assertFalse(classify())
+
+    def test_torch_spell_must_credit_the_same_objective_and_invoker(self):
+        hint = dict(rule="questItemSpellTargetCondition", questId=11202, kind="monster",
+                    entry=23921, spellId=42564)
+        hit = dict(source_type=0, entryorguid=23921, event_type=8, event_param1=42564,
+                   action_type=11, action_param1=42632, target_type=7)
+        credit = dict(Effect1=134, EffectMiscValue1=23921, EffectImplicitTargetA1=25)
+        spells = {42632: credit}
+
+        def classify(**changes):
+            return guides.spell_credit_icons([hint], {11202: {"RequiredNpcOrGo1": 23921}},
+                                             {23921: {"AIName": "SmartAI"}}, [{**hit, **changes}], [], spells)
+
+        self.assertEqual(classify()[0]["rule"], "spellHitCreditSpell")
+        self.assertFalse(classify(target_type=1))
+        self.assertFalse(classify(action_param1=999))
+        self.assertFalse(classify(event_param1=999))
+        for change in (dict(EffectMiscValue1=23922), dict(EffectImplicitTargetA1=1), dict(Effect1=3)):
+            spells[42632] = {**credit, **change}
+            self.assertFalse(classify())
+
+        spells[42632] = dict(Effect1=64, EffectTriggerSpell1=123, EffectImplicitTargetA1=25)
+        spells[123] = {**credit, "Effect1": 90}
+        self.assertTrue(classify(action_type=134))
+        spells[123] = spells[42632]
+        self.assertFalse(classify())
+
+    def test_yeti_escort_requires_matching_path_point_and_stored_player(self):
+        hint = dict(rule="questItemSpellTargetCondition", questId=5163, kind="monster",
+                    entry=7583, spellId=17166)
+        scripts = [
+            dict(entryorguid=7583, event_type=8, event_param1=17166, action_type=80, action_param1=10),
+            dict(source_type=9, entryorguid=10, action_type=53, action_param2=7583),
+            dict(source_type=9, entryorguid=10, action_type=64, action_param1=1, target_type=7),
+            dict(entryorguid=7583, event_type=40, event_param1=7, event_param2=7583,
+                 action_type=80, action_param1=11),
+            dict(source_type=9, entryorguid=11, action_type=33, action_param1=7583, target_type=12, target_param1=1)]
+
+        def classify(point=7):
+            return guides.spell_credit_icons([hint], {5163: {"RequiredNpcOrGo1": 7583}},
+                                             {7583: {"AIName": "SmartAI"}}, scripts,
+                                             [{"entry": 7583, "pointid": point}])
+
+        self.assertEqual(classify()[0]["rule"], "spellHitEscort")
+        self.assertFalse(classify(8))
+        scripts[-1]["target_param1"] = 2
+        self.assertFalse(classify())
+
+    def test_spell_icon_preserves_explicit_icons_and_other_objectives(self):
+        objectives = {"n:1": {"n:1": 1, "n:2": "Reading"}, "n:2": {"n:1": 2, "n:3": 17},
+                      "n:3": {"n:1": 3}}
+        records = {4: {"s:objectives": {"n:1": objectives}}}
+        generator.apply_spell_credit_icons(records, {"spellCreditIcons": [
+            {"questId": 4, "entry": 1}, {"questId": 4, "entry": 2}]})
+        self.assertEqual(objectives["n:1"], {"n:1": 1, "n:2": "Reading", "n:3": 3})
+        self.assertEqual(objectives["n:2"]["n:3"], 17)
+        self.assertNotIn("n:3", objectives["n:3"])
+
     def fishing_args(self):
         quests, items, fishing = {}, {}, []
         for (quest_id, item), (catch, locations) in guides.FISHING_GUIDES.items():
@@ -618,6 +728,21 @@ class QuestGuideTests(unittest.TestCase):
                 {5519: {"objectDrops": [19021]}},
                 {3928: {"name": "Rotting Slime", "AIName": "SmartAI", "ScriptName": ""}}]
 
+    def test_sarkhoff_remains_already_have_object_objectives(self):
+        quests = {5382: {"RequiredNpcOrGo1": 11261, "RequiredNpcOrGo2": -176544, "RequiredNpcOrGo3": -176545}}
+        objects = {entry: {"type": 10, "Data1": 5382, "name": name}
+                   for entry, name in ((176544, "Remains of Eva Sarkhoff"), (176545, "Remains of Lucien Sarkhoff"))}
+        packet = guides.derive_extra_guide_packet(quests, {}, objects, {}, [], [], {}, {})
+        self.assertEqual(packet["guides"], {})
+        self.assertEqual(packet["evidence"], [])
+
+    def test_only_matching_object_hints_are_skipped(self):
+        quests = {1: {"RequiredNpcOrGo1": 10, "RequiredNpcOrGo4": -20}, 2: {"RequiredNpcOrGo1": -30}}
+        objects = {entry: {"type": 10, "Data1": 1, "name": str(entry)} for entry in (10, 20, 30)}
+        packet = guides.derive_extra_guide_packet(quests, {}, objects, {}, [], [], {}, {})
+        self.assertEqual([r["objectId"] for r in packet["evidence"]], [10, 30])
+        self.assertEqual([h["n:5"]["n:1"]["n:2"] for h in packet["guides"][1].values()], [10, 30])
+
     def test_shared_focus_reports_requirement_without_expanding_global_map_targets(self):
         quests = {11377: {"StartItem": 33837}}
         items = {33837: {"name": "Cooking Pot", "spellid_1": 43718}}
@@ -643,6 +768,76 @@ class QuestGuideTests(unittest.TestCase):
         self.assertEqual(len(packet["guides"][1]), 1)
         self.assertEqual(packet["guides"][1]["n:1"]["n:5"]["n:1"], {"n:1": "object", "n:2": 4})
         self.assertEqual(packet["evidence"][0]["rule"], "questItemSpellTargetCondition")
+
+    def test_focus_is_redundant_when_the_spell_targets_the_same_object(self):
+        condition = dict(SourceTypeOrReferenceId=17, SourceEntry=3, ConditionTarget=1,
+                         ConditionTypeOrReference=31, ConditionValue1=5, ConditionValue2=4)
+        packet = guides.derive_extra_guide_packet(
+            {1: {"StartItem": 2}}, {2: {"name": "Tool", "spellid_1": 3}},
+            {4: {"name": "Anvil", "type": 8, "Data0": 10}}, {3: {"Effect1": 3, "RequiresSpellFocus": 10}},
+            [condition], [], {}, {})
+        self.assertEqual([h["n:3"] for h in packet["guides"][1].values()], ["Use Tool on Anvil"])
+        self.assertEqual(packet["omissions"][0]["reason"], "spellTargetsCoverFocus")
+
+    def test_pipeline_focus_requires_full_coverage_by_stationary_objectives(self):
+        quest = dict(StartItem=29324, RequiredNpcOrGo1=20333, RequiredNpcOrGo2=20336)
+        npcs = {20333: {"name": "North"}, 20336: {"name": "East"}}
+        conditions = [dict(SourceTypeOrReferenceId=13, SourceEntry=35113, SourceGroup=1,
+                           ConditionTypeOrReference=31, ConditionValue1=3, ConditionValue2=n) for n in npcs]
+        site = dict(map=530, spawnMask=1, phaseMask=1, position_y=10, position_z=20)
+        focuses = [dict(site, id=184288, position_x=x) for x in (100, 200)]
+        north = dict(site, id1=20333, position_x=100, position_z=20.1)
+        east = dict(site, id1=20336, position_x=200)
+
+        def labels(*creatures):
+            packet = guides.derive_extra_guide_packet(
+                {10313: quest}, {29324: {"name": "Orb", "spellid_1": 35113}},
+                {184288: {"type": 8, "Data0": 10, "name": "Focus"}},
+                {35113: {"Effect1": 3, "RequiresSpellFocus": 10}}, conditions, [], {}, npcs,
+                creature_spawns=creatures, gameobject_spawns=focuses)
+            return {h["n:3"] for h in packet["guides"][10313].values()}
+
+        self.assertEqual(labels(north, east), {"Use Orb on North", "Use Orb on East"})
+        self.assertIn("Use Orb at Focus", labels(north))
+        for change in (dict(map=1), dict(phaseMask=2), dict(spawnMask=2), dict(position_z=21),
+                       dict(position_x=201), dict(position_y=None), dict(MovementType=1), dict(id2=20)):
+            self.assertIn("Use Orb at Focus", labels(north, {**east, **change}), change)
+        quest["RequiredNpcOrGo2"] = 99
+        self.assertIn("Use Orb at Focus", labels(north, east))
+
+    def test_shared_primers_keep_only_each_quests_portals(self):
+        quests = {10144: {"StartItem": 28106, "RequiredNpcOrGo1": -184414, "RequiredNpcOrGo2": -184415},
+                  10208: {"StartItem": 28478, "RequiredNpcOrGo1": -184290, "RequiredNpcOrGo2": -184289}}
+        items = {i: {"name": "Primers", "spellid_1": 34387} for i in (28106, 28478)}
+        objects = {i: {"name": str(i)} for i in (184414, 184415, 184290, 184289)}
+        conditions = [{"SourceTypeOrReferenceId": 13, "SourceEntry": 34387, "SourceGroup": 2,
+                       "ConditionTypeOrReference": 31, "ConditionValue1": 5, "ConditionValue2": i}
+                      for i in objects]
+        packet = guides.derive_extra_guide_packet(quests, items, objects, {34387: {"Effect2": 3}},
+                                                  conditions, [], {}, {})
+        for q, expected in ((10144, {184414, 184415}), (10208, {184290, 184289})):
+            self.assertEqual({r["entry"] for r in packet["evidence"] if r["questId"] == q}, expected)
+            self.assertEqual(len(packet["guides"][q]), 2)
+
+    def test_shared_anomalies_preserve_indirect_targets_until_partition_is_proven(self):
+        quests = {i: {"StartItem": 1, "RequiredNpcOrGo1": i} for i in (2, 3)}
+        items = {1: {"name": "Meter", "spellid_1": 5}}
+        objects = {6: {"name": "Shared focus", "type": 8, "Data0": 7}}
+        npcs = {i: {"name": str(i)} for i in (2, 3, 4)}
+        conditions = [{"SourceTypeOrReferenceId": 17, "SourceEntry": 5, "ConditionTarget": 1,
+                       "ConditionTypeOrReference": 31, "ConditionValue1": 3, "ConditionValue2": i}
+                      for i in npcs]
+
+        def hints():
+            return guides.derive_extra_guides(quests, items, objects, {5: {"Effect1": 3, "RequiresSpellFocus": 7}},
+                                              conditions, [], {}, npcs)[2]
+
+        self.assertEqual(len(hints()), 4)
+        quests[4] = {"StartItem": 1, "RequiredNpcOrGo1": 4}
+        self.assertEqual(len(hints()), 1)
+        self.assertEqual(hints()["n:1"]["n:5"]["n:1"], {"n:1": "monster", "n:2": 2})
+        quests[4]["RequiredNpcOrGo2"] = 3
+        self.assertEqual(len(hints()), 4)
 
     def test_1027_style_death_container_follows_actual_required_item_loot(self):
         args = self.container_args()
@@ -812,6 +1007,32 @@ class QuestGuideTests(unittest.TestCase):
         self.assertTrue(all(row["rule"] == "activatedObjectSummonsQuestFinisher" for row in packet["evidence"]))
         args[9] = {}
         self.assertFalse(guides.derive_extra_guides(*args))
+
+    def test_questgiver_gossip_summon_requires_unfiltered_hello_and_finisher(self):
+        args = self.summoned_finisher_args()
+        args[2][184383]["type"] = 2
+        args[5][0].update(event_type=64, event_param1=0)
+        self.assertEqual(set(guides.derive_extra_guides(*args)), {10339, 10384})
+        gate = {"SourceTypeOrReferenceId": 22, "SourceEntry": 184383, "SourceId": 1, "SourceGroup": 1}
+        args[4] = [dict(gate, ConditionTypeOrReference=28, ConditionValue1=10339),
+                   dict(gate, ConditionTypeOrReference=29, ConditionTarget=1, ConditionValue1=20482,
+                        ConditionValue2=50, NegativeCondition=1)]
+        self.assertEqual(set(guides.derive_extra_guides(*args)), {10339})
+        args[4][1]["NegativeCondition"] = 0
+        self.assertFalse(guides.derive_extra_guides(*args))
+        args[4] = []
+        args[5][0]["event_param1"] = 2
+        self.assertFalse(guides.derive_extra_guides(*args))
+
+    def test_pearl_requires_matching_scripts_and_quest_binding(self):
+        obj = {"type": 10, "Data1": 12032, "ScriptName": "go_the_pearl_of_the_depths"}
+        npc = {"ScriptName": "npc_conversing_with_the_depths_trigger"}
+        with patch.object(Path, "read_text", return_value="enum DepthsMisc enum hourglass") as read, patch.object(
+                guides, "DEPTHS_DIGEST", guides.hashlib.sha256(b"enumDepthsMisc").hexdigest()):
+            self.assertTrue(guides._pearl_interaction(Path("."), {188422: obj}, {70100: npc}))
+            self.assertFalse(guides._pearl_interaction(Path("."), {188422: obj}, {}))
+            read.return_value = "enum DepthsMisc changed enum hourglass"
+            self.assertFalse(guides._pearl_interaction(Path("."), {188422: obj}, {70100: npc}))
 
     def test_summoned_finisher_requires_bound_direct_activation_and_fixed_target(self):
         changes = [(5, "source_type", 9), (5, "event_type", 0), (5, "event_param1", 0),

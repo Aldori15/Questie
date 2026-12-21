@@ -9,6 +9,7 @@ import sys
 import acore_npc_health
 import acore_quest_compatibility
 import acore_transport_geometry
+import acore_vmap_floors
 from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
@@ -496,7 +497,7 @@ def parse_ui_map_tables(text, assignment_pattern):
     return rows
 
 
-def load_wdm_floor_thresholds(wdm_root):
+def load_wdm_floor_thresholds(wdm_root, group_rules=None, rectangles=None):
     if not wdm_root:
         return {}
 
@@ -509,15 +510,23 @@ def load_wdm_floor_thresholds(wdm_root):
     dungeon_maps = {}
     with dungeon_map_path.open(newline="", encoding="utf-8-sig") as handle:
         for row in csv.DictReader(handle):
-            dungeon_maps[int(row["ID"])] = (int(row["MapID"]), int(row["FloorIndex"]))
+            key = int(row["MapID"]), int(row["FloorIndex"])
+            dungeon_maps[int(row["ID"])] = key
+            if rectangles is not None and "MinX" in row:
+                rectangles[key] = tuple(float(row[k]) for k in ("MinX", "MaxX", "MinY", "MaxY"))
 
     thresholds_by_dungeon_map = {}
     with chunk_path.open(newline="", encoding="utf-8-sig") as handle:
         for row in csv.DictReader(handle):
             minimum_z = float(row["MinZ"])
+            dungeon_map_id = int(row["DungeonMapID"])
+            if group_rules is not None and row.get("WmoGroupID") and dungeon_map_id in dungeon_maps:
+                instance, floor = dungeon_maps[dungeon_map_id]
+                if int(row["MapID"]) == instance:
+                    groups = group_rules.setdefault(instance, defaultdict(list))
+                    groups[int(row["WmoGroupID"])].append((minimum_z, floor))
             if minimum_z <= -9999:
                 continue
-            dungeon_map_id = int(row["DungeonMapID"])
             thresholds_by_dungeon_map[dungeon_map_id] = max(
                 minimum_z,
                 thresholds_by_dungeon_map.get(dungeon_map_id, minimum_z),
@@ -529,7 +538,18 @@ def load_wdm_floor_thresholds(wdm_root):
     }
 
 
-def parse_zone_maps(repo_root, wdm_root=None):
+def _multi_floor_instances(group_rules):
+    return {i for i, groups in group_rules.items() if i not in (0, 1, 530, 571)
+            and len({f for rules in groups.values() for _, f in rules}) > 1}
+
+
+def vmap_inputs(wdm_root, difficulty):
+    rules = {}
+    load_wdm_floor_thresholds(wdm_root, rules)
+    return acore_vmap_floors.load(difficulty, _multi_floor_instances(rules), files_only=True)
+
+
+def parse_zone_maps(repo_root, wdm_root=None, map_difficulty_dbc=None):
     text = strip_lua_comments((repo_root / "Database/Zones/zoneTables.lua").read_text(encoding="utf-8"))
     constants = parse_zone_id_constants(repo_root)
     constants.setdefault("ZoneDB.private.zoneIDs.BLACKROCK_SPIRE", constants.get("ZoneDB.private.zoneIDs.LOWER_BLACKROCK_SPIRE", 1583))
@@ -603,7 +623,8 @@ def parse_zone_maps(repo_root, wdm_root=None):
     for zone_id, ui_id in wdm_floor_zone_to_ui.items():
         ui_to_zone.setdefault(ui_id, zone_id)
 
-    source_floor_thresholds = load_wdm_floor_thresholds(wdm_root)
+    group_rules, rectangles = {}, {}
+    source_floor_thresholds = load_wdm_floor_thresholds(wdm_root, group_rules, rectangles)
     floor_threshold_by_ui = {}
     for ui_id, data in wdm_instance_map_data.items():
         source_map_id = data.get("mapID")
@@ -619,6 +640,12 @@ def parse_zone_maps(repo_root, wdm_root=None):
         instance = data.get("instance")
         if isinstance(instance, int):
             ui_by_instance[instance].append(ui_id)
+
+    floor_instances = _multi_floor_instances(group_rules).intersection(instance_to_zone)
+    wmo_floors = {}
+    for instance, models in acore_vmap_floors.load(map_difficulty_dbc, floor_instances).items():
+        zones = acore_vmap_floors.floor_zones(instance, rectangles, ui_by_instance[instance], ui_map_data, ui_to_zone)
+        wmo_floors[instance] = models, group_rules[instance], zones
 
     # The client packs the blood elf and draenei zones onto maps 0/1, while
     # AzerothCore stores their world positions on map 530. Their native AC
@@ -646,6 +673,7 @@ def parse_zone_maps(repo_root, wdm_root=None):
         "ui_by_instance": ui_by_instance,
         "wdm_floor_zone_id_offset": wdm_floor_zone_id_offset,
         "floor_threshold_by_ui": floor_threshold_by_ui,
+        "wmo_floors": wmo_floors,
         "world_rect_overrides": ACORE_WORLD_RECT_OVERRIDES,
     }
 
@@ -702,10 +730,18 @@ def convert_near_world_to_zone(x, y, zone_id, zone_maps, map_id=None):
     return clamp_zone_edge_point(point)
 
 
-def resolve_wdm_instance_floor(x, y, z, map_id, zone_maps):
+def resolve_wdm_instance_floor(x, y, z, map_id, zone_maps, *, use_vmap=True):
     if map_id not in zone_maps["instance_to_zone"]:
         return None, None
 
+    wmo = zone_maps.get("wmo_floors", {}).get(map_id)
+    if use_vmap and wmo:
+        groups, rules, zones = wmo
+        zone = zones.get(acore_vmap_floors.floor(groups, rules, x, y, z))
+        if zone:
+            point = convert_world_to_zone(x, y, zone, zone_maps, map_id=map_id)
+            if point:
+                return zone, point
     matches = []
     for ui_id in zone_maps["ui_by_instance"].get(map_id, []):
         data = zone_maps["wdm_instance_map_data"].get(ui_id)
@@ -792,13 +828,14 @@ def resolve_coordinate_zone(row, zone_maps):
     if instance_zone and instance_zone not in candidates:
         candidates.append(instance_zone)
 
-    for x, y in axis_pairs:
+    for axis_index, (x, y) in enumerate(axis_pairs):
         floor_zone_id, floor_point = resolve_wdm_instance_floor(
             x,
             y,
             position_z,
             map_id,
             zone_maps,
+            use_vmap=axis_index == 0 and row.get("position_z") is not None,
         )
         if floor_zone_id:
             return floor_zone_id, floor_point
@@ -1262,7 +1299,7 @@ def build_acore_npcs(
     source_zone_origins = defaultdict(lambda: defaultdict(set))
     path_origins = defaultdict(lambda: defaultdict(list))
     map_stats = defaultdict(int)
-    zone_maps = parse_zone_maps(Path(repo_root or ".").resolve(), wdm_root)
+    zone_maps = parse_zone_maps(Path(repo_root or ".").resolve(), wdm_root, map_difficulty_dbc)
     multispawns_by_guid = defaultdict(set)
 
     for row in creature_multispawn_rows:
@@ -1519,7 +1556,26 @@ def build_acore_npcs(
             guid_to_object={int(row["guid"]): row for row in object_rows},
             reviewed_child_scripts=acore_scripted_geometry.reviewed_npc_scripts(source_root, template_rows))
         import acore_cpp_geometry
-        provenance["cppGeometry"] = acore_cpp_geometry.collect(source_root, zone_maps)
+        frozen_halls = None
+        has_quest_actors = 10296 in template_rows and 24848 in template_rows
+        if 36658 in template_rows or has_quest_actors:
+            instances, skipped_instances = load_keyed_table(source_root, "instance_template", "map", include_modules)
+            if skipped_instances:
+                raise ValueError("Incomplete instance bindings")
+        if 36658 in template_rows:
+            accessories, skipped_accessories = load_row_table(
+                source_root, "vehicle_template_accessory", ("entry", "seat_id"), include_modules)
+            if skipped_accessories:
+                raise ValueError("Frozen Halls vehicle bindings have skipped SQL mutations")
+            frozen_halls = template_rows, creatures_by_entry, waypoint_by_path, instances, accessories
+        quest_actors = None
+        if has_quest_actors:
+            triggers, skipped_triggers = load_keyed_table(source_root, "areatrigger_scripts", "entry", include_modules)
+            if skipped_triggers or skipped_smart_scripts:
+                raise ValueError("Incomplete quest actor source bindings")
+            quest_actors = template_rows, creatures_by_entry, waypoint_by_path, instances, smart_script_rows, triggers
+        provenance["cppGeometry"] = acore_cpp_geometry.collect(
+            source_root, zone_maps, frozen_halls=frozen_halls, quest_actors=quest_actors)
         if all(entry in template_rows for entry in
                (*acore_cpp_geometry.SCOURGE_CAMP_DROPPERS, *acore_cpp_geometry.SCOURGE_CITY_STARTERS)):
             circles = objects_by_entry.get(acore_cpp_geometry.SCOURGE_CIRCLE, [])
@@ -1592,6 +1648,11 @@ def build_acore_npcs(
 
             provenance["runtimeGeometry"] = acore_runtime_geometry.collect(
                 event_rows, selected, memberships, zone_maps, project_runtime_point)
+            transformations = provenance["scriptedGeometry"].pop("npcTransformations", {})
+            if frozen_halls:
+                for actor, targets in acore_cpp_geometry.npc_transformations(source_root, template_rows).items():
+                    transformations[actor] = sorted(set(transformations.get(actor, ())) | set(targets))
+            provenance["runtimeGeometry"]["npcTransformations"] = transformations
             provenance["runtimeGeometry"]["seasonalVendors"] = acore_runtime_geometry.seasonal_vendor_events(
                 {entry: guids for entry, guids in vendor_guids.items() if guids.isdisjoint(skipped_membership_guids)},
                 memberships)

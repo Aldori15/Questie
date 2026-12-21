@@ -1,6 +1,7 @@
 local JourneyWindow = QuestieLoader:CreateModule("JourneyWindow")
 local Journey = QuestieLoader:ImportModule("QuestieJourney")
 local Browser = QuestieLoader:ImportModule("JourneyBrowser")
+local Hints = QuestieLoader:ImportModule("JourneyHints")
 local JourneyList = QuestieLoader:ImportModule("JourneyList")
 local DB = QuestieLoader:ImportModule("QuestieDB")
 local Details = QuestieLoader:ImportModule("QuestDetailsFrame")
@@ -125,6 +126,7 @@ function JourneyWindow.Create(initialSource)
     local close = Button(frame, "x", 24, function() frame:Hide() end, CLOSE or "Close")
     close:SetPoint("TOPRIGHT", -12, -18)
     local settings = Button(header, l10n("Questie Options"), 128, function()
+        Hints.Advance("settings")
         frame:Hide()
         Options:OpenConfigWindow()
     end)
@@ -171,7 +173,10 @@ function JourneyWindow.Create(initialSource)
     clearLabel:SetPoint("RIGHT", -2, 0)
     clearSearch:Hide()
 
-    local questsButton = Button(toolbar, l10n("Quests"), 82, function() SelectTab(tabs[1]) end)
+    local questsButton = Button(toolbar, l10n("Quests"), 82, function()
+        Hints.Interact("zone")
+        SelectTab(tabs[1])
+    end)
     questsButton:SetPoint("LEFT")
     local historyButton = Button(toolbar, l10n("My Journey"), 110, function() SelectTab(history) end)
     historyButton:SetPoint("LEFT", questsButton, "RIGHT", 4, 0)
@@ -305,6 +310,9 @@ function JourneyWindow.Create(initialSource)
             active.collapsed[row.key] = not row.collapsed
             ShowRows(Browser.GetQuestRows(questGroups, active.collapsed))
         elseif row.source then
+            if active.source.kind == "group" and active.source.id == Journey.questCategoryKeys.DUNGEONS then
+                Hints.Advance("dungeon")
+            end
             OpenSource(row.source, active.source.kind == "overview")
         elseif row.kind then
             active.selected, active.selection = row.key, row
@@ -428,6 +436,7 @@ function JourneyWindow.Create(initialSource)
             DrawDetails(nil)
         end
         UpdateControls()
+        Hints.PageChanged(page.source)
         local deadline, steps
         job = coroutine.create(function()
             if searching then
@@ -566,7 +575,7 @@ function JourneyWindow.Create(initialSource)
         search:SetFocus()
     end
     function frame:OpenEntity(kind, id)
-        local lookup = ({quest = DB.QueryQuestSingle, npc = DB.QueryNPCSingle, object = DB.QueryObjectSingle, item = DB.QueryItemSingle})[kind]
+        local lookup = ({quest = DB.QueryQuestSingle, npc = DB.QueryNPCSingle, object = DB.QueryObjectSingle, item = EntityData.ItemName})[kind]
         local name = lookup and lookup(id, "name")
         if name then
             local key = kind .. ":" .. id
@@ -582,7 +591,6 @@ function JourneyWindow.Create(initialSource)
             if job then
                 refreshAfterJob = true
             elseif active.source.kind == "search" then
-                Browser.UpdateSearchNotes(rows)
                 list:SetRows(rows, active.selected)
                 if shownRow then DrawDetails(shownRow, true) end
             else
@@ -634,6 +642,7 @@ function JourneyWindow.Create(initialSource)
             EndSearch()
         end
     end
+    search:HookScript("OnEditFocusGained", function() Hints.Interact("search") end)
     search:SetScript("OnTextChanged", function(self, userInput)
         if self:GetText() ~= "" then clearSearch:Show() else clearSearch:Hide() end
         if rendering or not userInput then return end
@@ -681,6 +690,8 @@ function JourneyWindow.Create(initialSource)
     split:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
     split:SetScript("OnDoubleClick", function() sizes.divider = nil; LayoutPanes() end)
     frame:SetScript("OnSizeChanged", UpdateControls)
+    Hints.Bind({window = frame, list = list, quests = questsButton, search = search, plus = plus,
+        history = historyButton, settings = settings})
     frame:SetScript("OnShow", function()
         frame:SetScale(math.min(1, (UIParent:GetWidth() - 24) / frame:GetWidth(), (UIParent:GetHeight() - 24) / frame:GetHeight()))
         SyncSearch()
@@ -688,6 +699,7 @@ function JourneyWindow.Create(initialSource)
         RequestCompletion()
     end)
     frame:SetScript("OnHide", function()
+        Hints.PageChanged(nil)
         SaveOffset()
         CancelSearchTimer()
         search:ClearFocus()

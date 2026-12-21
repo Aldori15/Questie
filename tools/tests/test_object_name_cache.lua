@@ -24,7 +24,7 @@ local function setup(count)
         npcBin = "data", npcPtrs = "pointers", questBin = "data", questPtrs = "pointers",
         objBin = "data", objPtrs = "pointers", itemBin = "data", itemPtrs = "pointers",
     }, char = {townsfolk = {}, townsfolkClass = "WARRIOR"}}}
-    env.QuestieCompat = {C_Timer = {After = noop}, ReleaseCorrectionRegistries = noop}
+    env.QuestieCompat = {C_Timer = {After = noop}}
     env.GetLocale = function() return "enUS" end
     env.UnitClass = function() return "Warrior", "WARRIOR" end
     env.collectgarbage = noop

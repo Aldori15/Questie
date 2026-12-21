@@ -138,7 +138,14 @@ function QuestLogCache.ApplyObjectiveProgress(questId, objectiveIndex, numFulfil
     return true
 end
 
+local function IsObjectiveDataLoaded(objective)
+    local text = objective.text
+    if not text then return false end
+    if objective.type ~= "log" then return stringByte(text, 1) ~= 32 end
 
+    -- Empty client rows are skipped. Free-text instructions can have spaces at either end.
+    return text == "" or (text:find("%S") ~= nil and not text:find("   ", 1, true))
+end
 
 ---@param isCompleteAccordingToBlizzard -1|0|1|nil
 ---@param suppressRegressions boolean @Treat objective-count decreases as cache misses during loading transitions.
@@ -155,14 +162,13 @@ local function GetNewObjectives(questId, oldObjectives, questLogIndex, isComplet
         local oldObj = oldObjectives[objIndex]
         local newObj = objectives[objIndex]
 
-        -- Check if objective.text is in game's cache
-        if (newObj.text) and (stringByte(newObj.text, 1) ~= 32) then
+        if IsObjectiveDataLoaded(newObj) then
             if (newObj.text ~= "") then -- Some quests have empty objectives, which shouldn't exist in the first place - We skip those
                 -- Check if objective has changed
                 if oldObj and oldObj.raw_numFulfilled == newObj.numFulfilled and oldObj.raw_text == newObj.text and oldObj.raw_finished == newObj.finished and oldObj.numRequired == newObj.numRequired and oldObj.type == newObj.type then
                     -- Not changed
                     newObjectives[objIndex] = oldObj
-                    allObjectivesFinished = allObjectivesFinished and oldObj.finished -- if any objective is not finished, whole quest is not complete
+                    allObjectivesFinished = allObjectivesFinished and oldObj.raw_finished -- if any objective is not finished, whole quest is not complete
                 else
                     -- Detect a regression: numFulfilled went down from what we had cached.
                     -- During zone transitions the client can temporarily return stale objective counts.
@@ -200,7 +206,7 @@ local function GetNewObjectives(questId, oldObjectives, questLogIndex, isComplet
                         raw_numFulfilled = newObj.numFulfilled,
                         type = newObj.type,
                         numRequired = newObj.numRequired,
-                        text = QuestieLib.TrimObjectiveText(newObj.text, newObj.type),
+                        text = newObj.type == "log" and newObj.text or QuestieLib.TrimObjectiveText(newObj.text, newObj.type),
                         finished = newObj.finished, -- gets overwritten with correct value later if quest isComplete
                         numFulfilled = newObj.numFulfilled, -- gets overwritten with correct value later if quest isComplete
                     }
@@ -215,7 +221,7 @@ local function GetNewObjectives(questId, oldObjectives, questLogIndex, isComplet
                 -- Extremely unlikely that the objective has changed from cached version as a change SHOULD trigger fetching data into game cache.
                 -- Possible bug point if there comes desync issues.
                 newObjectives[objIndex] = oldObj
-                allObjectivesFinished = allObjectivesFinished and oldObj.finished -- if any objective is not finished, whole quest is not complete
+                allObjectivesFinished = allObjectivesFinished and oldObj.raw_finished -- if any objective is not finished, whole quest is not complete
             else
                 Questie.Debug(Questie.DEBUG_INFO, "[GetNewObjectives] \"WARNING\" objective not in game's cache nor addon's cache. questID, objIndex:", questId, objIndex)
                 -- Objective has been never cached
@@ -320,15 +326,12 @@ function QuestLogCache.CheckForChanges(questIdsToCheck, fullScan, confirmItemReg
                                 changedObjIds[i] = i
                             end
 
-                            if isComplete == 1 then
-                                -- Set all objectives finished if whole quest isComplete.
-                                -- Because of: Game API returns "event" type objectives as unfinished while whole quest isComplete.
-
-                                local o
-                                for i=1, #newObjectives do
-                                    o = newObjectives[i]
-                                    o.finished = true
-                                    o.numFulfilled = o.numRequired
+                            -- The quest flag can override unfinished event rows. Restore native counts when it clears.
+                            for _, row in pairs(newObjectives) do
+                                if isComplete == 1 then
+                                    row.finished, row.numFulfilled = true, row.numRequired
+                                elseif cachedQuest and cachedQuest.isComplete == 1 then
+                                    row.finished, row.numFulfilled = row.raw_finished, row.raw_numFulfilled
                                 end
                             end
                         end
@@ -438,9 +441,7 @@ function QuestLogCache.TestGameCache()
                 local objectives = C_QuestLog_GetQuestObjectives(questId, questLogIndex)
 
                 for objIndex=1, #objectives do
-                    local text = objectives[objIndex].text
-                    -- Check if objective.text is not in game's cache
-                    if (not text) or (stringByte(text, 1) == 32) then
+                    if not IsObjectiveDataLoaded(objectives[objIndex]) then
                         gameCacheOK = false
                     end
                 end

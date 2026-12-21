@@ -290,7 +290,6 @@ QuestieInit.Stages[1] = function() -- run as a coroutine
     end
 
     -- The remaining init path no longer needs the source lookup blobs after database setup.
-    QuestieCompat.ReleaseCorrectionRegistries()
     QuestieCleanup:ClearLocalization()
     collectgarbage()
 
@@ -313,10 +312,6 @@ QuestieInit.Stages[1] = function() -- run as a coroutine
 
     Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieInit:Stage1] Object name cache building.")
     l10n:BuildObjectNameCacheAsync()
-
-    Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieInit:Stage1] Tutorial initializing.")
-    coYield()
-    Tutorial.Initialize()
 
     --? Only run the validator on recompile if debug is enabled, otherwise it's a waste of time.
     if Questie.db.profile.debugEnabled and dbCompiled then
@@ -483,6 +478,7 @@ QuestieInit.Stages[3] = function() -- run as a coroutine
 
     if startupFailed then return end
     Questie.started = true
+    Tutorial.Initialize()
     QuestieQuest:ResumeLootedSpawns()
     AutoRoute.RestoreSavedWaypoint()
     AutoRoute.PruneRoute()

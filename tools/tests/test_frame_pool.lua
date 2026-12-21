@@ -349,4 +349,87 @@ do
     equal(mini.questBadge.shown, false, "regular turn-in has no badge")
 end
 
+do
+    local h = harness()
+    local updates = 0
+    h.module("QuestiePartyObjectives").ScheduleUpdate = function() updates = updates + 1 end
+    local function register(data)
+        local frame = h.pool:GetFrame()
+        frame.data, frame._loaded = data, true
+        local name = frame:GetName()
+        h.env[name] = frame
+        h.map.questIdFrames[55] = h.map.questIdFrames[55] or {}
+        h.map.questIdFrames[55][name] = name
+        return frame
+    end
+    local party = register({Id = 55, ObjectiveData = {IsPartyObjective = true}})
+    local own = register({Id = 55})
+    coroutine.wrap(function() h.map:UnloadQuestFrames(55, nil, nil, nil, true) end)()
+    equal(own.data, nil, "completion releases local pin")
+    assert(party.data, "completion keeps party pin")
+    coroutine.wrap(function() h.map:UnloadQuestFrames(99, nil, nil, nil, true) end)()
+    equal(updates, 2, "completion checks party needs even with no frames")
+
+    for _, filtered in ipairs({true, false}) do
+        local data = {Id = 55, Icon = "sword"}
+        local a, b = register(data), register(data)
+        local replacement
+        coroutine.wrap(function()
+            h.map:UnloadQuestFrames(55, filtered and "sword" or nil, nil, function()
+                if not replacement and (a.data == nil or b.data == nil) then
+                    local other = a.data and a or b
+                    h.pool:UnloadFrame(other)
+                    replacement = register(data)
+                    equal(replacement, other, "same button and data reused during cleanup")
+                end
+            end)
+        end)()
+        equal(replacement.data, data, "recycled pin survives delayed cleanup")
+        assert(h.map.questIdFrames[55][replacement:GetName()], "new registration survives")
+        h.pool:UnloadFrame(replacement)
+    end
+    equal(party.data, nil, "full cleanup still releases party pins")
+end
+
+for _, method in ipairs({"ShowQuestIcons", "HideQuestIcons"}) do
+    local h = harness()
+    h.loadModule("Modules/Map/MapIconVisibility.lua")
+    local frames, visited = h.map.questIdFrames, {}
+    local function register(id, name)
+        frames[id] = {[name] = name}
+        h.env[name] = {data = {QuestData = {}}, ShouldBeHidden = function() return false end,
+            FadeIn = function()
+                assert(not visited[id], "quest visited twice")
+                visited[id] = name
+            end}
+    end
+    for id = 10001, 10075 do register(id, "pin" .. id) end
+    local thread = coroutine.create(h.module("MapIconVisibility")[method])
+    assert(coroutine.resume(thread))
+    equal(coroutine.status(thread), "suspended", method .. " yields between batches")
+
+    -- Remove the iteration key and force a rehash without assuming pairs order.
+    local removed, replaced
+    for id = 10001, 10075 do
+        if visited[id] then
+            frames[id] = nil
+        elseif not removed then
+            removed = id
+            frames[id] = nil
+        elseif not replaced then
+            replaced = id
+            register(id, "replacement")
+        end
+    end
+    assert(removed and replaced)
+    for id = 20001, 20100 do register(id, "pin" .. id) end
+    while coroutine.status(thread) == "suspended" do assert(coroutine.resume(thread)) end
+    equal(visited[removed], nil, method .. " skips removed quests")
+    equal(visited[replaced], "replacement", method .. " uses the current frame list")
+    for id = 10001, 10075 do
+        assert(id == removed or visited[id], method .. " skipped an unchanged quest")
+    end
+    for id = 20001, 20100 do assert(not visited[id], "new quests wait for the next pass") end
+end
+
 print("Frame pool regressions passed (reuse, deferred draws, focused visibility and quest hover)")

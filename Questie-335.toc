@@ -56,16 +56,19 @@ Database\MeetingStones.lua
 
 # Corrections
 Database\Corrections\QuestieCorrections.lua
-Database\Corrections\QuestieItemBlacklist.lua
-Database\Corrections\QuestieNPCBlacklist.lua
-Database\Corrections\QuestieQuestBlacklist.lua
-Database\Corrections\QuestieEvent.lua
-
-# Runtime Corrections
 Database\Corrections\ItemRuntimeCorrections.lua
 Database\Corrections\NPCRuntimeCorrections.lua
 Database\Corrections\ObjectRuntimeCorrections.lua
 Database\Corrections\QuestRuntimeCorrections.lua
+
+# Blacklists
+Database\Blacklists\QuestieItemBlacklist.lua
+Database\Blacklists\QuestieNPCBlacklist.lua
+Database\Blacklists\QuestieQuestBlacklist.lua
+
+# Events
+Database\Events\QuestieEventQuests.lua
+Database\Events\QuestieEvent.lua
 
 # Item Drops
 Database\DropTables\dropDB.lua
@@ -197,6 +200,7 @@ Modules\Journey\JourneyEntityData.lua
 Modules\Journey\QuestieSearchResults.lua
 Modules\Journey\JourneyBrowser.lua
 Modules\Journey\JourneyList.lua
+Modules\Journey\JourneyHints.lua
 Modules\Journey\JourneyWindow.lua
 
 # Tracker
@@ -225,6 +229,7 @@ Modules\Tracker\TrackerQuestItemButtons.lua
 Modules\Tracker\TrackerLinePool.lua
 
 # Tutorial
+Modules\Tutorial\TutorialHint.lua
 Modules\Tutorial\ChooseObjectiveType.lua
 Modules\Tutorial\Tutorial.lua
 
