@@ -43,6 +43,7 @@ local function _GetPartyObjectives()
 end
 
 local function _GetDistribution()
+    if QuestieCompat.IsInPvPInstance() then return nil end
     local groupType = QuestiePlayer:GetGroupType()
     if groupType == "party" then
         return "PARTY"

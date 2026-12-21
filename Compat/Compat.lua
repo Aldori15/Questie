@@ -146,6 +146,11 @@ function QuestieCompat.IsInRaid(groupType)
     return UnitInRaid("player") and GetNumRaidMembers() > 0
 end
 
+function QuestieCompat.IsInPvPInstance()
+    local _, instanceType = IsInInstance()
+    return instanceType == "pvp" or instanceType == "arena" or not not UnitInBattleground("player")
+end
+
 -- Returns the total number of group members, including the player.
 -- https://wowpedia.fandom.com/wiki/API_GetNumGroupMembers
 function QuestieCompat.GetNumGroupMembers()

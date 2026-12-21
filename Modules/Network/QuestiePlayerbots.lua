@@ -86,6 +86,7 @@ local function GetChannel()
 end
 
 local function Send(opcode, payload)
+    if QuestieCompat.IsInPvPInstance() then return false end
     local playerName = UnitName("player")
     if not playerName then
         return false
@@ -107,11 +108,12 @@ local function Send(opcode, payload)
     return true
 end
 
-local function ProbeBridge()
-    if helloPending then
+local function ProbeBridge(isRetry)
+    if helloPending or QuestieCompat.IsInPvPInstance() then
         return
     end
 
+    if isRetry then helloRetries = helloRetries + 1 end
     helloPending = true
     helloTimeoutAt = GetTime() + HELLO_TIMEOUT
     nextHelloAt = GetTime() + HELLO_RETRY_INTERVAL
@@ -249,7 +251,7 @@ end
 local function SyncGroupRoster()
     rosterSyncAt = nil
 
-    if not bridgeReady then
+    if not bridgeReady or QuestieCompat.IsInPvPInstance() then
         return
     end
 
@@ -743,8 +745,7 @@ function QuestiePlayerbots:Initialize()
                 and now >= nextHelloAt then
                 -- Retry a lost HELLO a few times. Realms without a bridge stay quiet
                 -- until the group changes; a bridge without quest progress stays unsupported.
-                helloRetries = helloRetries + 1
-                ProbeBridge()
+                ProbeBridge(nextHelloAt > 0)
             end
 
             for token, snapshot in pairs(progressSnapshots) do

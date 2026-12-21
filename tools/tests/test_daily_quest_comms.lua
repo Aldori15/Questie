@@ -70,6 +70,7 @@ local function harness(incompatible, upgradeAfterEmbed)
         frame = frame(),
         IsInGroup = function() return state.party or state.raid end,
         IsInRaid = function() return state.raid end,
+        IsInPvPInstance = function() return state.pvp end,
     }
     local modules = {}
     env.QuestieLoader = {
@@ -198,6 +199,19 @@ for _, distribution in ipairs({"GUILD", "PARTY", "RAID", "WHISPER"}) do
         assert(packet[3] == distribution)
         assert(packet[4] == (distribution == "WHISPER" and "Friend" or nil))
     end
+end
+
+do
+    local h = harness(false)
+    h.raid, h.pvp = true, true
+    h.daily.BroadcastUnavailableDailyQuests(823, h.snapshot.daily[1].questIds)
+    assert(#h.wire > 0)
+    for _, packet in ipairs(h.wire) do assert(packet[3] == "GUILD") end
+    h.guild = false
+    assert(not h.daily.RequestUnavailableQuestState(false, true))
+    h.pvp = false
+    assert(h.daily.RequestUnavailableQuestState(false, true))
+    assert(h.wire[#h.wire][3] == "RAID")
 end
 
 -- Returning false (rather than throwing) retains the normal 60-attempt bound.

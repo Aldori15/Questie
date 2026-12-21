@@ -17,7 +17,8 @@ local function module(name)
 end
 QuestieLoader = {CreateModule=function(_, name) return module(name) end,
                  ImportModule=function(_, name) return module(name) end}
-QuestieCompat = {HBD={}}
+local pvp = false
+QuestieCompat = {HBD={}, IsInPvPInstance=function() return pvp end}
 Questie = {db={profile={}}}
 DEFAULT_CHAT_FRAME = {AddMessage=function(_, message) printed[#printed+1] = message end}
 function GetTime() return now end
@@ -449,6 +450,20 @@ for i=beforeSilent+1,#sent do
 end
 assert(hellos == 4, "realm without a bridge kept receiving HELLO probes")
 
+-- Loading inside PvP defers discovery without using the normal retry budget.
+local beforePvP = #sent
+pvp = true
+raidRoster = {"Owner", "Human"}
+loadAddon()
+for i=1,120 do
+    advance(1)
+    frame.OnEvent(frame, "RAID_ROSTER_UPDATE")
+end
+assert(#sent == beforePvP)
+pvp = false
+for i=1,5 do advance(31) end
+assert(#sent == beforePvP + 4, "discovery did not resume with full retry budget")
+
 -- Party and raid discovery use the same connected roster as departure cleanup.
 comms:ResetAll()
 raidRoster, connected = {"Tankbot", "Owner", "Human", "Healbot"}, {Healbot=false}
@@ -460,7 +475,12 @@ for i=beforeRaid+2,#sent do assert(sent[i].channel == "RAID") end
 progress("Tankbot",raidTank,5)
 assert(entry("Tankbot").fulfilled == 5)
 local beforeReconnect = #sent
+pvp = true
 connected.Healbot = true
+frame.OnEvent(frame, "RAID_ROSTER_UPDATE")
+advance(2)
+assert(#sent == beforeReconnect, "active bridge requested progress in PvP")
+pvp = false
 advance(2)
 assert(#sent == beforeReconnect + 1 and sent[#sent].message:find("~Healbot~", 1, true),
     "reconnected raid member was not requested")

@@ -248,6 +248,7 @@ end
 
 ---@return "PARTY"|"RAID"|nil
 local function _GetAnnounceChannel()
+    if QuestieCompat.IsInPvPInstance() then return nil end
     local channel = Questie.db.profile.questAnnounceChannel
     if IsInRaid() then
         if channel == "both" or channel == "raid" then

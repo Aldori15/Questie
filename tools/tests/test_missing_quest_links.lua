@@ -47,8 +47,8 @@ env.ItemRefTooltip, env.GameTooltip = {SetHyperlink = noop}, {SetHyperlink = noo
 env.ChatFrame_AddMessageEventFilter, env.ChatFrame_RemoveMessageEventFilter = noop, noop
 env.GetItemInfo = function() return "Quest item", "[Quest item]" end
 env.SelectQuestLogEntry, env.SetAbandonQuest, env.AbandonQuest = noop, noop, noop
-local grouped, raid = false, false
-env.QuestieCompat = {IsInGroup = function() return grouped end, IsInRaid = function() return raid end, C_Timer = {}}
+local grouped, raid, pvp = false, false, false
+env.QuestieCompat = {IsInPvPInstance = function() return pvp end, IsInGroup = function() return grouped end, IsInRaid = function() return raid end, C_Timer = {}}
 local db, lib = module("QuestieDB"), module("QuestieLib")
 db.QueryQuestSingle = function(id, field) if field == "name" then return names[id] end end
 db.QuestPointers = {[1] = true, [3] = true, [6] = true}
@@ -208,7 +208,7 @@ local function checkChannel(setting, expected, locally)
     profile.questAnnounceChannel, profile.questAnnounceLocally = setting, locally
     local before, localBefore = #sent, #printed
     for i = 1, 2 do
-        announce:AnnounceObjectiveToChannel(2, setting .. tostring(raid) .. tostring(grouped), "1/1")
+        announce:AnnounceObjectiveToChannel(2, setting .. tostring(pvp) .. tostring(raid) .. tostring(grouped), "1/1")
     end
     equal(#printed, localBefore + (locally and 1 or 0), "local output and duplicate suppression")
     equal(#sent, before + (expected and 1 or 0), "group output and duplicate suppression")
@@ -223,5 +223,9 @@ raid = true
 checkChannel("both", "RAID", true)
 checkChannel("party", nil, true)
 checkChannel("raid", "RAID", false)
+pvp = true
+checkChannel("both", nil, true)
+raid = false
+checkChannel("party", nil, true)
 
 print("Missing quest links: native fallbacks, chat preservation, announcement formats and item settings passed")
