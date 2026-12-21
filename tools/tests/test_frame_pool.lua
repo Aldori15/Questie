@@ -391,4 +391,45 @@ do
     equal(party.data, nil, "full cleanup still releases party pins")
 end
 
+for _, method in ipairs({"ShowQuestIcons", "HideQuestIcons"}) do
+    local h = harness()
+    h.loadModule("Modules/Map/MapIconVisibility.lua")
+    local frames, visited = h.map.questIdFrames, {}
+    local function register(id, name)
+        frames[id] = {[name] = name}
+        h.env[name] = {data = {QuestData = {}}, ShouldBeHidden = function() return false end,
+            FadeIn = function()
+                assert(not visited[id], "quest visited twice")
+                visited[id] = name
+            end}
+    end
+    for id = 10001, 10075 do register(id, "pin" .. id) end
+    local thread = coroutine.create(h.module("MapIconVisibility")[method])
+    assert(coroutine.resume(thread))
+    equal(coroutine.status(thread), "suspended", method .. " yields between batches")
+
+    -- Remove the iteration key and force a rehash without assuming pairs order.
+    local removed, replaced
+    for id = 10001, 10075 do
+        if visited[id] then
+            frames[id] = nil
+        elseif not removed then
+            removed = id
+            frames[id] = nil
+        elseif not replaced then
+            replaced = id
+            register(id, "replacement")
+        end
+    end
+    assert(removed and replaced)
+    for id = 20001, 20100 do register(id, "pin" .. id) end
+    while coroutine.status(thread) == "suspended" do assert(coroutine.resume(thread)) end
+    equal(visited[removed], nil, method .. " skips removed quests")
+    equal(visited[replaced], "replacement", method .. " uses the current frame list")
+    for id = 10001, 10075 do
+        assert(id == removed or visited[id], method .. " skipped an unchanged quest")
+    end
+    for id = 20001, 20100 do assert(not visited[id], "new quests wait for the next pass") end
+end
+
 print("Frame pool regressions passed (reuse, deferred draws, focused visibility and quest hover)")
