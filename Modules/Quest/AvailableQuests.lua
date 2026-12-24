@@ -861,8 +861,9 @@ function AvailableQuests.DrawAvailableQuest(quest) -- prevent recursion
         for i = 1, #items do
             local item = QuestieDB:GetItem(items[i])
             if item then
-                if item.npcDrops then
-                    for _, npcId in pairs(item.npcDrops) do
+                for _, source in ipairs(item.Sources) do
+                    if source.Type == "monster" then
+                        local npcId = source.Id
                         local npc = QuestieDB:GetNPC(npcId)
                         _AddStarterWithLimit(npc, "im_" .. npcId, "m_" .. npcId, "itemFromMonster")
                     end
@@ -1550,9 +1551,9 @@ _RegisterQuestStartTooltips = function(quest)
         for i = 1, #items do
             local item = QuestieDB:GetItem(items[i])
             if item then
-                if item.npcDrops then
-                    for _, npcId in pairs(item.npcDrops) do
-                        local npc = QuestieDB:GetNPC(npcId)
+                for _, source in ipairs(item.Sources) do
+                    if source.Type == "monster" then
+                        local npc = QuestieDB:GetNPC(source.Id)
                         if npc then
                             local tooltipKey = "m_" .. npc.id
                             local tooltipId = tostring(quest.Id) .. " " .. npc.name .. " " .. npc.id
