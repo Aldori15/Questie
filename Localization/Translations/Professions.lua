@@ -292,7 +292,7 @@ local professionLocals = {
     },
     ["Jewelcrafting"] = {
         ["enUS"] = true,
-        ["deDE"] = "Juwelierskunst",
+        ["deDE"] = "Juwelenschleifen",
         ["esES"] = "Joyería",
         ["esMX"] = "Joyería",
         ["frFR"] = "Joaillerie",
@@ -304,7 +304,7 @@ local professionLocals = {
     },
     ["Jewelcrafting Trainer"] = {
         ["enUS"] = true,
-        ["deDE"] = "Juwelierskunstlehrer",
+        ["deDE"] = "Juwelenschleiferlehrer",
         ["esES"] = "Instructor de joyería",
         ["esMX"] = "Instructor de joyería",
         ["frFR"] = "Maître des joailliers",
