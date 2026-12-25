@@ -3146,7 +3146,7 @@ do
     db.GetQuest = function() return quest end
     db.GetQuestStartInfo = db.GetQuest
     db.questData[quest.Id] = true
-    db.GetItem = function() return {npcDrops = {823}} end
+    db.GetItem = function() return {npcDrops = {823}, Sources = {{Id = 823, Type = "monster"}}} end
     db.GetObject = function() return {id = 1, name = "Object", spawns = {[40] = {{50, 60}}}} end
     mods.QuestieMap.DrawWorldIcon = function(_, data, area, x, y, spawn)
         notes[#notes + 1] = {entry = data.StarterEntryId, area = area, spawn = spawn and spawn[8], type = data.StarterType}
