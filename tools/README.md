@@ -281,6 +281,24 @@ Invoke-QuestiePython tools/generate_acore_reputation_rates.py `
     --acore-source $acoreSource
 ```
 
+### 11. Synchronize localized lookups
+
+Run after regenerating the four catalogs. This reads the AzerothCore base
+locale tables and ordered world updates, using the same source and Lua 5.2
+interpreter as the other steps. No additional export is needed.
+
+```powershell
+Invoke-QuestiePython tools/sync_acore_localizations.py `
+    --acore-source $acoreSource --report tools/reports/localization-lookups.json
+```
+
+The tool fills missing or English fields and removes IDs absent from the
+generated catalogs. It preserves differing translations and lists their IDs
+and fields under `conflicts` for review. Custom overrides remain separate.
+If the removal guard trips, check for incomplete catalogs before proceeding.
+For a read-only comparison, run Python directly with `--check`. Exit code 1
+means pending changes. Preserved differences alone do not fail the check.
+
 ### Final validation
 
 ```powershell
