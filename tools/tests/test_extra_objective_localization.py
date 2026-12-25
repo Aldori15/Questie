@@ -90,7 +90,7 @@ Long text]=]
             self.dictionary(root, "TbcObjectives", keys)
             self.base(root, [])
             for path, key in [("tools/script.py", keys[0]), ("tools/tests/fixture.lua", keys[1]),
-                              ("tools/reports/old.lua", keys[2]), ("Localization/lookups/TBC/lookupQuests/frFR.lua", keys[3])]:
+                              ("tools/reports/old.lua", keys[2]), ("Localization/lookups/lookupQuests/frFR.lua", keys[3])]:
                 self.write(root, path, lua_quote(key))
             report = reporter.audit(root)
             self.assertEqual({entry["key"] for entry in report["unusedCandidates"]}, set(keys))

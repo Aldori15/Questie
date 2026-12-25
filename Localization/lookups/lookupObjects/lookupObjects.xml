@@ -1,5 +1,5 @@
 <Ui xsi:schemaLocation="http://www.blizzard.com/wow/ui/ ..\FrameXML\UI.xsd">
-  <Script>QuestieLoader:StampLoadBoundary("Localization/lookups/Wotlk/lookupNpcs/lookupNpcs.xml")</Script>
+  <Script>QuestieLoader:StampLoadBoundary("Localization/lookups/lookupObjects/lookupObjects.xml")</Script>
 
   <Script file="deDE.lua"/>
   <Script file="esES.lua"/>

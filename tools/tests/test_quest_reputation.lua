@@ -216,7 +216,7 @@ s = setup()
 local locale = "frFR"
 local l10n = s.env.QuestieLoader:ImportModule("l10n")
 l10n.GetUILocale = function() return locale end
-assert(loadfile("Localization/lookups/Wotlk/lookupFactions.lua", "t", s.env))()
+assert(loadfile("Localization/lookups/lookupFactions.lua", "t", s.env))()
 equal(s.rep.GetReputationRewardString({{21, 250}}), "+250 Baie-du-Butin", "localized reward for an unknown faction")
 locale = "custom"
 equal(s.rep.GetFactionName(21), "Booty Bay", "English fallback after locale change")
