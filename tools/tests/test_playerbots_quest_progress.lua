@@ -418,6 +418,38 @@ assert(not entry("Healbot"))
 progress("Healbot",reloadToken,3)
 assert(entry("Healbot").fulfilled == 3)
 
+-- Disabling push retires all WATCH tokens and immediately retries with plain GETs.
+advance(61)
+local beforeDisabled = #sent
+local rejectedHuman = token("Human")
+receive("ERR~GET~QUEST_PROGRESS~"..reloadToken.."~DISABLED", "Stranger")
+assert(#sent == beforeDisabled)
+receive("ERR~GET~QUEST_PROGRESS~"..reloadToken.."~DISABLED")
+assert(#sent == beforeDisabled + 2, "expected one immediate GET per group member")
+receive("ERR~GET~QUEST_PROGRESS~"..rejectedHuman.."~DISABLED")
+assert(#sent == beforeDisabled + 2, "late rejection triggered duplicate requests")
+for i=beforeDisabled+1,#sent do
+    assert(sent[i].message:match("^GET~QUEST_PROGRESS~[^~]+~[^~]+$"), "expected plain GET without HELLO or WATCH")
+end
+local fallback = token("Healbot")
+assert(fallback ~= reloadToken and token("Human") ~= rejectedHuman)
+assert(entry("Healbot").fulfilled == 3, "lost progress while awaiting the replacement snapshot")
+progress("Healbot",reloadToken,9)
+progress("Healbot","qpp2x1",9)
+assert(entry("Healbot").fulfilled == 3, "accepted stale watch data")
+progress("Healbot",fallback,5)
+assert(entry("Healbot").fulfilled == 5)
+local beforeRefresh = #sent
+advance(60)
+local refreshed = token("Healbot")
+assert(refreshed ~= fallback, "snapshot-only tracking did not refresh")
+for i=beforeRefresh+1,#sent do
+    assert(sent[i].message:match("^GET~QUEST_PROGRESS~[^~]+~[^~]+$"), "refresh resumed WATCH")
+end
+local beforeError = #sent
+receive("ERR~GET~QUEST_PROGRESS~"..refreshed.."~DISABLED")
+assert(#sent == beforeError, "a plain GET error triggered another fallback")
+
 -- Initial bridge timeouts retry automatically; a snapshot-only bridge still cleans departed bots.
 comms:ResetAll(); loadAddon()
 local beforeRetry = #sent

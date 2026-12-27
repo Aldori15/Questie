@@ -690,6 +690,16 @@ local function HandleBridgeMessage(message, sender)
         local reason = UrlDecode(fields[5])
 
         if token and pendingRequests[token] and requestType == "QUEST_PROGRESS" then
+            if fields[2] == "GET" and reason == "DISABLED" and pendingRequests[token].watch then
+                -- Push is disabled for the whole group. Retire all watch tokens but keep displayed objectives.
+                pendingRequests = {}
+                requestsByBot = {}
+                progressSnapshots = {}
+                bridgeCapabilities.QUEST_PROGRESS_PUSH_V1 = nil
+                SyncGroupRoster()
+                return
+            end
+
             local botName = pendingRequests[token].botName
             RemoveTrackedBot(botName)
             retryAfter[botName] = GetTime() + WATCH_REFRESH_INTERVAL
