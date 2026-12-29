@@ -43,6 +43,7 @@ local function setup()
     }
     modules.QuestieServerIntegrations = {Initialize = function() end, Refresh = function() end}
     -- Load the reward consumer first, as in the addon; no server getter exists yet.
+    assert(loadfile("Database/AzerothCore/AzerothCoreStartingReputation.lua", "t", env))()
     assert(loadfile("Modules/QuestieReputation.lua", "t", env))()
     local rep = modules.QuestieReputation
     equal(rep.GetReputationReward(1)[1][2], 500, "generated fallback before receiver loads")

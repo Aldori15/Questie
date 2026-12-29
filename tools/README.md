@@ -274,11 +274,18 @@ Invoke-QuestiePython tools/validate_item_start_links.py `
     --report tools/reports/item_start_links_report.json
 ```
 
-### 10. Reputation rates
+### 10. Reputation
+
+The rates generator reads AzerothCore reward SQL. The starting reputation generator
+reads the matching 3.3.5 `Faction.dbc` beside `MapDifficulty.dbc`, applies `faction_dbc` overrides
+from the source and module SQL, and extracts
+reputation thresholds from the regenerated quest base. No additional SQL export is needed.
 
 ```powershell
 Invoke-QuestiePython tools/generate_acore_reputation_rates.py `
     --acore-source $acoreSource
+Invoke-QuestiePython tools/generate_acore_starting_reputation.py `
+    --acore-source $acoreSource --faction-dbc (Join-Path (Split-Path $mapDifficultyDbc) "Faction.dbc")
 ```
 
 ### 11. Synchronize localized lookups

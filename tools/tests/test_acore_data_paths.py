@@ -12,6 +12,7 @@ from _test_paths import ADDON_ROOT
 DATA_DIR = Path("Database/AzerothCore")
 DATA_FILES = [
     "AzerothCoreReputationRates.lua",
+    "AzerothCoreStartingReputation.lua",
     "AzerothCoreQuestAvailabilityConditions.lua",
 ]
 
@@ -51,7 +52,7 @@ class AcoreDataPathTests(unittest.TestCase):
         self.assertLess(entries.index(manifest), entries.index("Database/Corrections/QuestieCorrections.lua"))
         scripts = [node.attrib["file"] for node in ET.parse(ADDON_ROOT / manifest).getroot()
                    if "file" in node.attrib]
-        self.assertEqual(scripts, DATA_FILES[:2])
+        self.assertEqual(scripts, DATA_FILES)
         # Complete bases are the only shared database sources.
         for kind in ("Item", "Npc", "Object", "Quest"):
             base = f"Database/AzerothCore/acore{kind}DB.lua"
@@ -70,7 +71,8 @@ class AcoreDataPathTests(unittest.TestCase):
     def test_generator_defaults_write_the_loaded_files(self):
         for generator, filename in (
             ("reputation_rates", DATA_FILES[0]),
-            ("quest_availability_conditions", DATA_FILES[1]),
+            ("starting_reputation", DATA_FILES[1]),
+            ("quest_availability_conditions", DATA_FILES[2]),
         ):
             with self.subTest(generator=generator):
                 self.assertEqual(Path(parser_defaults("generate_acore_" + generator)["output"]),

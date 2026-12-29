@@ -16,71 +16,54 @@ local GetFactionInfo = QuestieCompat.GetFactionInfo
 local playerReputations = {}
 local factionNameCache = {}
 
-local _ReachedNewStanding, _WinterSaberChanged, _FilterShaTarRewards, _GetRewardMultiplier, _GetFactionQuestRewardRate
+local _FilterShaTarRewards, _GetRewardMultiplier, _GetFactionQuestRewardRate
 local _GetQuestRewardRateIndex
 
 -- Fast local references
 local ExpandFactionHeader, GetNumFactions = ExpandFactionHeader, GetNumFactions
 local tinsert, floor = table.insert, math.floor
 
---- Updates all factions a player already discovered and checks if any of these
---- reached a new reputation level
----@param isInit boolean? @
-function QuestieReputation:Update(isInit)
-    Questie.Debug(Questie.DEBUG_DEVELOP, "QuestieReputation: Update")
-    ExpandFactionHeader(0) -- Expand all header
+local function GetReputationValue(factionId)
+    local tracked = playerReputations[factionId]
+    if tracked then return tracked[2] end
 
-    local factionChanged = false
-    local newFaction = false
-
-    for i=1, GetNumFactions() do
-        local name, _, standingId, _, _, barValue, _, _, isHeader, _, _, _, _, factionID, _, _ = GetFactionInfo(i)
-        if not isHeader and factionID then
-            local previousValues = playerReputations[factionID]
-            if (not previousValues) then
-                -- This is a faction the player encountered for the first time
-                newFaction = true
-            end
-
-            playerReputations[factionID] = {standingId, barValue}
-
-            if (not isInit) and (
-                    _ReachedNewStanding(previousValues, standingId)
-                    or _WinterSaberChanged(factionID, previousValues, barValue)) then
-                Questie.Debug(Questie.DEBUG_DEVELOP, "QuestieReputation: Update - faction \"" .. name .. "\" (" .. factionID .. ") changed")
-                factionChanged = true
+    local slots = QuestieCompat.AzerothCoreStartingReputation[factionId]
+    if slots then
+        for _, slot in ipairs(slots) do
+            if QuestiePlayer.HasRequiredRace(slot[1]) and QuestiePlayer.HasRequiredClass(slot[2]) then
+                return slot[3]
             end
         end
     end
+    return 0
+end
 
-    -- The client may omit undiscovered Aldor and Scryer reputations from the
-    -- reputation pane. Initialize their race specific base values so related
-    -- quest conditions still match the server before either faction is shown.
-    if isInit then
-        local aldorFactionId = QuestieDB.factionIDs.THE_ALDOR
-        local scryersFactionId = QuestieDB.factionIDs.THE_SCRYERS
+local function CrossedQuestThreshold(factionId, oldValue, newValue)
+    if oldValue == newValue then return false end
+    local thresholds = QuestieCompat.AzerothCoreReputationThresholds[factionId]
+    if thresholds then
+        for _, value in ipairs(thresholds) do
+            if (oldValue < value) ~= (newValue < value) then return true end
+        end
+    end
+    return false
+end
 
-        if not playerReputations[aldorFactionId] or not playerReputations[scryersFactionId] then
-            local raceId = QuestiePlayer:GetRaceId()
-            local aldorReputation = {4, 0}      -- standingID 4, 0 reputation (Neutral)
-            local scryersReputation = {4, 0}    -- standingID 4, 0 reputation (Neutral)
+---@param isInit boolean?
+function QuestieReputation:Update(isInit)
+    ExpandFactionHeader(0)
+    local factionChanged, newFaction = false, false
 
-            if raceId == 10 then -- Blood Elf
-                aldorReputation = {2, -3500}    -- standingID 2, -3500 reputation (Hostile)
-                scryersReputation = {5, 3500}   -- standingID 5, 3500 reputation (Friendly)
-            elseif raceId == 11 then -- Draenei
-                aldorReputation = {5, 3500}     -- standingID 5, 3500 reputation (Friendly)
-                scryersReputation = {2, -3500}  -- standingID 2, -3500 reputation (Hostile)
-            end
-
-            if not playerReputations[aldorFactionId] then
-                playerReputations[aldorFactionId] = aldorReputation
+    for i = 1, GetNumFactions() do
+        local _, _, standingId, _, _, barValue, _, _, isHeader, _, hasRep, _, _, factionID = GetFactionInfo(i)
+        if (not isHeader or hasRep) and factionID then
+            local previous = playerReputations[factionID]
+            if not previous then
                 newFaction = true
+            elseif not isInit and (previous[1] ~= standingId or CrossedQuestThreshold(factionID, previous[2], barValue)) then
+                factionChanged = true
             end
-            if not playerReputations[scryersFactionId] then
-                playerReputations[scryersFactionId] = scryersReputation
-                newFaction = true
-            end
+            playerReputations[factionID] = {standingId, barValue}
         end
     end
 
@@ -92,30 +75,6 @@ function QuestieReputation:Update(isInit)
     return factionChanged, newFaction
 end
 
-QuestieReputation.factionsStartingBelowNeutral = {
-    [87] = true, -- Bloodsail Buccaneers
-    [576] = true, -- Timbermaw Hold
-    [910] = true, -- Brood of Nozdormu
-    [941] = true, -- The Maghar
-    [970] = true, -- Sporeggar
-    [978] = true, -- Kurenai
-    [1015] = true, -- Netherwing
-    [1119] = true, -- The Sons of Hodir
-}
-
----@return boolean
-_ReachedNewStanding = function(previousValues, standingId)
-    return (not previousValues) -- New faction
-        or (previousValues[1] ~= standingId) -- Standing changed
-end
-
----@return boolean
-_WinterSaberChanged = function(factionID, previousValues, barValue)
-    return factionID == QuestieDB.factionIDs.WINTERSABER_TRAINERS
-        and previousValues and ((previousValues[2] < 4500 and barValue >= 4500)
-            or (previousValues[2] < 13000 and barValue >= 13000))
-end
-
 ---@param requiredMinRep { [1]: number, [2]: number }? [1] = factionId, [2] = repValue
 ---@param requiredMaxRep { [1]: number, [2]: number }? [1] = factionId, [2] = repValue
 ---@return boolean AboveMinRep
@@ -123,68 +82,24 @@ end
 ---@return boolean BelowMaxRep
 ---@return boolean HasMaxFaction
 function QuestieReputation:HasFactionAndReputationLevel(requiredMinRep, requiredMaxRep)
-    local aboveMinRep, belowMaxRep, hasMinFaction, hasMaxFaction
-
-    if requiredMinRep then
-        local minFactionID = requiredMinRep[1]
-        local reqMinValue = requiredMinRep[2]
-
-        if playerReputations[minFactionID] then
-            hasMinFaction = true
-            aboveMinRep = playerReputations[minFactionID][2] >= reqMinValue
-        -- Consider undiscovered factions to be at 0 reputation in this check unless they start below neutral
-        elseif not QuestieReputation.factionsStartingBelowNeutral[minFactionID] then
-            hasMinFaction = true
-            aboveMinRep = 0 >= reqMinValue
-        -- Consider undiscovered factions to be at -36000 reputation in this check when they start below neutral
-        else
-            hasMinFaction = true
-            aboveMinRep = -36000 >= reqMinValue
-        end
-    else
-        -- If requiredMinRep is nil, we don't care about the reputation aka it fullfils it
-        aboveMinRep = true
-        hasMinFaction = true
-    end
-    if requiredMaxRep then
-        local maxFactionID = requiredMaxRep[1]
-        local reqMaxValue = requiredMaxRep[2]
-
-        if playerReputations[maxFactionID] then
-            hasMaxFaction = true
-            belowMaxRep = playerReputations[maxFactionID][2] < reqMaxValue
-        -- Consider undiscovered factions to be at 0 reputation in this check unless they start below neutral
-        elseif not QuestieReputation.factionsStartingBelowNeutral[maxFactionID] then
-            hasMaxFaction = true
-            belowMaxRep = 0 < reqMaxValue
-        -- Consider undiscovered factions to be at -36000 reputation in this check when they start below neutral
-        else
-            hasMaxFaction = true
-            belowMaxRep = -36000 < reqMaxValue
-        end
-    else
-        -- If requiredMaxRep is nil, we don't care about the reputation aka it fullfils it
-        belowMaxRep = true
-        hasMaxFaction = true
-    end
-    return aboveMinRep, hasMinFaction, belowMaxRep, hasMaxFaction
+    local aboveMin = not requiredMinRep or GetReputationValue(requiredMinRep[1]) >= requiredMinRep[2]
+    local belowMax = not requiredMaxRep or GetReputationValue(requiredMaxRep[1]) < requiredMaxRep[2]
+    return aboveMin, true, belowMax, true
 end
+
+local standingMinimums = {-42000, -6000, -3000, 0, 3000, 9000, 21000, 42000}
 
 ---@param factionId number
 ---@return number standingId @Client standing IDs range from 1 (Hated) to 8 (Exalted).
 function QuestieReputation:GetFactionStandingId(factionId)
-    local reputation = playerReputations[factionId]
-    if reputation then
-        return reputation[1]
-    end
+    local tracked = playerReputations[factionId]
+    if tracked then return tracked[1] end
 
-    -- Match the defaults used by HasFactionAndReputationLevel for factions
-    -- that have not appeared in the client's reputation pane yet.
-    if QuestieReputation.factionsStartingBelowNeutral[factionId] then
-        return 1
+    local value = GetReputationValue(factionId)
+    for rank = #standingMinimums, 2, -1 do
+        if value >= standingMinimums[rank] then return rank end
     end
-
-    return 4
+    return 1
 end
 
 --- Checkout https://github.com/Questie/Questie/wiki/Corrections#reputation-levels for more information

@@ -3,5 +3,6 @@
 
     <!-- Separate non-base server metadata: the four static databases load in Questie-335.toc. -->
     <Script file="AzerothCoreReputationRates.lua"/>
+    <Script file="AzerothCoreStartingReputation.lua"/>
     <Script file="AzerothCoreQuestAvailabilityConditions.lua"/>
 </Ui>

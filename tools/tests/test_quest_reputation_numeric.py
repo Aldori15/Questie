@@ -60,6 +60,7 @@ modules.QuestieDB = {
     IsDailyQuest = function() return false end, IsWeeklyQuest = function() return false end,
     IsMonthlyQuest = function() return false end, IsRepeatable = function() return false end}
 modules.QuestieServer = {GetQuestReputationRates = function() return rates end}
+dofile("Database/AzerothCore/AzerothCoreStartingReputation.lua")
 dofile("Modules/QuestieReputation.lua")
 local cases = {''' + ",\n".join(rows) + '''}
 for index, case in ipairs(cases) do
