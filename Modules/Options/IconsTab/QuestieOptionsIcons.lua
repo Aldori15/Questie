@@ -50,6 +50,26 @@ local _iconThemesCache
 local _iconThemesSortCache
 local _showIconOverrides = false
 
+local function QuestIconDropdown(order, setting, default, title, description)
+    return {
+        type = "select",
+        order = order,
+        values = _GetIconTypes(),
+        sorting = _GetIconTypesSort(),
+        style = "dropdown",
+        width = 1.295,
+        name = function() return l10n(title) end,
+        desc = function() return l10n(description) end,
+        get = function() return Questie:GetIconNameFromPath(Questie.db.profile[setting]) or default end,
+        disabled = function() return not Questie.db.profile.enabled end,
+        set = function(_, key)
+            Questie.db.profile[setting] = Questie.icons[key]
+            Questie:SetIcons()
+            QuestieQuest:SmoothReset()
+        end,
+    }
+end
+
 local function _InvalidateIconOptionCache()
     _iconTypesCache = nil
     _iconThemesCache = nil
@@ -1396,61 +1416,27 @@ function QuestieOptions.tabs.icons:Initialize()
                             QuestieQuest:SmoothReset()
                         end,
                     },
-                    pvp_spacer = QuestieOptionsUtils:Spacer(33,nil,"minimal"),
-                    pvpSpacer1 = {
-                        type = "description",
-                        order = 33.5,
-                        name = "",
-                        desc = "",
-                        image = "",
-                        imageWidth = 0.2,
-                        width = 0.2,
-                        func = function() end,
-                    },
-                    iconTypePVPQuest = {
-                        type = "select",
-                        order = 34,
-                        values = _GetIconTypes(),
-                        sorting = _GetIconTypesSort(),
-                        style = 'dropdown',
-                        width = 1.295,
-                        name = function() return l10n('Available PvP quests') end,
-                        desc = function() return l10n('The icon that is displayed for available PvP quests'); end,
-                        get = function() return Questie:GetIconNameFromPath(Questie.db.profile.ICON_PVPQUEST) or "pvpquest"; end,
-                        disabled = function() return (not Questie.db.profile.enabled); end,
-                        set = function(input, key)
-                            Questie.db.profile.ICON_PVPQUEST = Questie.icons[key]
-                            Questie:SetIcons()
-                            QuestieQuest:SmoothReset()
-                        end,
-                    },
-                    pvpSpacer2 = {
-                        type = "description",
-                        order = 34.5,
-                        name = "",
-                        desc = "",
-                        image = "",
-                        imageWidth = 0.2,
-                        width = 0.2,
-                        func = function() end,
-                    },
-                    iconTypePVPQuestComplete = {
-                        type = "select",
-                        order = 35,
-                        values = _GetIconTypes(),
-                        sorting = _GetIconTypesSort(),
-                        style = 'dropdown',
-                        width = 1.295,
-                        name = function() return l10n('Complete PvP quests') end,
-                        desc = function() return l10n('The icon that is displayed for PvP quests that can be handed in'); end,
-                        get = function() return Questie:GetIconNameFromPath(Questie.db.profile.ICON_PVPQUEST_COMPLETE) or "pvpquest_complete"; end,
-                        disabled = function() return (not Questie.db.profile.enabled); end,
-                        set = function(input, key)
-                            Questie.db.profile.ICON_PVPQUEST_COMPLETE = Questie.icons[key]
-                            Questie:SetIcons()
-                            QuestieQuest:SmoothReset()
-                        end,
-                    },
+                    pvp_spacer = QuestieOptionsUtils:Spacer(33, nil, "minimal"),
+                    pvpSpacer1 = {type = "description", order = 33.5, name = "", width = 0.2},
+                    iconTypePVPQuest = QuestIconDropdown(34, "ICON_PVPQUEST", "pvpquest",
+                        "Available PvP quests", "The icon that is displayed for available PvP quests"),
+                    pvpSpacer2 = {type = "description", order = 34.5, name = "", width = 0.2},
+                    iconTypePVPQuestComplete = QuestIconDropdown(35, "ICON_PVPQUEST_COMPLETE", "pvpquest_complete",
+                        "Complete PvP quests", "The icon that is displayed for PvP quests that can be handed in"),
+                    dungeon_spacer = QuestieOptionsUtils:Spacer(36, nil, "minimal"),
+                    dungeonSpacer1 = {type = "description", order = 36.5, name = "", width = 0.2},
+                    iconTypeDungeonQuest = QuestIconDropdown(37, "ICON_DUNGEONQUEST", "dungeonquest",
+                        "Available dungeon quests", "The icon that is displayed for available dungeon quests"),
+                    dungeonSpacer2 = {type = "description", order = 37.5, name = "", width = 0.2},
+                    iconTypeDungeonQuestComplete = QuestIconDropdown(38, "ICON_DUNGEONQUEST_COMPLETE", "dungeonquest_complete",
+                        "Complete dungeon quests", "The icon that is displayed for dungeon quests that can be handed in"),
+                    raid_spacer = QuestieOptionsUtils:Spacer(39, nil, "minimal"),
+                    raidSpacer1 = {type = "description", order = 39.5, name = "", width = 0.2},
+                    iconTypeRaidQuest = QuestIconDropdown(40, "ICON_RAIDQUEST", "raidquest",
+                        "Available raid quests", "The icon that is displayed for available raid quests"),
+                    raidSpacer2 = {type = "description", order = 40.5, name = "", width = 0.2},
+                    iconTypeRaidQuestComplete = QuestIconDropdown(41, "ICON_RAIDQUEST_COMPLETE", "raidquest_complete",
+                        "Complete raid quests", "The icon that is displayed for raid quests that can be handed in"),
                 },
             },
         },
@@ -1482,6 +1468,10 @@ _GetIconTypes = function()
         ["eventquest_complete"] = "|T" .. Questie.icons["eventquest_complete"] .. ":0|t Event Quest Complete",
         ["pvpquest"] = "|T" .. Questie.icons["pvpquest"] .. ":0|t PvP Quest",
         ["pvpquest_complete"] = "|T" .. Questie.icons["pvpquest_complete"] .. ":0|t PvP Quest Complete",
+        ["dungeonquest"] = "|T" .. Questie.icons.dungeonquest .. ":0|t " .. l10n("Dungeon Quest"),
+        ["dungeonquest_complete"] = "|T" .. Questie.icons.dungeonquest_complete .. ":0|t " .. l10n("Dungeon Quest Complete"),
+        ["raidquest"] = "|T" .. Questie.icons.raidquest .. ":0|t " .. l10n("Raid Quest"),
+        ["raidquest_complete"] = "|T" .. Questie.icons.raidquest_complete .. ":0|t " .. l10n("Raid Quest Complete"),
         ["fav"] = "|T" .. Questie.icons["fav"] .. ":0|t Favourite",
         ["faction_alliance"] = "|T" .. Questie.icons["faction_alliance"] .. ":0|t Alliance",
         ["faction_horde"] = "|T" .. Questie.icons["faction_horde"] .. ":0|t Horde",
@@ -1529,6 +1519,10 @@ _GetIconTypesSort = function()
         "eventquest_complete",
         "pvpquest",
         "pvpquest_complete",
+        "dungeonquest",
+        "dungeonquest_complete",
+        "raidquest",
+        "raidquest_complete",
         "startend",
         "startendstart",
         "node",

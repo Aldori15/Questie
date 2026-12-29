@@ -96,6 +96,10 @@ local function EnsureDrawOrderLookup()
         [Questie.ICON_TYPE_EVENTQUEST_COMPLETE] = 3,
         [Questie.ICON_TYPE_PVPQUEST] = 2,
         [Questie.ICON_TYPE_PVPQUEST_COMPLETE] = 3,
+        [Questie.ICON_TYPE_DUNGEONQUEST] = 2,
+        [Questie.ICON_TYPE_DUNGEONQUEST_COMPLETE] = 3,
+        [Questie.ICON_TYPE_RAIDQUEST] = 2,
+        [Questie.ICON_TYPE_RAIDQUEST_COMPLETE] = 3,
         [Questie.ICON_TYPE_INTERACT] = 0,
         [Questie.ICON_TYPE_MOUNT_UP] = 0,
         [Questie.ICON_TYPE_NODE_FISH] = 0,
@@ -139,11 +143,9 @@ function QuestieMap.utils.SetDrawOrder(frame)
     if frame.texture.questBadge then
         frame.glowTexture:SetDrawLayer("BACKGROUND")
         frame.texture:SetDrawLayer("BORDER")
-        frame.overlayTexture:SetDrawLayer("ARTWORK")
     else
         frame.glowTexture:SetDrawLayer("ARTWORK", -1)
         frame.texture:SetDrawLayer("OVERLAY", 0)
-        frame.overlayTexture:SetDrawLayer("OVERLAY", 1)
     end
 end
 

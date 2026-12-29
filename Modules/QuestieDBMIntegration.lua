@@ -35,6 +35,10 @@ local function AddHudQuestIcon(tableString, icon, AreaID, x, y, r, g, b)
                 icon == Questie.ICON_TYPE_INCOMPLETE or
                 icon == Questie.ICON_TYPE_PVPQUEST or
                 icon == Questie.ICON_TYPE_PVPQUEST_COMPLETE or
+                icon == Questie.ICON_TYPE_DUNGEONQUEST or
+                icon == Questie.ICON_TYPE_DUNGEONQUEST_COMPLETE or
+                icon == Questie.ICON_TYPE_RAIDQUEST or
+                icon == Questie.ICON_TYPE_RAIDQUEST_COMPLETE or
                 icon == Questie.ICON_TYPE_REPEATABLE or
                 icon == Questie.ICON_TYPE_REPEATABLE_COMPLETE) or
             not Questie.db.profile.dbmHUDShowInteract and icon == Questie.ICON_TYPE_OBJECT or

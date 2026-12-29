@@ -265,7 +265,7 @@ do
     end
     local function pin(id, surface, mini)
         local frame = h.pool:GetFrame()
-        frame.texture, frame.overlayTexture, frame.glowTexture = texture(), texture(), texture()
+        frame.texture, frame.glowTexture = texture(), texture()
         frame.SetHoverHighlight = methods.SetHoverHighlight
         frame.GetWidth = function(self) return self.width or 16 end
         frame.GetHeight = frame.GetWidth
@@ -301,7 +301,6 @@ do
     h.map:SetHoveredQuest(tracker, 844)
     h.pool:UnloadFrame(world)
     equal(world.questHovered, nil, "pool release clears hover")
-    equal(world.overlayTexture.fillsFrame, true, "pool release restores overlay anchors")
     equal(h.pool:GetFrame(), world, "recycled frame is available")
     h.draw(world, 868, "MAP")
     h.map.ProcessQueue()
@@ -330,10 +329,10 @@ do
     equal(mini.texture.path, "object.blp", "object starter uses the cogwheel")
     equal(mini.questBadge.path, "available.blp", "object starter has an availability badge")
 
-    h.module("QuestieLib").AddonPath = ""
-    mini.data = {StarterType = "Object", isDungeonQuest = true}
-    methods.UpdateTexture(mini, "available.blp")
-    equal(mini.overlayTexture.path, "Icons\\dungeon_overlay.blp", "dungeon starter keeps its overlay")
+    methods.UpdateTexture(mini, "raidquest.blp")
+    equal(mini.questBadge.path, "raidquest.blp", "object retains its raid quest badge")
+    methods.UpdateTexture(mini, "dungeonquest.blp")
+    equal(mini.questBadge.path, "dungeonquest.blp", "object retains its dungeon quest badge")
     mini.data = {FinisherType = "Object"}
     methods.UpdateTexture(mini, "complete.blp")
     equal(mini.texture.path, "complete.blp", "object finisher uses the full quest icon")

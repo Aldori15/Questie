@@ -59,6 +59,8 @@ local function setup(historical)
         Finisher = {Id = 28701, Type = "monster"}, IsComplete = function() return ready end}
     modules.QuestiePlayer = {currentQuestlog = {[12960] = quest}}
     modules.QuestieDB = {GetQuest = function() return quest end, IsPvPQuest = function() return false end,
+        IsDungeonQuest = function() return false end,
+        IsRaidQuest = function() return false end,
         QueryQuestSingle = function(_, field) if field == "objectives" then return {} end end,
         QueryItemSingle = function(id) if id > 0 then return tostring(id) end end,
         GetNPC = function() return {id = 28701, name = "Timothy Jones", spawns = {[4395] = {{40, 35}}}} end}
@@ -431,6 +433,20 @@ do
     equal(s.count("item"), 0, "removed quest objectives stay removed")
     equal(s.count("complete"), 0, "late cleanup does not revive removed finisher")
     tests = tests + 1
+end
+
+for _, kind in ipairs({"Dungeon", "Raid"}) do
+    local s = setup(false)
+    s.modules.QuestieDB["Is" .. kind .. "Quest"] = function() return true end
+    s.env.Questie.ICON_TYPE_DUNGEONQUEST_COMPLETE = 26
+    s.env.Questie.ICON_TYPE_RAIDQUEST_COMPLETE = 28
+    local expected = kind == "Dungeon" and 26 or 28
+    s.setTravel(1)
+    s.module:UpdateQuest(s.quest.Id); s.runJobs()
+    local found = s.modules.QuestieMap:ForQuestFrames(s.quest.Id, function(frame)
+        return frame.data.Type == "complete" and frame.data.Icon == expected
+    end)
+    equal(found, true, kind .. " quest turn-in uses its dedicated marker")
 end
 
 -- Optional travel guidance stays useful while an objective-free quest is ready to turn in.

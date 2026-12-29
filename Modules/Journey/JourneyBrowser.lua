@@ -184,8 +184,17 @@ function JourneyBrowser.GetQuestRows(groups, collapsed)
                 header = true, collapsed = isCollapsed}
             if not isCollapsed then
                 for _, entry in ipairs(entries) do
+                    local icon = entry.icon
+                    local turnIn = group == active and icon == Questie.icons.complete
+                    if (group.value == "a" or turnIn) and QuestieCompat.QuestTag[entry.value] then
+                        if DB.IsDungeonQuest(entry.value) then
+                            icon = turnIn and Questie.icons.dungeonquest_complete or Questie.icons.dungeonquest
+                        elseif DB.IsRaidQuest(entry.value) then
+                            icon = turnIn and Questie.icons.raidquest_complete or Questie.icons.raidquest
+                        end
+                    end
                     rows[#rows + 1] = {key = key .. ":" .. entry.value, kind = "quest", id = entry.value,
-                        text = entry.text, icon = entry.icon, indent = 9, note = Progress(entry.value)}
+                        text = entry.text, icon = icon, indent = 9, note = Progress(entry.value)}
                 end
             end
         end

@@ -1689,6 +1689,11 @@ _GetQuestIcon = function(quest)
     if (QuestieDB.IsTrivial(quest.level)) then
         return Questie.ICON_TYPE_AVAILABLE_GRAY
     end
+    if QuestieDB.IsDungeonQuest(quest.Id) then
+        return Questie.ICON_TYPE_DUNGEONQUEST
+    elseif QuestieDB.IsRaidQuest(quest.Id) then
+        return Questie.ICON_TYPE_RAIDQUEST
+    end
     return Questie.ICON_TYPE_AVAILABLE
 end
 
@@ -1744,8 +1749,7 @@ _AddStarter = function(starter, quest, tooltipKey, limit)
     end
 
     local starterName = starter.name or (l10n("Unknown") .. " (" .. tooltipKey .. ")")
-    local isDungeonQuest = QuestieDB.IsDungeonQuest(quest.Id)
-    local isRaidQuest = QuestieDB.IsRaidQuest(quest.Id)
+    local icon = _GetQuestIcon(quest)
     local killedForItem = starterType == "itemFromMonster" and not (starter.friendly and starter.npcFlags
         and bit.band(starter.npcFlags, QuestieDB.npcFlags.VENDOR) ~= 0)
     local dropperRank = killedForItem and starter.rank or nil
@@ -1771,7 +1775,7 @@ _AddStarter = function(starter, quest, tooltipKey, limit)
 
                     local data = {
                         Id = quest.Id,
-                        Icon = _GetQuestIcon(quest),
+                        Icon = icon,
                         GetIconScale = _GetIconScaleForAvailable,
                         IconScale = _GetIconScaleForAvailable(),
                         Type = "available",
@@ -1781,8 +1785,6 @@ _AddStarter = function(starter, quest, tooltipKey, limit)
                         StarterType = starterType,
                         StarterEntryId = starter.id,
                         DropperRank = not atDungeonEntrance and outdoorDropperRank or nil,
-                        isDungeonQuest = isDungeonQuest,
-                        isRaidQuest = isRaidQuest,
                         IsItemStartQuestSource = starterType == "itemFromMonster" or starterType == "itemFromObject",
                     }
 
@@ -1829,7 +1831,7 @@ _AddStarter = function(starter, quest, tooltipKey, limit)
                     if limit == 0 or added < limit then
                         local data = {
                             Id = quest.Id,
-                            Icon = _GetQuestIcon(quest),
+                            Icon = icon,
                             GetIconScale = _GetIconScaleForAvailable,
                             IconScale = _GetIconScaleForAvailable(),
                             Type = "available",
@@ -1839,8 +1841,6 @@ _AddStarter = function(starter, quest, tooltipKey, limit)
                             StarterType = starterType,
                             StarterEntryId = starter.id,
                             DropperRank = _GetOutdoorDropperRank(dropperRank, zone),
-                            isDungeonQuest = isDungeonQuest,
-                            isRaidQuest = isRaidQuest,
                             IsItemStartQuestSource = starterType == "itemFromMonster" or starterType == "itemFromObject",
                         }
                         starterIcons[zone] = QuestieMap:DrawWorldIcon(data, zone, waypoints[1][1][1], waypoints[1][1][2])

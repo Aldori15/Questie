@@ -50,12 +50,15 @@ env.QuestieDB = {
     end,
     IsComplete = function(id) return id == 202 and 1 or 0 end,
     IsPvPQuest = function() return false end,
+    IsRaidQuest = function() return false end,
+    IsDungeonQuest = function(id) return id == 102 or id == 202 or id == 203 end,
     IsActiveEventQuest = function() return false end,
     IsRepeatable = function(id) return id == 103 end,
 }
 env.QuestieCompat.UnitGUID = function() return npcGuid end
 env.Questie = {db = {profile = {enableQuestFrameIcons = true}},
-    icons = {available = "available", repeatable = "repeatable", complete = "complete", incomplete = "incomplete"}}
+    icons = {available = "available", repeatable = "repeatable", complete = "complete", incomplete = "incomplete",
+        dungeonquest = "dungeonquest", dungeonquest_complete = "dungeonquest_complete"}}
 local questgiver = {}
 env.QuestieLoader = {
     CreateModule = function(_, name) equal(name, "QuestgiverFrame", "questgiver module"); return questgiver end,
@@ -117,12 +120,12 @@ local function checkGossip(available, active)
     end
     questgiver.GossipMark()
     for index, row in ipairs(available) do
-        equal(icons[index], row[5] and "repeatable" or "available", "offered quest icon")
+        equal(icons[index], row[1] == "Daily" and "dungeonquest" or row[5] and "repeatable" or "available", "offered quest icon")
     end
     local offset = #available + ((#available > 0 and #active > 0) and 1 or 0)
     if offset > #available then equal(icons[offset], nil, "gossip section separator") end
     for index, row in ipairs(active) do
-        equal(icons[offset + index], row[4] and "complete" or "incomplete", "active quest icon")
+        equal(icons[offset + index], row[4] and "dungeonquest_complete" or "incomplete", "active quest icon")
     end
     if #available + #active == 0 then equal(next(icons), nil, "empty gossip has no icons") end
     tests = tests + 1

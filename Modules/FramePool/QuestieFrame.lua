@@ -14,8 +14,6 @@ local QuestieLink = QuestieLoader:ImportModule("QuestieLink")
 local QuestieQuest = QuestieLoader:ImportModule("QuestieQuest")
 ---@type QuestieIconVisibility
 local QuestieIconVisibility = QuestieLoader:ImportModule("QuestieIconVisibility")
----@type QuestieLib
-local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
 ---@type TrackerUtils
 local TrackerUtils = QuestieLoader:ImportModule("TrackerUtils")
 local QuestiePlayer = QuestieLoader:ImportModule("QuestiePlayer")
@@ -79,10 +77,6 @@ function QuestieFrame.CreateIconFrame(frameId, OnEnter)
     local newTexture = newFrame:CreateTexture(nil, "OVERLAY", nil, 0)
     newTexture:SetAllPoints(newFrame)
 
-    local overlayTexture = newFrame:CreateTexture(nil, "OVERLAY", nil, 1)
-    overlayTexture:SetAllPoints(newFrame)
-    overlayTexture:Hide()
-
     ---@type IconTexture
     local glowTexture = newFrame:CreateTexture(nil, "ARTWORK", nil, -1)
     glowTexture:SetPoint("CENTER", newFrame, 0, 0)
@@ -94,8 +88,6 @@ function QuestieFrame.CreateIconFrame(frameId, OnEnter)
     newFrame.texture.OLDSetVertexColor = newFrame.texture.SetVertexColor;
     newFrame.texture.SetVertexColor = _QuestieFrame.SetVertexColor
     newFrame.texture:SetVertexColor(1, 1, 1, 1);
-
-    newFrame.overlayTexture = overlayTexture
 
     newFrame.glowTexture = glowTexture
     newFrame.glowTexture.OLDSetVertexColor = newFrame.glowTexture.SetVertexColor;
@@ -233,7 +225,6 @@ end
 local function ResizeHoverTextures(self)
     local width, height = self:GetWidth(), self:GetHeight()
     self.texture:SetSize(width * 1.2, height * 1.2)
-    self.overlayTexture:SetSize(width * 1.2, height * 1.2)
     self.glowTexture:SetSize(width * 1.8, height * 1.8)
 end
 
@@ -298,15 +289,12 @@ function _QuestieFrame:SetHoverHighlight(highlighted)
     if highlighted == (self.questHovered == true) then return end
     self.questHovered = highlighted or nil
     self.texture:ClearAllPoints()
-    self.overlayTexture:ClearAllPoints()
     if highlighted then
         -- Resize only the artwork so the minimap anchor and click area stay in place.
         self.texture:SetPoint("CENTER", self)
-        self.overlayTexture:SetPoint("CENTER", self)
         ResizeHoverTextures(self)
     else
         self.texture:SetAllPoints(self)
-        self.overlayTexture:SetAllPoints(self)
     end
     ResizeQuestBadge(self)
     if self:IsShown() then ApplyGlow(self) end
@@ -388,21 +376,6 @@ function _QuestieFrame:UpdateTexture(texture)
     --self.data.Icon = texture;
     local colors = { 1, 1, 1 }
 
-    local overlayTexture
-    if self.data.isRaidQuest then
-        overlayTexture = "raid_overlay.blp"
-    elseif self.data.isDungeonQuest then
-        overlayTexture = "dungeon_overlay.blp"
-    end
-
-    if overlayTexture then
-        self.overlayTexture:SetTexture(QuestieLib.AddonPath .. "Icons\\" .. overlayTexture)
-        self.overlayTexture:Show()
-    else
-        self.overlayTexture:Hide()
-        self.overlayTexture:SetTexture(nil)
-    end
-
     if self.data.IconColor ~= nil and objectiveColor then
         colors = self.data.IconColor
     end
@@ -468,10 +441,6 @@ function _QuestieFrame:Unload()
     ClearQuestBadge(self)
     self.texture:SetVertexColor(1, 1, 1, 1)
     self.texture:SetTexCoord(0, 1, 0, 1)
-    if self.overlayTexture then
-        self.overlayTexture:Hide()
-        self.overlayTexture:SetTexture(nil)
-    end
     self.miniMapIcon = nil;
     self.minimapTwin = nil
     self.waypointOwner = nil

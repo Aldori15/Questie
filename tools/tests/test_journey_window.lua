@@ -108,6 +108,9 @@ modules.QuestieLib.GetEffectiveQuestLevel = function() return 7 end
 local db = module(nil, "QuestieDB")
 db.QuestPointers, db.NPCPointers, db.ObjectPointers, db.ItemPointers = {[60] = true, [9] = true, [160] = true}, {}, {}, {}
 env.QuestieCompat.QuestTag = {[9] = 81, [6281] = 62}
+env.Questie.icons = {dungeonquest = "purple", dungeonquest_complete = "purple-complete",
+    raidquest = "orange", raidquest_complete = "orange-complete", complete = "complete"}
+db.IsDungeonQuest = function(id) return env.QuestieCompat.QuestTag[id] == 81 end
 db.QuestPointers[6281] = true
 db.IsRaidQuest = function(id)
     assert(env.QuestieCompat.QuestTag[id], "raid browser only checks tagged quests")
@@ -248,6 +251,18 @@ journey.private.questsByZone.CategorizeQuests = function(_, ids)
     return {group, repeatable, missing}
 end
 journey.private.GetEntryText = function(_, entry) return entry.Title end
+
+do
+    local entry = {value = 9, text = "Dungeon quest"}
+    local groups = {{value = "a", text = "Available", children = {entry}}}
+    equal(modules.JourneyBrowser.GetQuestRows(groups, {})[2].icon, "purple", "available dungeon marker")
+    modules.QuestiePlayer.currentQuestlog[9] = {}
+    entry.icon = "complete"
+    equal(modules.JourneyBrowser.GetQuestRows(groups, {})[2].icon, "purple-complete", "dungeon turn-in marker")
+    modules.QuestiePlayer.currentQuestlog[9] = nil
+    entry.value, entry.icon = 6281, nil
+    equal(modules.JourneyBrowser.GetQuestRows(groups, {})[2].icon, "orange", "available raid marker")
+end
 
 do
     local entries = {}

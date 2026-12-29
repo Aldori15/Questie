@@ -1170,6 +1170,34 @@ function QuestieQuest:AddFinisher(quest)
                 return not frame._needsUnload and data and data.Id == questId and data.Type == "complete"
             end) then return end
 
+            local icon = Questie.ICON_TYPE_COMPLETE
+            if QuestieEvent:IsEventQuest(quest.Id) then
+                icon = Questie.ICON_TYPE_EVENTQUEST_COMPLETE
+            elseif QuestieDB.IsPvPQuest(quest.Id) then
+                icon = Questie.ICON_TYPE_PVPQUEST_COMPLETE
+            elseif QuestieDB.IsDungeonQuest(quest.Id) then
+                icon = Questie.ICON_TYPE_DUNGEONQUEST_COMPLETE
+            elseif QuestieDB.IsRaidQuest(quest.Id) then
+                icon = Questie.ICON_TYPE_RAIDQUEST_COMPLETE
+            elseif quest.IsRepeatable then
+                icon = Questie.ICON_TYPE_REPEATABLE_COMPLETE
+            end
+
+            local function NewFinisherData()
+                return {
+                    Id = questId,
+                    Icon = icon,
+                    GetIconScale = _GetIconScaleForAvailable,
+                    IconScale = _GetIconScaleForAvailable(),
+                    Type = "complete",
+                    QuestData = quest,
+                    Name = finisherName,
+                    IsObjectiveNote = false,
+                    FinisherType = finisherType,
+                    FinisherEntryId = finisher.id,
+                }
+            end
+
             local finisherIcons = {}
             local finisherLocs = {}
             local visibleFinisherZones = {}
@@ -1180,26 +1208,7 @@ function QuestieQuest:AddFinisher(quest)
                         if Phasing.IsSpawnDataVisible(coords) then
                             visibleFinisherZones[finisherZone] = true
 
-                            local data = {
-                                Id = questId,
-                                Icon = Questie.ICON_TYPE_COMPLETE,
-                                GetIconScale = _GetIconScaleForAvailable,
-                                IconScale = _GetIconScaleForAvailable(),
-                                Type = "complete",
-                                QuestData = quest,
-                                Name = finisherName,
-                                IsObjectiveNote = false,
-                                FinisherType = finisherType,
-                                FinisherEntryId = finisher.id,
-                            }
-
-                            if QuestieEvent:IsEventQuest(quest.Id) then
-                                data.Icon = Questie.ICON_TYPE_EVENTQUEST_COMPLETE
-                            elseif QuestieDB.IsPvPQuest(quest.Id) then
-                                data.Icon = Questie.ICON_TYPE_PVPQUEST_COMPLETE
-                            elseif quest.IsRepeatable then
-                                data.Icon = Questie.ICON_TYPE_REPEATABLE_COMPLETE
-                            end
+                            local data = NewFinisherData()
 
                             if (coords[1] == -1 or coords[2] == -1) then
                                 local dungeonLocation = ZoneDB:GetDungeonLocation(finisherZone)
@@ -1234,26 +1243,7 @@ function QuestieQuest:AddFinisher(quest)
                     if (visibleFinisherZones[zone] or (not finisher.spawns) or (not finisher.spawns[zone])) and
                         (not ZoneDB.IsDungeonZone(zone)) then
                         if not finisherIcons[zone] and waypoints[1] and waypoints[1][1] and waypoints[1][1][1] then
-                            local data = {
-                                Id = questId,
-                                Icon = Questie.ICON_TYPE_COMPLETE,
-                                GetIconScale = _GetIconScaleForAvailable,
-                                IconScale = _GetIconScaleForAvailable(),
-                                Type = "complete",
-                                QuestData = quest,
-                                Name = finisherName,
-                                IsObjectiveNote = false,
-                                FinisherType = finisherType,
-                                FinisherEntryId = finisher.id,
-                            }
-
-                            if QuestieEvent:IsEventQuest(quest.Id) then
-                                data.Icon = Questie.ICON_TYPE_EVENTQUEST_COMPLETE
-                            elseif QuestieDB.IsPvPQuest(quest.Id) then
-                                data.Icon = Questie.ICON_TYPE_PVPQUEST_COMPLETE
-                            elseif quest.IsRepeatable then
-                                data.Icon = Questie.ICON_TYPE_REPEATABLE_COMPLETE
-                            end
+                            local data = NewFinisherData()
 
                             finisherIcons[zone] = QuestieMap:DrawWorldIcon(data, zone, waypoints[1][1][1], waypoints[1][1][2])
                             finisherLocs[zone] = { waypoints[1][1][1], waypoints[1][1][2] }

@@ -185,6 +185,10 @@ local function _GetQuestTooltipIconNames(questId, level)
         return "eventquest", "eventquest_complete"
     elseif QuestieDB.IsPvPQuest(questId) then
         return "pvpquest", "pvpquest_complete"
+    elseif QuestieDB.IsDungeonQuest(questId) then
+        return "dungeonquest", "dungeonquest_complete"
+    elseif QuestieDB.IsRaidQuest(questId) then
+        return "raidquest", "raidquest_complete"
     elseif QuestieDB.IsRepeatable(questId) then
         return "repeatable", "repeatable_complete"
     end

@@ -20,37 +20,28 @@ local MAX_NUM_QUESTS = MAX_NUM_QUESTS
 ---@param isActive boolean
 ---@return string
 local function determineAppropriateQuestIcon(questID, isActive)
-    if questID == 0 then -- if we were fed a questID of 0, the ID bruteforce failed, abort
-        if isActive == true then
-            return Questie.icons["incomplete"]
-        else
-            return Questie.icons["available"]
-        end
+    if questID == 0 then
+        return isActive and Questie.icons.incomplete or Questie.icons.available
     end
-    local icon = Questie.icons["available"] -- fallback icon in case any of the logic below fails
-    if isActive == true then
-        icon = Questie.icons["incomplete"] -- fallback icon in case any of the logic below fails
-        if QuestieDB.IsComplete(questID) == 1 then
-            if QuestieDB.IsPvPQuest(questID) then
-                icon = Questie.icons["pvpquest_complete"]
-            elseif QuestieDB.IsActiveEventQuest(questID) then
-                icon = Questie.icons["eventquest_complete"]
-            elseif QuestieDB.IsRepeatable(questID) then
-                icon = Questie.icons["repeatable_complete"]
-            else
-                icon = Questie.icons["complete"]
-            end
-        end
+    if isActive and QuestieDB.IsComplete(questID) ~= 1 then
+        return Questie.icons.incomplete
+    end
+
+    local kind
+    if QuestieDB.IsPvPQuest(questID) then
+        kind = "pvpquest"
+    elseif QuestieDB.IsActiveEventQuest(questID) then
+        kind = "eventquest"
+    elseif QuestieDB.IsDungeonQuest(questID) then
+        kind = "dungeonquest"
+    elseif QuestieDB.IsRaidQuest(questID) then
+        kind = "raidquest"
+    elseif QuestieDB.IsRepeatable(questID) then
+        kind = "repeatable"
     else
-        if QuestieDB.IsPvPQuest(questID) then
-            icon = Questie.icons["pvpquest"]
-        elseif QuestieDB.IsActiveEventQuest(questID) then
-            icon = Questie.icons["eventquest"]
-        elseif QuestieDB.IsRepeatable(questID) then
-            icon = Questie.icons["repeatable"]
-        end
+        return isActive and Questie.icons.complete or Questie.icons.available
     end
-    return icon
+    return Questie.icons[isActive and (kind .. "_complete") or kind]
 end
 
 -- 9.0.0 API GOSSIP
