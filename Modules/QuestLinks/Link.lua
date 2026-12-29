@@ -566,29 +566,44 @@ _AddPlayerQuestProgress = function(tooltip, quest, starterName, starterZoneName,
     end
 end
 
-hooksecurefunc("ChatFrame_OnHyperlinkShow", function(...)
-    if (not Questie.started) then
-        return
+local function _FindInsertedLink(message, text, cursor)
+    if not text or not strfind(text, "|Hquestie:", 1, true) then return end
+    if not cursor then
+        return strfind(message, text, 1, true)
     end
 
-    local _, link, _, button = ...
-    if (IsShiftKeyDown() and ChatEdit_GetActiveWindow() and button == "LeftButton") then
-        local linkType, questId, _ = string.split(":", link)
-        if linkType and linkType == "questie" and questId then
-            Questie.Debug(Questie.DEBUG_DEVELOP, "[QuestieTooltips:OnHyperlinkShow] Relinking Quest Link to chat:", link)
-            questId = tonumber(questId)
+    -- Blizzard's inserted copy ends at the cursor, even if the same link appears earlier.
+    local first = cursor - #text + 1
+    if first > 0 and message:sub(first, cursor) == text then
+        return first, cursor
+    end
+end
 
-            local replacement = QuestieLink:GetQuestInsertStringById(questId)
-            if replacement then
-                local msg = ChatFrame1EditBox:GetText()
-                if msg then
-                    ChatFrame1EditBox:SetText("")
-                    ChatEdit_InsertLink(string.gsub(msg, "%|Hquestie:" .. questId .. ":.*%|h", function()
-                        return replacement
-                    end))
-                end
-            end
+hooksecurefunc("ChatFrame_OnHyperlinkShow", function(_, link, text, button)
+    if not Questie.started or button ~= "LeftButton" or not IsShiftKeyDown() then return end
+    local questId = type(link) == "string" and tonumber(link:match("^questie:(%d+):"))
+    if not questId then return end
+
+    local editBox = ChatEdit_GetActiveWindow()
+    if not editBox then return end
+    local replacement = QuestieLink:GetQuestInsertStringById(questId)
+    if not replacement then return end
+
+    local message = editBox:GetText()
+    if not message then return end
+    local cursor = editBox.GetCursorPosition and editBox:GetCursorPosition()
+    local fixed = text and _G.GetFixedLink and _G.GetFixedLink(text)
+    local first, last = _FindInsertedLink(message, fixed, cursor)
+    if not first and fixed ~= text then
+        first, last = _FindInsertedLink(message, text, cursor)
+    end
+    if first then
+        editBox:SetText(message:sub(1, first - 1) .. replacement .. message:sub(last + 1))
+        if editBox.SetCursorPosition then
+            editBox:SetCursorPosition(first - 1 + #replacement)
         end
+    else
+        ChatEdit_InsertLink(replacement)
     end
 end)
 

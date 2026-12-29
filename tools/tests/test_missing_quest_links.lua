@@ -36,10 +36,23 @@ env.GetQuestLogTitle = function(index)
     if id then return "Native " .. id, 10, nil, 0, false, false, nil, false, id end
 end
 env.GetQuestLink = function(index) return nativeLink(nativeIds[index]) end
-local chatText, insertions = "Keep my draft", 0
-env.ChatFrame1EditBox = {GetText = function() return chatText end, SetText = function(_, text) chatText = text end}
-env.ChatEdit_GetActiveWindow = function() return env.ChatFrame1EditBox end
-env.ChatEdit_InsertLink = function(text) insertions = insertions + 1; chatText = text end
+local function editBox(text, cursor)
+    return {
+        text = text, cursor = cursor or #text,
+        GetText = function(self) return self.text end,
+        SetText = function(self, value) self.text, self.cursor = value, #value end,
+        GetCursorPosition = function(self) return self.cursor end,
+        SetCursorPosition = function(self, value) self.cursor = value end,
+    }
+end
+env.ChatFrame1EditBox = editBox("Keep my draft")
+local active, insertions = env.ChatFrame1EditBox, 0
+env.ChatEdit_GetActiveWindow = function() return active end
+env.ChatEdit_InsertLink = function(text)
+    insertions = insertions + 1
+    active.text = active.text:sub(1, active.cursor) .. text .. active.text:sub(active.cursor + 1)
+    active.cursor = active.cursor + #text
+end
 env.IsShiftKeyDown = function() return true end
 env.string = setmetatable({split = function(_, value) return value:match("([^:]+):([^:]+):?(.*)") end}, {__index = string})
 env.hooksecurefunc = function(name, callback) hooks[name] = callback end
@@ -94,9 +107,38 @@ assert(converted and converted:find("|Hquestie:1:", 1, true), "known chat links 
 local insert = link.GetQuestInsertStringById
 link.GetQuestInsertStringById = function() end
 hooks.ChatFrame_OnHyperlinkShow({}, "questie:4:Player-GUID", "[Missing]", "LeftButton")
-equal(chatText, "Keep my draft", "nil shift-click replacement preserves draft")
+equal(active.text, "Keep my draft", "nil shift-click replacement preserves draft")
 equal(insertions, 0, "nil shift-click replacement is not inserted")
 link.GetQuestInsertStringById = insert
+
+do
+    local raw = link:GetQuestHyperLink(1)
+    local native = link:GetQuestLinkStringById(1)
+    local function click(before, inserted, after, expected)
+        active = editBox(before .. inserted .. after, #before + #inserted)
+        hooks.ChatFrame_OnHyperlinkShow({}, "questie:1:Player-GUID", raw, "LeftButton")
+        equal(active.text, before .. expected .. after, "shift-click preserves surrounding text")
+        equal(active.cursor, #before + #expected, "cursor stays after inserted link")
+        equal(env.ChatFrame1EditBox.text, "Keep my draft", "inactive chat box untouched")
+    end
+    click("", raw, "", native)
+    click("Need help ", raw, " and " .. nativeLink(3), native)
+    click("Café " .. raw .. " ", raw, "!", native)
+    click("Hello ", "", " world", native)
+    click(raw .. " and ", "", "!", native)
+    click(".quest add ", raw, "", "1")
+    env.GetFixedLink = function(text) return "|cffffff00" .. text .. "|r" end
+    click("Hello ", env.GetFixedLink(raw), "", native)
+    click("Hello ", raw, "", native)
+    active = editBox("Before " .. raw .. " after")
+    active.GetCursorPosition, active.SetCursorPosition = nil, nil
+    hooks.ChatFrame_OnHyperlinkShow({}, "questie:1:Player-GUID", raw, "LeftButton")
+    equal(active.text, "Before " .. native .. " after", "literal replacement without cursor APIs")
+    hooks.ChatFrame_OnHyperlinkShow({}, "quest:1:10", native, "LeftButton")
+    hooks.ChatFrame_OnHyperlinkShow({}, "questie:1:Player-GUID", raw, "RightButton")
+    equal(active.text, "Before " .. native .. " after", "native links and right-clicks are ignored")
+    env.GetFixedLink, active = nil, env.ChatFrame1EditBox
+end
 
 -- Exercise all message paths with nil/empty quest names and a usable native-only quest.
 for _, id in ipairs({2, 4, 5}) do
