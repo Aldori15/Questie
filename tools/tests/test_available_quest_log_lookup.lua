@@ -103,6 +103,44 @@ equal(db.IsDoable(20, false, true, snapshot), false, "manual hide still precedes
 env.Questie.db.char.hidden[20] = nil
 modules.QuestieServer.GetQuestAvailabilityState = function() return nil end
 
+do
+    local char = env.Questie.db.char
+    local conditions = db.IsAzerothCoreAvailabilityConditionFulfilled
+    env.strsplit = function(_, value) return value:match("^[^-]+") end
+    db.QueryNPCSingle = function(id, field)
+        if (id == 16128 and field == "questStarts") or (id == 27990 and field == "questEnds") then
+            return {26012}
+        end
+        return {}
+    end
+    db.QueryQuestSingle = function(_, key) if key == "name" then return "Trouble at Wyrmrest" end end
+    local function resolve(starter)
+        local guid = "Creature-0-0-0-0-" .. (starter and 16128 or 27990) .. "-0000000001"
+        return db.GetQuestIDFromName("Trouble at Wyrmrest", guid, starter)
+    end
+
+    char.hidden[26012] = true
+    equal(resolve(true), 26012, "hidden offer resolves in the dialog")
+    equal(db.IsDoable(26012), false, "hidden offer stays off the map")
+    equal(resolve(false), 0, "turn-in requires an active quest")
+    db.IsAzerothCoreAvailabilityConditionFulfilled = function(_, _, ignoreLocation) return ignoreLocation end
+    equal(resolve(true), 0, "hidden offer still checks location")
+    db.IsAzerothCoreAvailabilityConditionFulfilled = conditions
+    modules.QuestieServer.GetQuestAvailabilityState = function() return false end
+    equal(resolve(true), 0, "server restrictions still apply")
+    modules.QuestieServer.GetQuestAvailabilityState = noop
+    modules.QuestieCorrections.hiddenQuests[26012] = true
+    equal(resolve(true), 0, "automatic blacklist still applies")
+    modules.QuestieCorrections.hiddenQuests[26012] = nil
+    rows = {{id = 26012}}
+    modules.QuestiePlayer.currentQuestlog[26012] = true
+    equal(resolve(false), 26012, "hidden active quest resolves in the dialog")
+    char.complete[26012] = true
+    equal(resolve(false), 0, "already rewarded quest stays excluded")
+    char.complete[26012], char.hidden[26012], modules.QuestiePlayer.currentQuestlog[26012] = nil, nil, nil
+    db.QueryQuestSingle, db.QueryNPCSingle, env.strsplit = noop, nil, nil
+end
+
 assert(loadfile("Modules/Quest/AvailableQuests.lua", "t", env))()
 local available = modules.AvailableQuests
 available.DrawAvailableQuest = noop

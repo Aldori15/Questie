@@ -1113,8 +1113,9 @@ end
 ---@param debugPrint boolean? -- if true, IsDoable will print conclusions to debug channel
 ---@param ignoreAcoreLocationConditions boolean? -- map pins filter these conditions per starter spawn
 ---@param questLogQuestIds table<QuestId, boolean>? -- client log snapshot valid only until the caller yields
+---@param ignoreManuallyHidden boolean? -- questgiver dialogs still list manually hidden quests
 ---@return boolean
-function QuestieDB.IsDoable(questId, debugPrint, ignoreAcoreLocationConditions, questLogQuestIds)
+function QuestieDB.IsDoable(questId, debugPrint, ignoreAcoreLocationConditions, questLogQuestIds, ignoreManuallyHidden)
 
     --!  Before changing any logic in QuestieDB.IsDoable, make sure
     --!  to mirror the same logic to QuestieDB.IsDoableVerbose!
@@ -1149,7 +1150,7 @@ function QuestieDB.IsDoable(questId, debugPrint, ignoreAcoreLocationConditions, 
     end
 
     -- Only present in IsDoable, not IsDoableVerbose
-    if Questiedbcharhidden[questId] then
+    if not ignoreManuallyHidden and Questiedbcharhidden[questId] then
         if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Quest " .. questId .. " is hidden manually!") end
         return false
     end
@@ -2712,38 +2713,25 @@ function QuestieDB.GetQuestIDFromName(name, questgiverGUID, questStarter)
     if questgiverGUID then
         local questgiverID = tonumber(questgiverGUID:match("-(%d+)-%x+$"), 10)
         local unit_type = strsplit("-", questgiverGUID)
-        local questsStarted
-        local questsEnded
-        if unit_type == "Creature" then -- if questgiver is an NPC
-            questsStarted = QuestieDB.QueryNPCSingle(questgiverID, "questStarts")
-            questsEnded = QuestieDB.QueryNPCSingle(questgiverID, "questEnds")
-        elseif unit_type == "GameObject" then -- if questgiver is an object (it's rare for an object to have a gossip/greeting frame, but Wanted Boards exist; see object 2713)
-            questsStarted = QuestieDB.QueryObjectSingle(questgiverID, "questStarts")
-            questsEnded = QuestieDB.QueryObjectSingle(questgiverID, "questEnds")
+        local field = questStarter and "questStarts" or "questEnds"
+        local quests
+        if unit_type == "Creature" then
+            quests = QuestieDB.QueryNPCSingle(questgiverID, field)
+        elseif unit_type == "GameObject" then
+            quests = QuestieDB.QueryObjectSingle(questgiverID, field)
         else
-            return questID; -- If the questgiver is not an NPC or object, bail!
+            return questID
         end
-        -- iterate through every questEnds entry in our questgiver's DB, and check if each quest name matches this greeting frame entry
-        if questStarter == true then
-            if questsStarted then
-                for _, id in pairs(questsStarted) do
-                    if (name == QuestieDB.QueryQuestSingle(id, "name")) and (QuestieDB.IsDoable(id)) then
-                        -- the QuestieDB.IsDoable check is important to filter out identically named quests
-                        questID = id
-                    end
-                end
-            else
-                Questie.Debug(Questie.DEBUG_ELEVATED, "Database mismatch! No entries found that match quest name. Queststarter is: " .. unit_type .. " " .. questgiverID .. ", quest name is: " .. name)
-            end
-        else
-            if questsEnded then
-                for _, id in pairs(questsEnded) do
-                    if (name == QuestieDB.QueryQuestSingle(id, "name")) and (QuestieDB.IsDoable(id)) and QuestiePlayer.currentQuestlog[id] then
-                        questID = id
-                    end
-                end
-            else
-                Questie.Debug(Questie.DEBUG_ELEVATED, "Database mismatch! No entries found that match quest name. Questender is: " .. unit_type .. " " .. questgiverID .. ", quest name is: " .. name)
+        if not quests then
+            Questie.Debug(Questie.DEBUG_ELEVATED, "[QuestieDB.GetQuestIDFromName] No " .. field .. " for " .. unit_type .. " " .. questgiverID .. ", quest name: " .. name)
+            return questID
+        end
+
+        for _, id in pairs(quests) do
+            if (questStarter or QuestiePlayer.currentQuestlog[id])
+                and name == QuestieDB.QueryQuestSingle(id, "name")
+                and QuestieDB.IsDoable(id, false, false, nil, true) then
+                questID = id
             end
         end
     end

@@ -244,6 +244,13 @@ end
 for _, case in ipairs({{"ValidateAvailableQuestsFromGossipShow", "npc"},
     {"ValidateAvailableQuestsFromQuestGreeting", "npc"}, {"ValidateAvailableQuestsFromQuestDetail", "questnpc"}}) do
     h = harness(); h.units.npc, h.units.questnpc = rawGuid(111), rawGuid(111)
+    h:mark(111, 10)
+    h.env.Questie.db.char.hidden[10] = true
+    h.available[case[1]]()
+    equal(h.available.IsUnavailableForCurrentReset(10), false, "Hidden offer clears stale NPC availability")
+    equal(h.drawn[10], nil, "Explicit offer respects manual map hiding")
+
+    h = harness(); h.units.npc, h.units.questnpc = rawGuid(111), rawGuid(111)
     h:mark(111, 10); h:mark(222, 10); h:mark(222, 20)
     h:npc(111, {11, 12, 13, 14, 15}); h:npc(222, {20}); h:clearCalls()
     h.available[case[1]]()

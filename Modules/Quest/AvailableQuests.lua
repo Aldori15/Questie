@@ -1161,6 +1161,7 @@ local function _RestoreOfferedQuest(questId)
         bucket.byQuest[questId] = nil
     end
     unavailableQuestsDeterminedByTalking[questId] = nil
+    if Questie.db.char.hidden[questId] then return end
     local quest = QuestieDB.GetQuestStartInfo(questId)
     if quest then
         availableQuests[questId] = true
