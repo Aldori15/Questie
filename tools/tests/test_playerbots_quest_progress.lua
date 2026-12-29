@@ -611,6 +611,7 @@ end
 module("ZoneDB").GetUiMapIdByAreaId = function(_, zone) return zone end
 module("ZoneDB").GetDungeonLocation = function() return nil end
 module("QuestieIconVisibility").IsEnabledAnywhere = function() return true end
+module("QuestieIconVisibility").IsEnabled = module("QuestieIconVisibility").IsEnabledAnywhere
 module("Phasing").IsSpawnDataVisible = function() return true end
 module("QuestieMap").FindClosestStarter = function() return {} end
 module("QuestieMap").IsLootedObjectSpawn = function() return false end

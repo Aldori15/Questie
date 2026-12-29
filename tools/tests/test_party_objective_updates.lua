@@ -141,6 +141,89 @@ local function setup()
     return s
 end
 
+for _, incremental in ipairs({false, true}) do
+    local s = setup()
+    s.perObjective = 3
+    local _, remote = s.quest(1, 2)
+    local second = {type = "m", id = 11, finished = false}
+    s.modules.QuestieComms.remoteQuestLogs[1].Other = {second}
+    s.update()
+    local retained = {}
+    for _, pin in ipairs(s.pins) do
+        if pin.data.ObjectiveIndex == 2 then retained[pin] = pin.data end
+    end
+    remote[1].finished = true
+    s.update()
+    equal(s.unloads, 0, "another member still needs the first objective")
+    second.finished = true
+    if incremental then s.party:ScheduleUpdate(1); s.drain() else s.update() end
+    equal(s.active(1, 1), 0, "last member finished the first objective")
+    equal(s.unloads, 6, "only completed map and minimap pins released")
+    equal(s.draws, 2, "no surviving objective repopulated")
+    for pin, data in pairs(retained) do equal(pin.data, data, "original surviving pin retained") end
+    second.finished = false
+    s.update()
+    equal(s.active(1), 6, "reopened objective returns")
+end
+
+do
+    local s = setup()
+    s.env.Questie.db.profile.partyIconLimit = 4
+    local quest, remote = s.quest(1, 2)
+    quest.SpecialObjectives = {{Id = 31, Type = "item", RealObjectiveIndex = 1},
+        {Id = 32, Type = "item", RealObjectiveIndex = 0}}
+    s.update()
+    s.quest(2, 2)
+    s.party:ScheduleUpdate(2); s.drain()
+    equal(s.active(2), 0, "party budget is full")
+    local extra
+    for _, pin in ipairs(s.pins) do
+        if pin.data.ObjectiveData.Id == 32 then extra = pin end
+    end
+    remote[1].finished = true
+    s.party:ScheduleUpdate(1); s.drain()
+    equal(s.active(2), 2, "finished row and linked extra free two slots")
+    equal(s.unloads, 4, "only finished row and linked extra removed")
+    equal(extra.data.ObjectiveData.Id, 32, "unlinked extra retained")
+end
+
+do
+    local s = setup()
+    local quest, remote = s.quest(1, 2)
+    quest.ObjectiveData[2] = nil
+    local populate = s.modules.QuestieQuest.PopulateObjective
+    s.modules.QuestieQuest.PopulateObjective = function(self, q, index, objective)
+        assert(not next(objective.spawnList), "new target reused the old target's spawn list")
+        populate(self, q, index, objective)
+    end
+    s.update()
+    remote[1].finished, remote[2].type = true, "o"
+    s.update()
+    for _, pin in ipairs(s.pins) do
+        if pin.data then equal(pin.data.ObjectiveData.Type, "object", "changed fallback type requires redraw") end
+    end
+    equal(s.active(1, 2), 1, "changed target replaces original")
+end
+
+do
+    local s = setup()
+    local quest, remote = s.quest(1, 2)
+    quest.ObjectiveData = {}
+    s.yieldDraw = true
+    s.party:Update()
+    s.step()
+    equal(s.draws, 1, "worker paused after first target")
+    remote[1].id, remote[2].id = 91, 92
+    s.drain()
+    for _, pin in ipairs(s.pins) do
+        equal(pin.data.ObjectiveData.Id, 10 + pin.data.ObjectiveIndex, "yielded draw retains original targets")
+    end
+    s.update()
+    for _, pin in ipairs(s.pins) do
+        if pin.data then equal(pin.data.ObjectiveData.Id, 90 + pin.data.ObjectiveIndex, "next update uses changed targets") end
+    end
+end
+
 do
     local s = setup()
     local _, remote = s.quest(1)

@@ -118,6 +118,20 @@ do
     contains(tip, "50.10, 50.10")
 end
 
+do
+    local s = setup()
+    local survivor, removed = s.icon(1), s.icon(1)
+    removed.data.ObjectiveIndex = 65
+    removed.data.ObjectiveData.Description = "Use the beacon"
+    s.show(survivor)
+    local tip = s.env.WorldMapTooltip
+    contains(tip, "Use the beacon")
+    removed.data.ObjectiveData.PendingRemoval = true
+    s.controller.RefreshQuest(1)
+    contains(tip, "1/5")
+    assert(not table.concat(tip.lines, "\n"):find("Use the beacon", 1, true), "pending removal still in tooltip")
+end
+
 -- Both native tooltip surfaces must recollect party progress even within the show throttle.
 for _, mini in ipairs({false, true}) do
     local s = setup()

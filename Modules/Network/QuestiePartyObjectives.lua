@@ -174,6 +174,7 @@ end
 
 local function _UnloadObjectivesLater(objectives)
     for _, objective in pairs(objectives) do
+        objective.PendingRemoval = true
         for _, spawn in pairs(objective.AlreadySpawned) do
             for _, refs in ipairs({spawn.mapRefs, spawn.minimapRefs}) do
                 for _, icon in pairs(refs) do
@@ -218,7 +219,7 @@ local function _ClearQuest(questId)
     drawnByQuest[questId] = nil
 end
 
-local function _CollectIndices(questId)
+local function _CollectPlan(questId)
     local players = QuestieComms.remoteQuestLogs[questId]
     if not players then return end
     local localEntry = QuestLogCache.questLog_DO_NOT_MODIFY[questId]
@@ -251,29 +252,23 @@ local function _CollectIndices(questId)
     if not next(neededIndices) then
         return
     end
-    return neededIndices, reportedIndices, not localEntry or localDrawsNothing
-end
-
-local function _GetDrawSignature(needed, reported, drawSpecials)
-    if not needed then return end
-    local parts = {tostring(drawSpecials), tostring(Questie.db.profile.enabled),
-        tostring(Questie.db.profile.enableMapIcons), tostring(Questie.db.profile.enableMiniMapIcons)}
-    for index, objective in pairs(needed) do
-        parts[#parts + 1] = index .. ":" .. tostring(objective.type) .. ":" .. tostring(objective.id)
+    -- Snapshot each target once before PopulateObjective can yield to another packet.
+    for index, objective in pairs(neededIndices) do
+        neededIndices[index] = {type = objective.type, id = objective.id}
     end
-    for index in pairs(reported) do parts[#parts + 1] = "k" .. index end
-    if QuestieIconVisibility.IsEnabled then
-        parts[#parts + 1] = "map:" .. tostring(QuestieIconVisibility:IsEnabled("objective", false))
-        parts[#parts + 1] = "mini:" .. tostring(QuestieIconVisibility:IsEnabled("objective", true))
-    else
-        parts[#parts + 1] = "objectives:" .. tostring(QuestieIconVisibility:IsEnabledAnywhere("objective"))
-    end
-    table.sort(parts)
-    return table.concat(parts, ",")
+    local profile = Questie.db.profile
+    return {
+        needed = neededIndices, reported = reportedIndices,
+        drawSpecials = not localEntry or localDrawsNothing,
+        enabled = profile.enabled, world = profile.enableMapIcons, mini = profile.enableMiniMapIcons,
+        mapObjectives = QuestieIconVisibility:IsEnabled("objective", false),
+        miniObjectives = QuestieIconVisibility:IsEnabled("objective", true),
+    }
 end
 
 -- Draw only objectives not already supplied by the local quest pipeline.
-local function _DrawQuest(questId, generation, neededIndices, reportedIndices, drawSpecials, signature)
+local function _DrawQuest(questId, generation, plan)
+    local neededIndices, reportedIndices = plan.needed, plan.reported
     local iconLimit = Questie.db.profile.partyIconLimit
 
     local quest = QuestieDB.GetQuest(questId)
@@ -325,7 +320,9 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
         end
 
         if objType and (objId or objType == "event") then
-            local cachedSpawnList = spawnListCache[questId] and spawnListCache[questId][objectiveIndex]
+            local cached = spawnListCache[questId] and spawnListCache[questId][objectiveIndex]
+            local cachedSpawnList = cached and cached.type == objType and cached.id == objId
+                and cached.fromDB == (objData ~= nil) and cached.spawns
             -- When the objective's live API type (first char, from comms) differs from the
             -- database's compiled type (kill-credit, events, invisible "bunny" NPCs), the id/type
             -- no longer map to a meaningful name, so use the Blizzard objective text and skip the
@@ -339,6 +336,7 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
                 Id = objId,
                 Type = objType,
                 Index = objectiveIndex,
+                PartyIndex = objectiveIndex,
                 questId = questId,
                 Description = description,
                 FullDescription = (not useApiObjectiveText) and _GetFullDescription(objType, description) or nil,
@@ -381,7 +379,9 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
                 if not spawnListCache[questId] then
                     spawnListCache[questId] = {}
                 end
-                spawnListCache[questId][objectiveIndex] = objective.spawnList
+                spawnListCache[questId][objectiveIndex] = {
+                    type = objType, id = objId, fromDB = objData ~= nil, spawns = objective.spawnList,
+                }
             end
             iconCount = iconCount + objectiveIconCount
             entry.iconCount = iconCount
@@ -398,23 +398,22 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
         -- Match the local quest pipeline: linked extras disappear when every visible party member
         -- has completed that objective. Unlinked (0/nil) and invalid links remain visible.
         if not (special.SharedObjectiveIndex and reportedIndices[special.SharedObjectiveIndex])
-            and ((hasValidLink and neededIndices[linkedObjectiveIndex]) or (not hasValidLink and drawSpecials)) then
+            and ((hasValidLink and neededIndices[linkedObjectiveIndex]) or (not hasValidLink and plan.drawSpecials)) then
             visibleSpecialObjectives[#visibleSpecialObjectives + 1] = special
         end
     end
 
-    local specialCounter = 0
-    for _, special in ipairs(visibleSpecialObjectives) do
+    for specialCounter, special in ipairs(visibleSpecialObjectives) do
         if drawnIconCount + iconCount >= iconLimit then
             WaitForSlots(1)
             break
         end
 
-        specialCounter = specialCounter + 1
         local objective = {
             Id = special.Id,
             Type = special.Type,
             Index = 64 + specialCounter,
+            PartyIndex = reportedIndices[special.RealObjectiveIndex] and special.RealObjectiveIndex or nil,
             questId = questId,
             Description = special.Description or "Special objective",
             IsSupplemental = special.IsSupplemental,
@@ -460,7 +459,7 @@ local function _DrawQuest(questId, generation, neededIndices, reportedIndices, d
     if #objectives > 0 or requiredSlots then
         entry.counted = true
         drawnIconCount = drawnIconCount + iconCount
-        entry.signature = signature
+        entry.plan = plan
         waiting[questId] = requiredSlots
     else
         drawnByQuest[questId] = nil
@@ -471,6 +470,46 @@ end
 local function _CanRetry(questId)
     local required = waiting[questId]
     return required and required <= Questie.db.profile.partyIconLimit - drawnIconCount + drawnByQuest[questId].iconCount
+end
+
+local function _TryKeepDraw(questId, entry, plan)
+    local old = entry.plan
+    if not old or old.drawSpecials ~= plan.drawSpecials or old.enabled ~= plan.enabled
+        or old.world ~= plan.world or old.mini ~= plan.mini
+        or old.mapObjectives ~= plan.mapObjectives or old.miniObjectives ~= plan.miniObjectives then
+        return false
+    end
+
+    -- A changed set of reported rows can change which special objectives are linked.
+    local removed = false
+    for index in pairs(plan.reported) do
+        if not old.reported[index] then return false end
+        local target, previous = plan.needed[index], old.needed[index]
+        if target then
+            if not previous or target.id ~= previous.id or target.type ~= previous.type then return false end
+        elseif previous then
+            removed = true
+        end
+    end
+    for index in pairs(old.reported) do
+        if not plan.reported[index] then return false end
+    end
+    if not _HasAllIcons(entry) then return false end
+    if not removed then return true end
+    if waiting[questId] then return false end
+
+    for i = #entry.objectives, 1, -1 do
+        local objective = entry.objectives[i]
+        if objective.PartyIndex and not plan.needed[objective.PartyIndex] then
+            local count = _CountIcons(objective)
+            _UnloadObjectivesLater({objective})
+            table.remove(entry.objectives, i)
+            entry.iconCount = entry.iconCount - count
+            drawnIconCount = drawnIconCount - count
+        end
+    end
+    entry.plan = plan
+    return true
 end
 
 -- Process a queue of questIds in chunks, one chunk per frame, to avoid a single large hitch.
@@ -506,12 +545,11 @@ _ProcessQueue = function(queue, index, generation)
             -- The next refresh can clear and retry this quest once its data is ready.
             -- A child coroutine isolates errors without preventing yields on Lua 5.1.
             local worker = coroutine.create(function()
-                local needed, reported, drawSpecials = _CollectIndices(questId)
-                local signature = _GetDrawSignature(needed, reported, drawSpecials)
+                local plan = _CollectPlan(questId)
                 local entry = drawnByQuest[questId]
-                if not entry or entry.signature ~= signature or _CanRetry(questId) or not _HasAllIcons(entry) then
+                if not plan or not entry or _CanRetry(questId) or not _TryKeepDraw(questId, entry, plan) then
                     _ClearQuest(questId)
-                    if signature then _DrawQuest(questId, generation, needed, reported, drawSpecials, signature) end
+                    if plan then _DrawQuest(questId, generation, plan) end
                 end
                 -- A local quest pin can still show party progress even when no party pin is needed.
                 if generation == processingGeneration and MapIconTooltip.RefreshQuest then
@@ -573,7 +611,7 @@ end
 _ProcessScheduled = function()
     local profile = Questie.db.profile
     if lastPartyIconLimit ~= profile.partyIconLimit or lastPartyFilterDistance ~= profile.partyObjectiveFilterDistance then
-        -- Quest signatures only describe objectives. A settings change invalidates the shared pin budget and layout.
+        -- A settings change invalidates the shared pin budget and layout.
         lastPartyIconLimit, lastPartyFilterDistance = profile.partyIconLimit, profile.partyObjectiveFilterDistance
         QuestiePartyObjectives:Clear()
         fullRefreshPending = true

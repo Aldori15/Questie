@@ -240,6 +240,7 @@ function MapIconTooltip.ShowOnTooltip(self, targetTooltip, owner, icons)
                         giverRanks[iconData.Name] = giverRanks[iconData.Name] or rank
                     end
                 elseif iconData.ObjectiveData and iconData.ObjectiveData.Description
+                    and not iconData.ObjectiveData.PendingRemoval
                     and (iconData.ObjectiveData.IsPartyObjective
                         or (QuestiePlayer.currentQuestlog[iconData.Id] and QuestLogCache.TryGetQuest(iconData.Id))) then
                     local key = iconData.Id
