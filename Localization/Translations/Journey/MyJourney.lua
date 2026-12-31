@@ -2,6 +2,27 @@
 local l10n = QuestieLoader:ImportModule("l10n")
 
 local myJourneyLocales = {
+    ["Starter item drops for"] = {
+        ["enUS"] = true, ["deDE"] = "Startgegenstand als Beute für",
+        ["esES"] = "Objeto inicial como botín para", ["esMX"] = "Objeto inicial como botín para",
+        ["frFR"] = "Objet de départ en butin pour", ["koKR"] = "퀘스트 시작 아이템 획득 진영",
+        ["ptBR"] = "Item inicial como saque para", ["ruRU"] = "Начальный предмет выпадает для",
+        ["zhCN"] = "起始物品掉落阵营", ["zhTW"] = "起始物品掉落陣營",
+    },
+    ["Starter item mailed to"] = {
+        ["enUS"] = true, ["deDE"] = "Startgegenstand per Post für",
+        ["esES"] = "Objeto inicial enviado por correo a", ["esMX"] = "Objeto inicial enviado por correo a",
+        ["frFR"] = "Objet de départ envoyé par courrier à", ["koKR"] = "퀘스트 시작 아이템 우편 수신 종족",
+        ["ptBR"] = "Item inicial enviado pelo correio para", ["ruRU"] = "Начальный предмет по почте для",
+        ["zhCN"] = "起始物品邮寄种族", ["zhTW"] = "起始物品郵寄種族",
+    },
+    ["Prerequisite"] = {
+        ["enUS"] = true, ["deDE"] = "Vorquest",
+        ["esES"] = "Misión previa", ["esMX"] = "Misión previa",
+        ["frFR"] = "Quête prérequise", ["koKR"] = "선행 퀘스트",
+        ["ptBR"] = "Missão prévia", ["ruRU"] = "Предыдущее задание",
+        ["zhCN"] = "前置任务", ["zhTW"] = "前置任務",
+    },
     ["Questie Options"] = {
         ["ptBR"] = "Opções do Questie",
         ["ruRU"] = "Настройки Questie",

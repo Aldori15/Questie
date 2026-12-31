@@ -52,7 +52,8 @@ for name in manifest:gmatch('<Script file="([^"]+)"') do
     load("Database/AzerothCore/" .. name)
     count = count + 1
 end
-equal(count, 3, "only server runtime metadata in early XML")
+equal(count, 4, "only server runtime metadata in early XML")
+equal(env.QuestieCompat.AzerothCoreStarterAccess[24428][2], 1101, "Alliance Onyxia head")
 equal(env.QuestieCompat.AzerothCoreStartingReputation[576][1][3], -3500, "Timbermaw starting reputation")
 equal(env.QuestieCompat.AzerothCoreReputationThresholds[87][1], 1, "Bloodsail quest threshold")
 equal(env.QuestieCompat.AzerothCoreReputationRates[1090][1], 1.3, "reputation rates")

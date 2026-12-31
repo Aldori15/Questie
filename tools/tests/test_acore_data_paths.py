@@ -13,6 +13,7 @@ DATA_DIR = Path("Database/AzerothCore")
 DATA_FILES = [
     "AzerothCoreReputationRates.lua",
     "AzerothCoreStartingReputation.lua",
+    "AzerothCoreStarterAccess.lua",
     "AzerothCoreQuestAvailabilityConditions.lua",
 ]
 
@@ -72,7 +73,8 @@ class AcoreDataPathTests(unittest.TestCase):
         for generator, filename in (
             ("reputation_rates", DATA_FILES[0]),
             ("starting_reputation", DATA_FILES[1]),
-            ("quest_availability_conditions", DATA_FILES[2]),
+            ("starter_access", DATA_FILES[2]),
+            ("quest_availability_conditions", DATA_FILES[3]),
         ):
             with self.subTest(generator=generator):
                 self.assertEqual(Path(parser_defaults("generate_acore_" + generator)["output"]),

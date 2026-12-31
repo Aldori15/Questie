@@ -286,6 +286,7 @@ Invoke-QuestiePython tools/generate_acore_reputation_rates.py `
     --acore-source $acoreSource
 Invoke-QuestiePython tools/generate_acore_starting_reputation.py `
     --acore-source $acoreSource --faction-dbc (Join-Path (Split-Path $mapDifficultyDbc) "Faction.dbc")
+Invoke-QuestiePython tools/generate_acore_starter_access.py --acore-source $acoreSource
 ```
 
 ### 11. Synchronize localized lookups

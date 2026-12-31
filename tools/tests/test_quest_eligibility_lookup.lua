@@ -60,6 +60,7 @@ modules.QuestieProfessions = {
 modules.QuestieReputation = {HasFactionAndReputationLevel = function(_, minimum, maximum)
     return not minimum or state.reputation >= minimum[2], true, not maximum or state.reputation < maximum[2], true
 end}
+assert(loadfile("Database/AzerothCore/AzerothCoreStarterAccess.lua", "t", env))()
 assert(loadfile("Database/QuestieDB.lua", "t", env))()
 for _, name in ipairs({"questDB", "npcDB", "objectDB", "itemDB"}) do
     assert(loadfile("Database/" .. name .. ".lua", "t", env))()
@@ -115,6 +116,25 @@ add(2852, {preQuestGroup = {2848, 2849, 2850}})
 db.questGroupPrerequisiteAlternatives = {[2851] = {2847}, [2852] = {2847}}
 for id = 2847, 2850 do add(id) end
 add(14107)
+-- Compile the reported quests from the shipped catalog alongside the fixtures.
+local acore = {}
+do
+    local catalog = {}
+    local scope = {QuestieLoader = {ImportModule = function() return catalog end}, UnitFactionGroup = env.UnitFactionGroup}
+    assert(loadfile("Database/AzerothCore/acoreQuestDB.lua", "t", scope))()
+    for _, chunk in ipairs(catalog.questData) do
+        for id, row in pairs(assert(load(chunk))()) do
+            if env.QuestieCompat.AzerothCoreStarterAccess[id] or id == 270 or id == 310 or id == 321
+                or id == 403 or id == 9704 or id == 3741 or id == 8551 then
+                acore[id] = row
+                if id ~= 310 then data[id] = row end
+            end
+        end
+    end
+end
+add(404, {preQuestSingle = {270, 211}})
+add(405, {preQuestGroup = {270, 211}})
+add(406, {preQuestSingle = {21}})
 local function compile()
     local global = env.Questie.db.global
     global.questBin, global.questPtrs = compiler:CompileTable(data, db.questCompilerTypes, db.questCompilerOrder, keys)
@@ -155,6 +175,73 @@ local function verify(id, expected, label, ignoreLocation, snapshot)
     equal(reason, rawReason, label .. " verbose reason")
     db.QueryQuestSingle = source
     comparisons = comparisons + 1
+end
+
+do
+    local player, lib = modules.QuestiePlayer, modules.QuestieLib
+    local originalRace = player.HasRequiredRace
+    lib.GetRaceString = function(_, mask) return tostring(mask) end
+    lib.GetClassString = lib.GetRaceString
+    local function drops(id) if id == 49643 or id == 49644 then return {10184} end end
+    db.QueryItemSingle = drops
+    local function reason(id)
+        local _, _, status = db.IsDoableVerbose(id, false, true, false)
+        return status
+    end
+    local blocked = db.DoableStates.INACCESSIBLE_SOURCE
+    verify(24428, true, "Alliance Onyxia")
+    verify(24429, false, "Horde head unavailable to Alliance")
+    equal(reason(24429), blocked, "Horde head hidden in Alliance Journey")
+    player.HasRequiredRace = function(mask) return not mask or mask == 0 or bit32.band(mask, 2) ~= 0 end
+    initialize()
+    source, db.QueryItemSingle = db.QueryQuestSingle, drops
+    db.questDataOverrides[310] = acore[310]
+    db:InitializeAzerothCoreAvailabilityConditionIndexes()
+    assert(db.requiredItemConditionQuestIds[14081])
+    verify(24428, false, "Alliance head unavailable to Orc")
+    equal(reason(24428), blocked, "Alliance head hidden in Horde Journey")
+    assert(db.IsDoableVerbose(24428, false, true, true):find("Starter item drops for: 1101", 1, true))
+    state.items[49644] = 1
+    verify(24428, true, "Alliance head already in Orc bags")
+    state.items[49644] = nil
+    db.questDataOverrides[24428] = {[keys.startedBy] = {{123}, nil, {49644}}}
+    verify(24428, true, "additional NPC starter bypasses loot restriction")
+    db.questDataOverrides[24428] = nil
+    verify(24429, true, "Horde Onyxia")
+    equal(reason(24429), db.DoableStates.AVAILABLE, "Horde head in Journey")
+    equal(reason(14086), db.DoableStates.MISSING_START_ITEM, "own pamphlet missing")
+    verify(14086, false, "no map offer until own mail received")
+    equal(reason(14081), blocked, "Blood Elf pamphlet hidden")
+    assert(db.IsDoableVerbose(14081, false, true, true):find("Starter item mailed to: 512", 1, true))
+    local before = db:GetAvailabilityItemConditionState(14081)
+    state.items[46882] = 1
+    assert(db:GetAvailabilityItemConditionState(14081) ~= before)
+    verify(14081, true, "custom pamphlet delivery")
+    equal(reason(14081), db.DoableStates.AVAILABLE, "held pamphlet in Journey")
+    state.items[46882] = nil
+    state.onQuest = 14081
+    verify(14081, true, "active despite consumed pamphlet")
+    state.onQuest = nil
+    env.Questie.db.char.complete[14081] = true
+    equal(reason(14081), db.DoableStates.COMPLETED, "completed pamphlet")
+    env.Questie.db.char.complete[14081] = nil
+    equal(reason(321), blocked, "wrong faction prerequisite")
+    equal(reason(403), blocked, "wrong faction parent")
+    equal(reason(404), db.DoableStates.NO_PREQUESTSINGLE, "valid alternate path")
+    equal(reason(405), blocked, "mandatory group member")
+    equal(reason(406), blocked, "class restriction")
+    equal(reason(9704), db.DoableStates.AVAILABLE, "optional breadcrumb")
+    equal(reason(3741), db.DoableStates.AVAILABLE, "Shawn remains accessible")
+    env.Questie.db.char.complete[8551] = true
+    equal(reason(8551), db.DoableStates.COMPLETED, "Captain's Chest completion")
+    env.Questie.db.char.complete[8551] = nil
+    db.questDataOverrides[310] = nil
+    state.rewarded[270] = true
+    verify(321, true, "prior reward preserved")
+    state.rewarded[270] = nil
+    player.HasRequiredRace = originalRace
+    initialize()
+    source = db.QueryQuestSingle
 end
 
 -- Warm each branch, then change live state without clearing the requirement cache.
@@ -239,6 +326,12 @@ env.tinsert = table.insert
 modules.QuestieLib.SortQuestIDsByLevel = function() return {{80, 26}} end
 modules.QuestieLib.GetColoredQuestName = function() return "Blocked follow-up" end
 assert(loadfile("Modules/Journey/tabs/QuestsByZone/QuestsByZone.lua", "t", env))()
+do
+    local zones = modules.QuestieJourney.private.questsByZone
+    local tree = zones:CategorizeQuests({[24429] = true, [14081] = true}, true)
+    equal(#tree[2].children, 0, "wrong-team starters excluded from available count")
+    equal(#tree[5].children, 0, "wrong-team starters excluded from missing count")
+end
 for _, mode in ipairs({"missing", "active", "completed", "abandoned"}) do
     modules.QuestiePlayer.currentQuestlog[310] = mode == "active" and {} or nil
     env.Questie.db.char.complete[310] = mode == "completed" and true or nil

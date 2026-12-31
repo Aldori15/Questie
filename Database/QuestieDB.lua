@@ -71,6 +71,7 @@ local QUEST_FLAGS_WEEKLY = 32768
 local QUEST_FLAGS_DAILY_X2 = 2 * QUEST_FLAGS_DAILY
 local QUEST_FLAGS_WEEKLY_X2 = 2 * QUEST_FLAGS_WEEKLY
 local ACORE_QUEST_AVAILABILITY_CONDITIONS = QuestieCompat.AzerothCoreQuestAvailabilityConditions or {}
+local starterAccess = QuestieCompat.AzerothCoreStarterAccess or {}
 local ACORE_CONDITION_AURA = 1
 local ACORE_CONDITION_ITEM = 2
 local ACORE_CONDITION_ZONE_ID = 4
@@ -146,6 +147,7 @@ QuestieDB.DoableStates = {
     MISSING_START_ITEM = 32,
     ACORE_CONDITION = 33,
     SERVER_DISABLED = 34,
+    INACCESSIBLE_SOURCE = 35,
 }
 
 ---@param checker fun(questId: QuestId): boolean
@@ -784,6 +786,61 @@ local function IsQuestGroupPrerequisiteFulfilled(questId, preQuestGroup)
         or QuestieDB:IsPreQuestGroupFulfilled(preQuestGroup)
 end
 
+-- These masks describe acquisition only. A custom server may already have
+-- supplied the item, or may provide an additional NPC/object starter.
+local function RestrictedStarter(questId, query, includeMissingMail)
+    local rule = starterAccess[questId]
+    if not rule then return end
+    -- Journey already handles a missing pamphlet for its intended recipient.
+    if checkRace[rule[2]] and not (includeMissingMail and rule[3]) then return end
+    local starts = query(questId, "startedBy")
+    if starts and not starts[1] and not starts[2] and starts[3]
+        and starts[3][1] == rule[1] and not starts[3][2] and GetItemCount(rule[1]) == 0 then
+        return rule
+    end
+end
+
+-- Only prove a prerequisite inaccessible from its own race/class rules.
+-- Never follow next-quest links or optional breadcrumbs.
+local function RestrictedPrerequisite(id, query)
+    local races = query(id, "requiredRaces")
+    local classes = query(id, "requiredClasses")
+    if (races and not checkRace[races]) or (classes and not checkClass[classes]) then
+        return not QuestiePlayer.currentQuestlog[id] and not IsPreQuestCompleted(id)
+    end
+end
+
+local function AllAlternativesRestricted(ids, query)
+    if not ids or not ids[1] then return end
+    for _, id in ipairs(ids) do
+        if not RestrictedPrerequisite(id, query) then return end
+    end
+    return true
+end
+
+local function InaccessiblePrerequisite(questId, query)
+    local parent = query(questId, "parentQuest")
+    if parent and parent > 0 and RestrictedPrerequisite(parent, query) then return parent end
+    local single = query(questId, "preQuestSingle")
+    if single and single[1] then
+        if AllAlternativesRestricted(single, query) then return single[1] end
+        return
+    end
+    local group = query(questId, "preQuestGroup")
+    if not group then return end
+    local alternatives = QuestieDB.GetQuestGroupPrerequisiteAlternatives(questId)
+    if alternatives and not AllAlternativesRestricted(alternatives, query) then return end
+    for _, signedId in ipairs(group) do
+        local id = math.abs(signedId)
+        if RestrictedPrerequisite(id, query) then
+            local exclusive = signedId > 0 and query(id, "exclusiveTo")
+            if not exclusive or not exclusive[1] or AllAlternativesRestricted(exclusive, query) then
+                return id
+            end
+        end
+    end
+end
+
 ---@param requiredItemConditions table<number, {number, number}>
 ---@return boolean fulfilled
 ---@return number? itemId
@@ -1055,6 +1112,9 @@ function QuestieDB:InitializeAzerothCoreAvailabilityConditionIndexes()
     QuestieDB.acoreAuraConditionQuestIds = {}
     QuestieDB.acoreLocationConditionQuestIds = {}
 
+    for questId in pairs(starterAccess) do
+        QuestieDB.requiredItemConditionQuestIds[questId] = true
+    end
     for questId, groups in pairs(ACORE_QUEST_AVAILABILITY_CONDITIONS) do
         for _, group in ipairs(groups) do
             for _, condition in ipairs(group) do
@@ -1076,6 +1136,10 @@ end
 ---@return string stateKey
 function QuestieDB:GetAvailabilityItemConditionState(questId)
     local states = {}
+    local starter = starterAccess[questId]
+    if starter then
+        states[1] = GetItemCount(starter[1]) > 0 and "1" or "0"
+    end
     local requiredItemConditions = QuestieDB.QueryQuestSingle(questId, "requiredItemConditions")
     for _, condition in ipairs(requiredItemConditions or {}) do
         local signedItemId = condition[1]
@@ -1177,6 +1241,8 @@ function QuestieDB.IsDoable(questId, debugPrint, ignoreAcoreLocationConditions, 
         if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Event quest " .. questId .. " is not active") end
         return false
     end
+
+    if RestrictedStarter(questId, queryRequirements, true) then return false end
 
     if QuestieDB.activeChildQuests[questId] then -- The parent quest is active, so this quest is doable
         if debugPrint then Questie.Debug(Questie.DEBUG_SPAM, "[QuestieDB.IsDoable] Quest " .. questId .. " is eligible because it's a child quest and the parent is active!") end
@@ -1589,8 +1655,29 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
         end
     end
 
-    -- We keep this here, even though it is removed from QuestieDB.IsDoable because AvailableQuests.CalculateAndDrawAll
-    -- checks child quests differently and before IsDoable
+    local starter = RestrictedStarter(questId, queryRequirements)
+    if starter then
+        local label = starter[3] and l10n("Starter item mailed to") or l10n("Starter item drops for")
+        return l10n("Unavailable") .. l10n(": ") .. label .. l10n(": ") .. QuestieLib:GetRaceString(starter[2]),
+            true, DoableStates.INACCESSIBLE_SOURCE
+    end
+    -- Map eligibility already rejects unmet prerequisites. Journey also needs
+    -- to distinguish a permanent restriction from an unfinished prerequisite.
+    local blocked = InaccessiblePrerequisite(questId, queryRequirements)
+    if blocked then
+        local races = queryRequirements(blocked, "requiredRaces")
+        local label, value
+        if races and not checkRace[races] then
+            local faction = races == QuestieDB.raceKeys.ALL_ALLIANCE or races == QuestieDB.raceKeys.ALL_HORDE
+            label = faction and l10n("Required Faction") or l10n("Required Race")
+            value = QuestieLib:GetRaceString(races)
+        else
+            label, value = l10n("Required Class"), QuestieLib:GetClassString(queryRequirements(blocked, "requiredClasses"))
+        end
+        return l10n("Unavailable") .. l10n(": ") .. l10n("Prerequisite") .. " " .. blocked .. " ("
+            .. label .. l10n(": ") .. value .. ")", true, DoableStates.INACCESSIBLE_SOURCE
+    end
+
     if QuestieDB.activeChildQuests[questId] then -- The parent quest is active, so this quest is doable
         local msg = "Quest " .. questId .. " is available because it's a child quest, the parent is active and conditions are met"
         if returnText and returnBrief then
