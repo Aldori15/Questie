@@ -955,12 +955,79 @@ local function HandleInfo(fields)
     end
 end
 
+-- Manual diagnostics only. Replies never update the snapshot or saved completion state.
+local pendingQuest, questRequest, nextQuestRequest = nil, 0, 0
+local questStates = {
+    NONE = "no active attempt", ACTIVE = "in progress", COMPLETE = "objectives complete, awaiting turn-in",
+    REWARDED = "rewarded", FAILED = "failed", UNKNOWN = "unknown",
+}
+local questPeriods = {D = "today", W = "this week", M = "this month", S = "this season"}
+
+local function PrintQuestStatus(id)
+    local disabled = QuestieServer:IsQuestDisabled(id)
+    local status = disabled == nil and "disable status unknown" or (disabled and "disabled" or "not disabled")
+    if QuestieServer:IsQuestConditionRestricted(id) then status = status .. ", blocked by server conditions" end
+    Questie:Print("[Server bridge] Quest " .. id .. ": " .. status)
+
+    local complete = Questie.db.char and Questie.db.char.complete
+    local saved = complete and complete[id] == true
+    local raw = QuestieCompat.HasRawServerQuestCompletion
+    local log = QuestieCompat.GetQuestLogIndexByID
+    Questie:Print("[Server bridge] Questie " .. id .. ": saved complete " .. (complete and (saved and "yes" or "no") or "unknown")
+        .. ", client completion cache " .. (raw and (raw(id) and "yes" or "no") or "unknown")
+        .. ", in quest log " .. (log and (log(id) and "yes" or "no") or "unknown"))
+
+    local now = GetTime()
+    if not Fresh() or not watchToken or snapshotToken ~= watchToken then
+        Questie:Print("[Server bridge] Live quest status unavailable. Check /qserver.")
+        return
+    end
+    if pendingQuest or now < nextQuestRequest then
+        Questie:Print("[Server bridge] Please wait before requesting another live quest status.")
+        return
+    end
+    questRequest = questRequest + 1
+    nextQuestRequest = now + 0.75
+    pendingQuest = {token = watchToken, request = tostring(questRequest), id = tostring(id), deadline = now + 5}
+    SendAddonMessage(PREFIX, "QUEST~" .. PROTOCOL_VERSION .. "~" .. watchToken .. "~" .. questRequest .. "~" .. id,
+        "WHISPER", UnitName("player"))
+end
+
+local function HandleQuestStatus(fields)
+    local pending = pendingQuest
+    if not pending or pending.token ~= watchToken or fields[4] ~= pending.request or fields[5] ~= pending.id
+        or GetTime() >= pending.deadline or not Fresh() then return end
+    local prefix = "[Server bridge] Live quest " .. pending.id .. ": "
+    if #fields == 6 and fields[6] == "MISSING" then
+        pendingQuest = nil
+        Questie:Print(prefix .. "quest ID not found on this server")
+        return
+    end
+    local status, history, cycle = questStates[fields[6]], fields[7], fields[8]
+    if #fields ~= 8 or not status or (history ~= "0" and history ~= "1") then return end
+    local detail = ""
+    if cycle == "R" then
+        detail = ", repeatable"
+    elseif cycle ~= "N" then
+        local period, done = cycle:match("^([DWMS])([01])$")
+        if not period then return end
+        detail = ", completed " .. questPeriods[period] .. " " .. (done == "1" and "yes" or "no")
+    end
+    pendingQuest = nil
+    local complete = Questie.db.char and Questie.db.char.complete
+    if cycle == "N" and complete and (complete[tonumber(pending.id)] == true) ~= (history == "1") then
+        detail = " (differs from Questie's saved completion)"
+    end
+    Questie:Print(prefix .. status .. ", reward on record " .. (history == "1" and "yes" or "no") .. detail)
+end
+
 local function HandleMessage(message, distribution, sender)
     if distribution ~= "WHISPER" or sender ~= UnitName("player") or not watchToken
         or type(message) ~= "string" or #message > 240 then return end
     local fields = Split(message, "~")
     if fields[1] == "INFO" then HandleInfo(fields); return end
     if fields[2] ~= PROTOCOL_VERSION or fields[3] ~= watchToken then return end
+    if fields[1] == "QUEST" then HandleQuestStatus(fields); return end
     if fields[1] == "MBEGIN" or fields[1] == "MPART" or fields[1] == "MEND" then HandlePatrol(fields); return end
     local sequence = Integer(fields[4], 9007199254740991)
     if not sequence or sequence <= lastSequence then return end
@@ -1318,6 +1385,10 @@ function QuestieServer:Initialize()
     end)
     frame:SetScript("OnUpdate", function()
         local now = GetTime()
+        if pendingQuest and (now >= pendingQuest.deadline or pendingQuest.token ~= watchToken or not Fresh()) then
+            Questie:Print("[Server bridge] No live reply for quest " .. pendingQuest.id .. ". Check /qserver and the bridge version.")
+            pendingQuest = nil
+        end
         if pendingUntil and now >= pendingUntil then
             pendingUntil, assembly, watchToken = nil, nil, nil
             if pendingRenewal or subscriptionsDirty then
@@ -1384,12 +1455,7 @@ function QuestieServer:Initialize()
             return
         end
         local questId = Integer(command:match("^%s*quest%s+(%d+)%s*$"), 4294967295)
-        if questId and questId > 0 then
-            local disabled = self:IsQuestDisabled(questId)
-            local status = disabled == nil and "unknown" or (disabled and "disabled" or "not disabled")
-            Questie:Print("[Server bridge] Quest " .. questId .. ": " .. status)
-            return
-        end
+        if questId and questId > 0 then PrintQuestStatus(questId); return end
         local id = Integer(command:match("^%s*pool%s+(%d+)%s*$"), 4294967295)
         if id and id > 0 then self:PrintStatus(id); return end
         Questie:Print("[Server bridge] Usage: /qserver, /qserver quest <quest ID>, /qserver giver <NPC ID>, /qserver pool <pool ID>, /qserver wintergrasp, /qserver icc, /qserver resets, /qserver phases, /qserver patrol [NPC ID], /qserver xp, /qserver rep [faction ID], or /qserver money")

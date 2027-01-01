@@ -4586,4 +4586,71 @@ for _, sourceType in ipairs({"NPC", "GameObject"}) do
     end
 end
 
+do
+    local state = setup()
+    local command = state.env.SlashCmdList.QUESTIESERVER
+    local complete = {[8551] = true}
+    state.env.Questie.db.char = {complete = complete}
+    state.env.QuestieCompat.HasRawServerQuestCompletion = function(id) return id == 8551 end
+    state.env.QuestieCompat.GetQuestLogIndexByID = function(id) if id == 783 then return 2 end end
+    command("quest 8551")
+    equal(#state.messages, 1, "no request before a fresh subscription")
+    assert(printed(state, "[Server bridge] Live quest status unavailable"))
+    state.reply({"D:8551"}, "QUESTDISABLES,HEARTBEAT")
+    local token = state.messages[1].payload:match("^WATCH~%d+~([^~]+)")
+    local refreshes = state.refreshes()
+    command("quest 8551")
+    local query = wire("QUEST") .. token .. "~1~8551"
+    equal(state.messages[2].payload, query, "quest query uses an independent request counter")
+    assert(printed(state, "[Server bridge] Questie 8551: saved complete yes, client completion cache yes, in quest log no"))
+    local count = #state.prints
+    local response = query .. "~REWARDED~1~N"
+    state.receive(response, "Other")
+    state.receive(response, "Tester", "PARTY")
+    state.receive(response:gsub("8551", "8552"), "Tester")
+    state.receive(wire("QUEST") .. token .. "~9~8551~REWARDED~1~N")
+    for _, tail in ipairs({"~BAD~1~N", "~ACTIVE~2~D0", "~NONE~0~W2", "~FAILED~0~R~extra", "~MISSING~1"}) do
+        state.receive(query .. tail)
+    end
+    equal(#state.prints, count, "ignore foreign, stale and invalid quest replies")
+    state.receive(response)
+    state.receive(response)
+    equal(#state.prints, count + 1, "print one matched response")
+    assert(printed(state, "[Server bridge] Live quest 8551: rewarded, reward on record yes"))
+    command("quest 783")
+    equal(#state.messages, 2, "throttle rapid requests")
+    local function check(id, body, expected)
+        state.elapse(1)
+        command("quest " .. id)
+        local request = state.messages[#state.messages].payload
+        state.receive(request .. "~" .. body)
+        assert(state.prints[#state.prints]:find(expected, 1, true), expected)
+    end
+    check(783, "ACTIVE~0~N", "in progress")
+    assert(printed(state, "[Server bridge] Questie 783:"):find("in quest log yes", 1, true))
+    check(783, "COMPLETE~0~N", "awaiting turn-in")
+    check(783, "FAILED~0~N", "failed")
+    check(8551, "NONE~0~N", "differs from Questie's saved completion")
+    equal(complete[8551], true, "diagnostics preserve Questie completion")
+    check(13834, "NONE~1~D0", "completed today no")
+    check(13834, "NONE~1~D1", "completed today yes")
+    check(1, "NONE~1~W1", "completed this week yes")
+    check(2, "NONE~1~M0", "completed this month no")
+    check(3, "NONE~1~S1", "completed this season yes")
+    check(4, "ACTIVE~1~R", "repeatable")
+    check(4294967295, "MISSING", "quest ID not found")
+    equal(state.refreshes(), refreshes, "no map refresh from diagnostics")
+    state.elapse(1)
+    command("quest 783")
+    local last = state.messages[#state.messages].payload
+    state.advance(5)
+    assert(printed(state, "[Server bridge] No live reply for quest 783"))
+    count = #state.prints
+    state.receive(last .. "~ACTIVE~0~N")
+    equal(#state.prints, count, "ignore late reply")
+    state.elapse(13)
+    equal(state.server:IsQuestDisabled(8551), nil, "quest replies cannot renew snapshots")
+    tests = tests + 1
+end
+
 print("Server bridge: " .. tests .. " regression groups passed")
