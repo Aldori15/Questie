@@ -43,6 +43,8 @@ for _, name in ipairs({"SetPoint", "SetAllPoints", "SetFrameStrata", "SetClamped
     "StartMoving", "StopMovingOrSizing", "SetJustifyH", "SetVertexColor", "ClearAllPoints"}) do
     frameMethods[name] = noop
 end
+function frameMethods:SetToplevel(value) self.toplevel = value end
+function frameMethods:Raise() self.raised = true end
 function frameMethods:SetWidth(value) self.width = value end
 function frameMethods:SetPoint(point, ...) self.points[point] = {...} end
 function frameMethods:ClearAllPoints() self.points = {} end
@@ -548,6 +550,7 @@ groups = groups + 1
 engine:ShowFrame()
 assert(engine:IsShown() and s.optionsHidden, "standalone settings use the shared window close entry point")
 equal(env.QuestieSettingsFrame.heading.text, "Default controls", "sidebar selects first visible category")
+assert(env.QuestieSettingsFrame.toplevel, "settings stacks as a top-level window")
 assert(env.QuestieSettingsFrame.scale <= 1, "native settings frame fits the screen")
 equal(control("font").list, fonts, "real AceConfig renders the media selector")
 equal(control("font").value, "Default", "method getter resolves inherited handler")

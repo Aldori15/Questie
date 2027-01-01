@@ -112,6 +112,8 @@ function QuestieJourney:Show(initialSource)
         PlaySound("igPlayerInviteDecline")
         QuestieCompat.RequestCompletedQuestRefresh()
         QuestieJourneyFrame:Show()
+    else
+        QuestieJourneyFrame:Raise()
     end
     return QuestieJourneyFrame
 end

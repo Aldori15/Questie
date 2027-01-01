@@ -32,6 +32,8 @@ env.geterrorhandler = function() return error end
 env.GameTooltip = {GetOwner = noop}
 
 local methods = {}
+function methods:SetToplevel(value) self.toplevel = value end
+function methods:Raise() self.raised = true end
 function methods:SetScript(key, callback) self.scripts[key] = callback end
 function methods:HookScript(key, callback)
     local original = self.scripts[key]
@@ -311,6 +313,9 @@ equal(journey:Show(), nil, "combat blocks opening Journey")
 env.combat = false
 journey:OpenZone(40)
 local window = assert(env.QuestieJourneyFrame)
+assert(window.toplevel, "Journey stacks as a top-level window")
+journey:Show()
+assert(window.raised, "opening an already visible Journey brings it forward")
 drain(window)
 equal(completions, 1, "opening Journey refreshes known completions")
 local function FindRow(key)

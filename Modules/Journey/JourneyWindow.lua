@@ -19,7 +19,7 @@ local timer = QuestieCompat.C_Timer
 local function Backdrop(frame, shade)
     frame:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
         edgeSize = 16, insets = {left = 4, right = 4, top = 4, bottom = 4}})
-    frame:SetBackdropColor(shade, shade, shade + 0.01, 0.98)
+    frame:SetBackdropColor(shade, shade, shade + 0.01, 1)
     frame:SetBackdropBorderColor(0.45, 0.45, 0.45)
 end
 
@@ -178,6 +178,7 @@ function JourneyWindow.Create(initialSource)
     frame:SetSize(sizes.width or 860, sizes.height or 560)
     frame:SetPoint("CENTER")
     frame:SetFrameStrata("DIALOG")
+    frame:SetToplevel(true)
     frame:SetClampedToScreen(true)
     frame:SetMovable(true)
     frame:SetResizable(true)

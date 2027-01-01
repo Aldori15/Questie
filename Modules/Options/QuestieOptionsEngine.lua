@@ -402,7 +402,7 @@ local function Backdrop(target, r, g, b)
     target:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8",
         edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = false, edgeSize = 16,
         insets = {left = 4, right = 4, top = 4, bottom = 4}})
-    target:SetBackdropColor(r, g, b, 0.98)
+    target:SetBackdropColor(r, g, b, 1)
     target:SetBackdropBorderColor(0.45, 0.45, 0.45)
 end
 
@@ -416,6 +416,7 @@ local function CreateSettingsFrame()
     frame:SetSize(WINDOW_WIDTH, WINDOW_HEIGHT)
     frame:SetPoint("CENTER")
     frame:SetFrameStrata("DIALOG")
+    frame:SetToplevel(true)
     frame:SetClampedToScreen(true)
     frame:SetMovable(true)
     frame:EnableMouse(true)
@@ -666,7 +667,7 @@ function QuestieOptionsEngine:ShowFrame()
     if QuestieJourney:IsShown() then QuestieJourney:ToggleJourneyWindow() end
     if not frame then CreateSettingsFrame() end
     FitToScreen()
-    frame:Show()
+    if frame:IsShown() then frame:Raise() else frame:Show() end
     self:RefreshStates()
 end
 

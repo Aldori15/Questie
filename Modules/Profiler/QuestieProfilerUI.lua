@@ -2449,6 +2449,7 @@ function QuestieProfilerUI:Create()
     baseFrame:SetSize(LAYOUT.windowDefaultWidth, LAYOUT.windowDefaultHeight)
     baseFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     baseFrame:SetFrameStrata("DIALOG")
+    baseFrame:SetToplevel(true)
     baseFrame:SetClampedToScreen(true)
     baseFrame:EnableMouse(true)
     baseFrame:SetMovable(true)
@@ -2464,7 +2465,7 @@ function QuestieProfilerUI:Create()
             edgeSize = 14,
             insets = {left = 3, right = 3, top = 3, bottom = 3},
         })
-        baseFrame:SetBackdropColor(0.04, 0.04, 0.06, 0.94)
+        baseFrame:SetBackdropColor(0.04, 0.04, 0.06, 1)
         baseFrame:SetBackdropBorderColor(0.4, 0.4, 0.45, 1)
     end
 
@@ -2530,7 +2531,7 @@ function QuestieProfilerUI:Show()
     CreateIndicator()
     local frame = QuestieProfilerUI:Create()
     userVisible = true
-    frame:Show()
+    if frame:IsShown() then frame:Raise() else frame:Show() end
     QuestieProfilerUI:Refresh()
     UpdateTickerState()
     return frame
