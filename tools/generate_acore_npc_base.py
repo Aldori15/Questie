@@ -772,6 +772,22 @@ def local_path(path, directory, suffix):
     return path
 
 
+def review_source_diagnostics(diagnostics):
+    # db_world 2026_12_08_07 changes only auras. NPC paths depend on the
+    # presence of the GUID addon and its path_id, both unchanged by this UPDATE.
+    aura_update = ("UPDATE `creature_addon` SET `auras` = '49199' WHERE `emote` = 376 AND `bytes2` = 2 "
+                   "AND `guid` IN (SELECT `guid` FROM `creature` WHERE `id` IN (27564, 27749))")
+    skipped = diagnostics.get("skippedSqlMutations", [])
+    for row in skipped:
+        if (row.get("table") != "creature_addon" or row.get("operation") != "update"
+                or row.get("statementTruncated") or row.get("statement") != aura_update):
+            raise ValueError(f"NPC source diagnostics require review before generation: {row}")
+    for key, values in diagnostics.items():
+        if key != "skippedSqlMutations" and values:
+            raise ValueError(f"NPC source diagnostics require review before generation: {key} {values}")
+    return skipped
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -813,8 +829,7 @@ def main(argv=None):
     signature = audit.source_signature(source, ROOT, creature, multispawn, difficulty, wdm, gameobject_sql)
     saved = audit.load_source(source, ROOT, creature, multispawn, difficulty, wdm, signature, cache,
                               gameobject_sql=gameobject_sql)
-    if any(saved["diagnostics"].values()):
-        raise ValueError("NPC source diagnostics require review before generation")
+    reviewed_sql = review_source_diagnostics(saved["diagnostics"])
     model = {int(key): value for key, value in saved["npcs"].items()}
     provenance = saved.get("geometryProvenance")
     baseline = metadata = snapshot_sha = None
@@ -885,6 +900,7 @@ def main(argv=None):
                                       "comparisonSnapshotSha256": snapshot_sha, "comparison": comparison,
                                       "outputSha256": db_snapshot.file_hash(candidate), "outputBytes": candidate.stat().st_size,
                                       "maxOutputBytes": manifest["limits"]["maxOutputBytes"], "counts": summary,
+                                      "reviewedSqlMutations": reviewed_sql,
                                       "reviewedUnmappedSpawns": reviewed_gaps,
                                       "reviewedUnmappedWaypoints": reviewed_paths,
                                       "geometryAudit": geometry_review,

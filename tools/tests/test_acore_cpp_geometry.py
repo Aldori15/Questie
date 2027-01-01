@@ -12,6 +12,17 @@ import acore_npc_source_reader as reader
 
 
 class CppGeometryTests(unittest.TestCase):
+    def test_lich_king_outro_requires_completion_and_matching_summons(self):
+        condition = "if (GetBossState(DATA_THE_LICH_KING) == DONE)"
+        calls = "instance->SummonCreature(NPC_UTHER_THE_LIGHTBRINGER_QUEST, UtherSpawnPos);"
+        cpp._require_lich_king_outro(condition + " {" + calls + "}", calls)
+        script = condition + " SummonLichKingOutroNpcs(); void SummonLichKingOutroNpcs() {" + calls + "}"
+        cpp._require_lich_king_outro(script, calls)
+        for changed in (script.replace("DONE", "IN_PROGRESS"), script.replace("UtherSpawnPos", "JainaSpawnPos"),
+                        script.replace(calls, "") + calls):
+            with self.assertRaisesRegex(ValueError, "ownership or movement"):
+                cpp._require_lich_king_outro(changed, calls)
+
     def test_raid_sites_use_summon_landing_and_unique_spawner(self):
         files = {
             cpp.MC + "molten_core.h": "NPC_RAGNAROS=11502,",
@@ -142,6 +153,17 @@ class CppGeometryTests(unittest.TestCase):
         self.assertTrue(entries["36955"]["origins"]["waypoints"]["n:4820"]["n:1"])
         self.assertFalse(entries["36955"]["failures"]["spawns"])
 
+    def test_halls_constexpr_count_must_match_route(self):
+        files = self.fixture()
+        header = cpp.HOR + "halls_of_reflection.h"
+        expected, _ = self.collect(files)
+        files[header] = files[header].replace("#define PATH_WP_COUNT 2", "constexpr uint8 PATH_WP_COUNT = 2;")
+        entries, _ = self.collect(files)
+        self.assertEqual(entries["36955"], expected["36955"])
+        files[header] = files[header].replace("PATH_WP_COUNT = 2;", "PATH_WP_COUNT = 3;")
+        entries, _ = self.collect(files)
+        self.assertTrue(entries["36955"]["failures"]["waypoints"])
+
     def test_future_numeric_source_changes_refresh_without_legacy_coordinates(self):
         files = self.fixture()
         files[cpp.HOR + "halls_of_reflection.h"] = files[cpp.HOR + "halls_of_reflection.h"].replace("12.f, 22.f", "14.f, 24.f")
@@ -246,8 +268,37 @@ class CppGeometryTests(unittest.TestCase):
                 return {i: point[:3] for i, _, _, point, _ in cpp._frozen_halls_sites(
                     root, templates, spawns, paths, instances, seats)}
 
-            self.assertEqual(sites(), {37597: [10, 20, 30], 36993: [10, 20, 30], 37221: [40, 50, 60],
-                                       36658: [11, 12, 13], 38188: [7, 3000216, 5], 38189: [7, 3000217, 5]})
+            expected = {37597: [10, 20, 30], 36993: [10, 20, 30], 37221: [40, 50, 60],
+                        36658: [11, 12, 13], 38188: [7, 3000216, 5], 38189: [7, 3000217, 5]}
+            self.assertEqual(sites(), expected)
+            for folder, name, symbol in ((cpp.FOS, "forge_of_souls", "ForgeOfSoulsScriptName"),
+                                         (cpp.POS, "pit_of_saron", "PitOfSaronScriptName")):
+                script = folder + "instance_" + name + ".cpp"
+                header = folder + name + ".h"
+                (root / script).write_text(files[script].replace(f'"instance_{name}"', symbol))
+                files[header] += f'\nconstexpr char const* {symbol} = "instance_{name}";'
+                (root / header).write_text(files[header])
+            header = cpp.POS + "pit_of_saron.h"
+            routes = files[header].replace("#define PATH_BEGIN_VALUE 3000200", """
+                enum Paths { PATH_BEGIN_VALUE = 3000200,
+                    PATH_JAINA_OUTRO = PATH_BEGIN_VALUE + 16,
+                    PATH_SYLVANAS_OUTRO = PATH_BEGIN_VALUE + 17, };""")
+            (root / header).write_text(routes)
+            outro = root / cpp.POS / "pit_of_saron.cpp"
+            movement = """enum Points { POINT_OPEN_PORTCULLIS = 7, };
+                me->GetMotionMaster()->MoveWaypoint(me->GetEntry() == NPC_JAINA_PART2 ? PATH_JAINA_OUTRO : PATH_SYLVANAS_OUTRO, false);
+                case POINT_OPEN_PORTCULLIS: me->SetNpcFlag(UNIT_NPC_FLAG_QUESTGIVER);"""
+            outro.write_text(movement)
+            self.assertEqual(sites(), expected)
+            for changed in (routes.replace("instance_pit_of_saron", "instance_other"), routes.replace("+ 16", "+ 18")):
+                (root / header).write_text(changed)
+                with self.assertRaisesRegex(ValueError, "ownership or movement"):
+                    sites()
+            (root / header).write_text(routes)
+            outro.write_text(movement.replace("= 7", "= 6"))
+            with self.assertRaisesRegex(ValueError, "route changed"):
+                sites()
+            outro.write_text(movement)
             paths[3000216].pop()
             with self.assertRaisesRegex(ValueError, "route changed"):
                 sites()

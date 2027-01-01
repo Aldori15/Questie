@@ -419,9 +419,14 @@ def collect_cpp_loot_modes(source_root, creature_templates):
         else:
             for fragment in ("struct boss_yoggsaron : public ScriptedAI",
                              "uint8 _count = 4; me->SetLootMode(31);",
-                             "for (uint8 i = 0; i < 4; ++i) if (watchersMask & (1 << i)) { me->RemoveLootMode(1 << _count); --_count; }",
-                             "if (spellInfo->Id == SPELL_IN_THE_MAWS_OF_THE_OLD_GOD) me->AddLootMode(32);"):
+                             "for (uint8 i = 0; i < 4; ++i) if (watchersMask & (1 << i)) { me->RemoveLootMode(1 << _count); --_count; }"):
                 _cpp_require(text, fragment)
+            if "LOOT_MODE_REFORGED_HAMMER" in text:
+                _cpp_require(text, "if (me->HasAura(SPELL_IN_THE_MAWS_OF_THE_OLD_GOD)) me->AddLootMode(LOOT_MODE_REFORGED_HAMMER);")
+                if _cpp_integer(text, "LOOT_MODE_REFORGED_HAMMER") != 32:
+                    raise ValueError("Unsupported Yogg-Saron reforged hammer loot mode")
+            else:
+                _cpp_require(text, "if (spellInfo->Id == SPELL_IN_THE_MAWS_OF_THE_OLD_GOD) me->AddLootMode(32);")
             base = [((1 << (active + 1)) - 1) for active in range(5)]
             masks[name] = sorted(set(base) | {mode | 32 for mode in base})
     return {entry: masks[name] for entry, name in sorted(bound.items())}

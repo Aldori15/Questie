@@ -341,7 +341,12 @@ def _frozen_halls_sites(root, templates, spawns, paths, instances, accessories):
             _require(intro, "case EVENT_PRE_INTRO_3: me->SetNpcFlag(UNIT_NPC_FLAG_GOSSIP | UNIT_NPC_FLAG_QUESTGIVER);")
             yield alliance, world, zone, _numbers(_body(header, "SpawnPos")), "hor:SpawnPos"
         else:
-            _require(instance, f'InstanceMapScript("instance_{name}", {map_name})')
+            binding = f'"instance_{name}"'
+            symbol = "ForgeOfSoulsScriptName" if folder == FOS else "PitOfSaronScriptName"
+            if symbol in _clean(instance):
+                _require(header, f"constexpr char const* {symbol} = {binding};")
+                binding = symbol
+            _require(instance, f"InstanceMapScript({binding}, {map_name})")
             yield alliance, world, zone, _xyz(site), f"{name}:alliance:guid:{site['guid']}"
 
     boss = read(POS + "boss_scourgelord_tyrannus.cpp")
@@ -360,9 +365,17 @@ def _frozen_halls_sites(root, templates, spawns, paths, instances, accessories):
     outro = read(POS + "pit_of_saron.cpp")
     _require(instance, "if (data == DONE) instance->SummonCreature(NPC_SYLVANAS_PART2, TSLeaderSpawnPos);")
     _require(instance, "case NPC_SYLVANAS_PART2: if (GetTeamIdInInstance() == TEAM_ALLIANCE) creature->UpdateEntry(NPC_JAINA_PART2);")
-    _require(header, "#define PATH_BEGIN_VALUE 3000200")
-    _require(outro, "me->GetMotionMaster()->MoveWaypoint(me->GetEntry() == NPC_JAINA_PART2 ? PATH_BEGIN_VALUE + 16 : PATH_BEGIN_VALUE + 17, false);")
-    _require(outro, "case 7: me->SetNpcFlag(UNIT_NPC_FLAG_QUESTGIVER);")
+    if "PATH_JAINA_OUTRO" in _clean(outro):
+        if _integer(header, "PATH_BEGIN_VALUE") != 3000200 or _integer(outro, "POINT_OPEN_PORTCULLIS") != 7:
+            raise ValueError("Pit of Saron questgiver route changed")
+        _require(header, "PATH_JAINA_OUTRO = PATH_BEGIN_VALUE + 16,")
+        _require(header, "PATH_SYLVANAS_OUTRO = PATH_BEGIN_VALUE + 17,")
+        _require(outro, "me->GetMotionMaster()->MoveWaypoint(me->GetEntry() == NPC_JAINA_PART2 ? PATH_JAINA_OUTRO : PATH_SYLVANAS_OUTRO, false);")
+        _require(outro, "case POINT_OPEN_PORTCULLIS: me->SetNpcFlag(UNIT_NPC_FLAG_QUESTGIVER);")
+    else:
+        _require(header, "#define PATH_BEGIN_VALUE 3000200")
+        _require(outro, "me->GetMotionMaster()->MoveWaypoint(me->GetEntry() == NPC_JAINA_PART2 ? PATH_BEGIN_VALUE + 16 : PATH_BEGIN_VALUE + 17, false);")
+        _require(outro, "case 7: me->SetNpcFlag(UNIT_NPC_FLAG_QUESTGIVER);")
     for entry, faction, path in ((38188, "JAINA", 3000216), (38189, "SYLVANAS", 3000217)):
         check_actor(entry, "npc_pos_leader_second")
         points = paths.get(path, ())
@@ -438,7 +451,7 @@ def _quest_actor_sites(root, templates, spawns, paths, instances, scripts, trigg
     _require(script, "InstanceMapScript(ICCScriptName, MAP_ICECROWN_CITADEL)")
     summons = (("LADY_JAINA_PROUDMOORE", "Jaina"), ("MURADIN_BRONZEBEARD", "Muradin"),
                ("UTHER_THE_LIGHTBRINGER", "Uther"), ("LADY_SYLVANAS_WINDRUNNER", "Sylvanas"))
-    _require(script, "if (GetBossState(DATA_THE_LICH_KING) == DONE) {" + "".join(
+    _require_lich_king_outro(script, "".join(
         f"instance->SummonCreature(NPC_{npc}_QUEST, {name}SpawnPos);" for npc, name in summons))
     for npc, name in summons:
         entry = _integer(header, f"NPC_{npc}_QUEST")
@@ -446,6 +459,15 @@ def _quest_actor_sites(root, templates, spawns, paths, instances, scripts, trigg
 
 
     yield from _raid_boss_sites(root, templates, spawns, paths, instances, areas)
+
+
+def _require_lich_king_outro(script, calls):
+    condition = "if (GetBossState(DATA_THE_LICH_KING) == DONE)"
+    if "SummonLichKingOutroNpcs" in _clean(script):
+        _require(script, condition + " SummonLichKingOutroNpcs();")
+        _require(script, "void SummonLichKingOutroNpcs() {" + calls + "}")
+    else:
+        _require(script, condition + " {" + calls)
 
 
 def _raid_boss_sites(root, templates, spawns, paths, instances, areas):
@@ -551,7 +573,7 @@ def collect(source_root, zone_maps, *, frozen_halls=None, quest_actors=None):
         _require(script, "for (uint8 i = WP_STOP[currentStopPoint - 1] + (currentStopPoint == 1 ? 0 : 1); i <= WP_STOP[currentStopPoint]; ++i) path.emplace_back(PathWaypoints[i].GetPositionX(), PathWaypoints[i].GetPositionY(), PathWaypoints[i].GetPositionZ());")
         _require(script, "me->GetMotionMaster()->MoveSplinePath(&path, FORCED_MOVEMENT_RUN);")
         rows = _rows(header, "PathWaypoints", 4)
-        count = re.search(r"#define\s+PATH_WP_COUNT\s+(\d+)\b", header)
+        count = re.search(r"(?:#define\s+PATH_WP_COUNT\s+|constexpr\s+uint8\s+PATH_WP_COUNT\s*=\s*)(\d+)\b", _clean(header))
         stops = _numbers(_body(header, "WP_STOP"))
         if not count or len(rows) != int(count[1]) or stops != sorted(set(stops)) or stops[0] != 0 or stops[-1] != len(rows) - 1:
             raise ValueError("HoR route count or stop indexes changed incompatibly")

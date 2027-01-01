@@ -23,6 +23,18 @@ def bootstrap(before, source):
 
 
 class NpcBaseTests(unittest.TestCase):
+    def test_reviewed_aura_update_does_not_exempt_path_changes_or_other_diagnostics(self):
+        row = {"table": "creature_addon", "operation": "update", "statementTruncated": False,
+               "statement": "UPDATE `creature_addon` SET `auras` = '49199' WHERE `emote` = 376 AND `bytes2` = 2 "
+                            "AND `guid` IN (SELECT `guid` FROM `creature` WHERE `id` IN (27564, 27749))"}
+        diagnostics = {"skippedSqlMutations": [row]}
+        self.assertEqual(exporter.review_source_diagnostics(diagnostics), [row])
+        for changed in (dict(row, statementTruncated=True), dict(row, statement=row["statement"].replace("auras", "path_id"))):
+            with self.assertRaisesRegex(ValueError, "source diagnostics"):
+                exporter.review_source_diagnostics({"skippedSqlMutations": [row, changed]})
+        with self.assertRaisesRegex(ValueError, "missingFactionTemplateIds"):
+            exporter.review_source_diagnostics(dict(diagnostics, missingFactionTemplateIds=[1]))
+
     def setUp(self):
         # Geometry-reader fixtures deliberately omit the core's health inputs.
         self.enterContext(patch.object(audit.reader.acore_npc_health, "validate_source"))

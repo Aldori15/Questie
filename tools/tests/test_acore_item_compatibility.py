@@ -290,6 +290,15 @@ class ItemCompatibilityTests(unittest.TestCase):
             self.assertEqual(result[8], [1, 3, 7, 15, 31, 33, 35, 39, 47, 63])
             self.assertNotIn(9, result)
             self.assertTrue(all(mode & 1 for modes in result.values() for mode in modes))
+            yogg = "boss_yoggsaron.cpp"
+            files[yogg] = "enum LootModes { LOOT_MODE_REFORGED_HAMMER = 32 };\n" + files[yogg].replace(
+                "void SpellHit() { if (spellInfo->Id == SPELL_IN_THE_MAWS_OF_THE_OLD_GOD) me->AddLootMode(32);",
+                "void Defeat() { if (me->HasAura(SPELL_IN_THE_MAWS_OF_THE_OLD_GOD)) me->AddLootMode(LOOT_MODE_REFORGED_HAMMER);")
+            self.assertEqual(compatibility.collect_cpp_loot_modes(Path("fixture"), npcs), result)
+            files[yogg] = files[yogg].replace("HAMMER = 32", "HAMMER = 64")
+            with self.assertRaisesRegex(ValueError, "reforged hammer loot mode"):
+                compatibility.collect_cpp_loot_modes(Path("fixture"), npcs)
+            files[yogg] = files[yogg].replace("HAMMER = 64", "HAMMER = 32")
             files["boss_flame_leviathan.cpp"] += " me->SetLootMode(0);"
             with self.assertRaisesRegex(ValueError, "mutations"):
                 compatibility.collect_cpp_loot_modes(Path("fixture"), npcs)
