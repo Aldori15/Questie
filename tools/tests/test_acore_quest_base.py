@@ -31,6 +31,17 @@ def bootstrap(before, source):
 
 
 class QuestBaseTests(unittest.TestCase):
+    def test_quest_source_revision(self):
+        for revision in ("D808764BBEBE" + "a" * 28, "f" * 64, None, 'bad"code'):
+            stream = io.StringIO()
+            exporter.write_stream(stream, {}, source_revision=revision)
+            text = stream.getvalue()
+            self.assertEqual(len(text.encode()), exporter.candidate_size({}, source_revision=revision))
+            if revision and len(revision) >= 40:
+                self.assertIn(f'QuestieDB.questSourceRevision = "{revision.lower()}"', text)
+            else:
+                self.assertNotIn("questSourceRevision", text)
+
     def test_grouped_credit_order_uses_source_slots(self):
         credit = [[[11, 12], 12]]
         source = {

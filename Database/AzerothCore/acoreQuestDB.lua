@@ -1,6 +1,7 @@
 -- Generated from AzerothCore source and explicit Questie compatibility data.
 -- Generator: tools/generate_acore_quest_base.py
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+QuestieDB.questSourceRevision = "d808764bbebe75ec4d2590900357e7014216d98a"
 
 QuestieDB.questKeys = {
     ["name"] = 1,

@@ -561,6 +561,38 @@ s.server:PrintStatus()
 assert(printed(s, "[Server bridge] Server:"):find("last handshake 10s ago", 1, true), "heartbeat does not refresh metadata age")
 tests = tests + 1
 
+do
+    local function versions(revision, details)
+        local state = setup()
+        state.modules.QuestieDB.questSourceRevision = "d808764bbebe" .. string.rep("a", 28)
+        local id = state.messages[1].payload:match("^WATCH~%d+~([^~]+)")
+        state.receive("INFO~1~" .. id .. wire() .. "0.1.0~" .. revision .. "~READY" .. details)
+        state.env.SlashCmdList.QUESTIESERVER("versions")
+        equal(#state.messages, 1, "version report requires no new request")
+        equal(state.server:HasCapability("HEARTBEAT"), false, "metadata alone cannot grant live state")
+        return state
+    end
+    local details = "~2026-12-31~ACDB 335.16-dev"
+    local state = versions("D808764BBEBE+", details)
+    assert(printed(state, "[Server bridge] Quest DB source: d808764bbebe (same base revision)"))
+    assert(printed(state, "[Server bridge] Server commit date: 2026-12-31 (local changes), World DB: ACDB 335.16-dev"))
+    local other = versions("abcdef123456", details)
+    assert(printed(other, "[Server bridge] Quest DB source: d808764bbebe (different revision"))
+    other.snapshot(true, "0", true)
+    equal(other.server:HasCapability("HEARTBEAT"), true, "different source commits do not block compatible snapshots")
+    for _, revision in ipairs({"unknown", "d808", "custom-branch"}) do
+        equal(printed(versions(revision, ""), "[Server bridge] Quest DB source:"),
+            "[Server bridge] Quest DB source: d808764bbebe", "unknown server revision is not a mismatch")
+    end
+    for _, suffix in ipairs({"~bad~ACDB", "~unknown~bad|link", "~unknown~bad~field", "~unknown~" .. string.rep("x", 65)}) do
+        assert(printed(versions("abc1234", suffix), "[Server bridge] Server version information unavailable"))
+    end
+    local offline = setup()
+    offline.env.SlashCmdList.QUESTIESERVER("versions")
+    assert(printed(offline, "[Server bridge] Quest DB source: unknown"))
+    tests = tests + 1
+end
+
 -- A mismatch is explicit and blocks state until a compatible full connection.
 s = setup()
 s.info(FUTURE_PROTOCOL, "MISMATCH", "0.2.0", "def5678")

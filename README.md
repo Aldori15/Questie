@@ -44,7 +44,7 @@ The bridge is optional. Missing, disabled, or expired server information restore
 
 Bridge features require matching protocol **23** addon and module builds. Older bridges retain
 normal static Questie behavior. Stable catalogs are reused while event activity, progress,
-and player state update separately; `/qserver` shows versions and catalog reuse.
+and player state update separately. Use `/qserver versions` to compare source revisions.
 
 Servers can opt in to experimental player-specific quest conditions, disabled by default.
 These only restrict available starters; generated databases, accepted quests, and objectives remain unchanged.

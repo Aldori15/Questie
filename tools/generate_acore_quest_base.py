@@ -6,6 +6,7 @@ archive or previous source checkout. Use --output for a local candidate.
 import argparse
 import copy
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -487,10 +488,13 @@ def compact_guide_labels(row):
 
 
 def write_stream(stream, records, starter_selections=None, event_tooltips=None, optional_objectives=None,
-                 display_chain_links=None, group_prerequisite_alternatives=None, kill_credit_first=()):
+                 display_chain_links=None, group_prerequisite_alternatives=None, kill_credit_first=(), source_revision=None):
     stream.write('-- Generated from AzerothCore source and explicit Questie compatibility data.\n')
     stream.write('-- Generator: tools/generate_acore_quest_base.py\n')
-    stream.write('local QuestieDB = QuestieLoader:ImportModule("QuestieDB")\n\nQuestieDB.questKeys = {\n')
+    stream.write('local QuestieDB = QuestieLoader:ImportModule("QuestieDB")\n')
+    if source_revision and re.fullmatch(r"[0-9a-fA-F]{40}|[0-9a-fA-F]{64}", source_revision):
+        stream.write(f'QuestieDB.questSourceRevision = "{source_revision.lower()}"\n')
+    stream.write('\nQuestieDB.questKeys = {\n')
     for field, index in KEYS.items():
         stream.write(f'    [{lua_quote(field[2:])}] = {index},\n')
     stream.write('}\n\n')
@@ -539,7 +543,7 @@ def write_stream(stream, records, starter_selections=None, event_tooltips=None, 
 
 
 def candidate_size(records, starter_selections=None, event_tooltips=None, optional_objectives=None,
-                   display_chain_links=None, group_prerequisite_alternatives=None, kill_credit_first=()):
+                   display_chain_links=None, group_prerequisite_alternatives=None, kill_credit_first=(), source_revision=None):
     class ByteCounter:
         size = 0
 
@@ -547,7 +551,7 @@ def candidate_size(records, starter_selections=None, event_tooltips=None, option
             self.size += len(value.encode("utf-8"))
     counter = ByteCounter()
     write_stream(counter, records, starter_selections, event_tooltips, optional_objectives, display_chain_links,
-                 group_prerequisite_alternatives, kill_credit_first)
+                 group_prerequisite_alternatives, kill_credit_first, source_revision)
     return counter.size
 
 
@@ -653,8 +657,9 @@ def main(argv=None):
             shared.write_json(targets[1], {"comparison": comparison})
         ids = [row["questId"] for row in comparison["differences"][:20]]
         raise ValueError(f"Quest candidate differs from baseline ({comparison['changedRecords']} records; IDs {ids}); no candidate or manifest published")
+    source_revision = signature.get("sourceRevision")
     if candidate_size(records, starter_selections, event_tooltips, optional_objectives, display_chain_links,
-                      group_prerequisite_alternatives, kill_credit_first) > manifest["limits"]["maxOutputBytes"]:
+                      group_prerequisite_alternatives, kill_credit_first, source_revision) > manifest["limits"]["maxOutputBytes"]:
         raise ValueError("Quest candidate exceeds its baseline size budget")
     if audit.source_signature(source, spell, args.spell_table, tool_candidates, creature_sql, area_group_dbc) != signature:
         raise ValueError("Quest source inputs changed during generation")
@@ -683,7 +688,7 @@ def main(argv=None):
             candidate = directory / "acoreQuestDB.lua"
             with candidate.open("w", encoding="utf-8", newline="\n") as stream:
                 write_stream(stream, records, starter_selections, event_tooltips, optional_objectives,
-                             display_chain_links, group_prerequisite_alternatives, kill_credit_first)
+                             display_chain_links, group_prerequisite_alternatives, kill_credit_first, source_revision)
             if candidate.stat().st_size > manifest["limits"]["maxOutputBytes"]:
                 raise ValueError("Serialized quest candidate exceeds size budget")
             shared.write_json(report, {"sourceInputs": signature, "manifestSha256": manifest_sha,

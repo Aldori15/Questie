@@ -957,7 +957,7 @@ local function HandleInfo(fields)
     -- The diagnostic envelope is independent of the quest-state protocol. Only
     -- accept one reply to a current full WATCH; it cannot keep state alive.
     local now = GetTime()
-    if #fields ~= 7 or fields[2] ~= "1" or fields[3] ~= watchToken or not pendingUntil
+    if (#fields ~= 7 and #fields ~= 9) or fields[2] ~= "1" or fields[3] ~= watchToken or not pendingUntil
         or now > pendingUntil or pendingRenewal or infoReceived then return end
     local protocol = Integer(fields[4], 65535)
     if not protocol or protocol < 1 or tostring(protocol) ~= fields[4] then return end
@@ -973,8 +973,13 @@ local function HandleInfo(fields)
     else
         return
     end
+    if #fields == 9 then
+        if status ~= "READY" or (fields[8] ~= "unknown" and not fields[8]:match("^%d%d%d%d%-%d%d%-%d%d$"))
+            or #fields[9] > 64 or not fields[9]:match("^[%w ._+%-%(%)%/:]+$") then return end
+    end
     infoReceived = true
-    serverInfo = {protocol = fields[4], version = fields[5], revision = fields[6], status = status, receivedAt = now}
+    serverInfo = {protocol = fields[4], version = fields[5], revision = fields[6], status = status, receivedAt = now,
+        commitDate = fields[8], worldDB = fields[9]}
     if status == "READY" then
         pendingUntil = assembly and assembly.untilTime or lastRequestAt + 30
     else
@@ -1138,7 +1143,24 @@ local function HandleMessage(message, distribution, sender)
     end
 end
 
-function QuestieServer:PrintStatus(poolId)
+-- Hashes identify source commits only. Fork ancestry and SQL contents cannot
+-- be inferred from two revision strings, even when the prefixes match.
+local function QuestSourceStatus()
+    local source = QuestieLoader:ImportModule("QuestieDB").questSourceRevision
+    if type(source) ~= "string" or (#source ~= 40 and #source ~= 64) or not source:match("^%x+$") then
+        return "unknown"
+    end
+    local label = source:sub(1, 12)
+    if not serverInfo then return label end
+    local revision = serverInfo.revision:match("^(%x+)%+?$")
+    if not revision or #revision < 7 or #revision > #source then return label end
+    if source:sub(1, #revision):lower() == revision:lower() then
+        return label .. " (same base revision)"
+    end
+    return label .. " (different revision, compatible forks may differ)"
+end
+
+function QuestieServer:PrintVersions()
     local addonVersion = GetAddOnMetadata(QuestieCompat.addonName or "Questie-335", "Version") or "unknown"
     Questie:Print("[Server bridge] Client: Questie " .. addonVersion .. "; protocol " .. PROTOCOL_VERSION)
     if serverInfo then
@@ -1148,6 +1170,16 @@ function QuestieServer:PrintStatus(poolId)
     else
         Questie:Print("[Server bridge] Server version information unavailable.")
     end
+    Questie:Print("[Server bridge] Quest DB source: " .. QuestSourceStatus())
+    if serverInfo and serverInfo.worldDB then
+        local modified = serverInfo.revision:sub(-1) == "+" and " (local changes)" or ""
+        Questie:Print("[Server bridge] Server commit date: " .. serverInfo.commitDate .. modified
+            .. ", World DB: " .. serverInfo.worldDB)
+    end
+end
+
+function QuestieServer:PrintStatus(poolId)
+    self:PrintVersions()
     if not Fresh() then
         if serverInfo and serverInfo.status == "MISMATCH" then
             Questie:Print("[Server bridge] Last handshake: protocol mismatch; client requires " .. PROTOCOL_VERSION
@@ -1456,6 +1488,7 @@ function QuestieServer:Initialize()
     SlashCmdList.QUESTIESERVER = function(command)
         command = command or ""
         if command:match("^%s*$") then self:PrintStatus(); return end
+        if command:match("^%s*versions%s*$") then self:PrintVersions(); return end
         if command:match("^%s*wintergrasp%s*$") then self:PrintWintergraspStatus(true); return end
         if command:match("^%s*icc%s*$") then self:PrintICCStatus(true); return end
         if command:match("^%s*resets%s*$") then self:PrintResetStatus(); return end
@@ -1497,7 +1530,7 @@ function QuestieServer:Initialize()
         if questId and questId > 0 then PrintQuestStatus(questId); return end
         local id = Integer(command:match("^%s*pool%s+(%d+)%s*$"), 4294967295)
         if id and id > 0 then self:PrintStatus(id); return end
-        Questie:Print("[Server bridge] Usage: /qserver, /qserver quest <quest ID>, /qserver levels, /qserver giver <NPC ID>, /qserver pool <pool ID>, /qserver wintergrasp, /qserver icc, /qserver resets, /qserver phases, /qserver patrol [NPC ID], /qserver xp, /qserver rep [faction ID], or /qserver money")
+        Questie:Print("[Server bridge] Usage: /qserver, /qserver versions, /qserver quest <quest ID>, /qserver levels, /qserver giver <NPC ID>, /qserver pool <pool ID>, /qserver wintergrasp, /qserver icc, /qserver resets, /qserver phases, /qserver patrol [NPC ID], /qserver xp, /qserver rep [faction ID], or /qserver money")
     end
     Request()
 end
