@@ -23,6 +23,91 @@ local function Backdrop(frame, shade)
     frame:SetBackdropBorderColor(0.45, 0.45, 0.45)
 end
 
+-- Daily turn-ins are independent of Journey's one-time quest totals.
+local function CreateDailyProgress(parent, list)
+    local panel = CreateFrame("Frame", nil, parent)
+    panel:SetPoint("TOPLEFT", 12, -10)
+    panel:SetPoint("TOPRIGHT", -12, -10)
+    panel:SetHeight(30)
+    panel:Hide()
+
+    local reset = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    reset:SetPoint("TOPRIGHT", 0, 0)
+    local count = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    count:SetPoint("TOPLEFT", 0, 0)
+    count:SetPoint("RIGHT", reset, "LEFT", -8, 0)
+    count:SetJustifyH("LEFT")
+    if count.SetWordWrap then count:SetWordWrap(false) end
+
+    local bar = CreateFrame("Frame", nil, panel)
+    bar:SetPoint("BOTTOMLEFT", 0, 5)
+    bar:SetPoint("BOTTOMRIGHT", 0, 5)
+    bar:SetHeight(6)
+    local track = bar:CreateTexture(nil, "BACKGROUND")
+    track:SetAllPoints(bar)
+    track:SetTexture(0.16, 0.17, 0.18, 1)
+
+    -- The 3.3.5 status bar can retain a stale fill offset when its anchors move.
+    local fill = bar:CreateTexture(nil, "ARTWORK")
+    fill:SetPoint("LEFT", bar, "LEFT")
+    fill:SetHeight(6)
+    fill:SetTexture(0.32, 0.58, 0.37, 1)
+    fill:Hide()
+
+    local lastDone, lastLimit
+    local function ResizeFill()
+        local width = bar:GetWidth()
+        if not lastDone or lastDone == 0 or width <= 0 then
+            fill:Hide()
+            return
+        end
+        fill:SetWidth(width * math.min(lastDone, lastLimit) / lastLimit)
+        fill:Show()
+    end
+    bar:SetScript("OnSizeChanged", ResizeFill)
+
+    local function Update()
+        local done = GetDailyQuestsCompleted and GetDailyQuestsCompleted()
+        local limit = GetMaxDailyQuests and GetMaxDailyQuests()
+        if not done or done < 0 or not limit or limit <= 0 then
+            return false
+        end
+        if done ~= lastDone or limit ~= lastLimit then
+            lastDone, lastLimit = done, limit
+            count:SetText(l10n("Daily quests  %d/%d  (%d remaining)", done, limit, math.max(0, limit - done)))
+            ResizeFill()
+        end
+        local seconds = GetQuestResetTime and QuestieCompat.GetQuestResetTime()
+        if seconds and seconds >= 0 then
+            local clock = string.format("%02d:%02d:%02d", math.floor(seconds / 3600),
+                math.floor(seconds / 60) % 60, math.floor(seconds % 60))
+            reset:SetText(l10n("Resets in %s", clock))
+        else
+            reset:SetText("")
+        end
+        return true
+    end
+
+    -- Only visible frames receive OnUpdate. Refresh the header without rebuilding the list.
+    local elapsed = 0
+    panel:SetScript("OnUpdate", function(_, delta)
+        elapsed = elapsed + delta
+        if elapsed >= 1 then
+            elapsed = 0
+            Update()
+        end
+    end)
+    return function(overview)
+        if overview and Update() then
+            panel:Show()
+            list:SetPoint("TOPLEFT", 6, -40)
+        else
+            panel:Hide()
+            list:SetPoint("TOPLEFT", 6, -7)
+        end
+    end
+end
+
 local function Button(parent, text, width, onClick, tooltip)
     local button = CreateFrame("Button", nil, parent)
     button:SetSize(width, 23)
@@ -365,6 +450,7 @@ function JourneyWindow.Create(initialSource)
         searchTabs[kind] = button
     end
 
+    local layoutDaily = CreateDailyProgress(left, list)
     local tabButtons, split = {}, nil
     local function LayoutPanes()
         local directory = active.source.kind == "overview" or (active.source.kind == "group" and active.source.id ~= Journey.questCategoryKeys.CLASS)
@@ -373,6 +459,7 @@ function JourneyWindow.Create(initialSource)
         local ratio = math.max(180 / width, math.min(sizes.divider or 0.44, 1 - 230 / width))
         left:SetPoint("TOPLEFT", active.source.kind == "search" and searchBar or navigation, "BOTTOMLEFT", 0, -6)
         left:SetWidth(directory and width + 8 or width * ratio)
+        layoutDaily(active.source.kind == "overview")
         if directory then right:Hide(); split:Hide() else right:Show(); split:Show() end
     end
 

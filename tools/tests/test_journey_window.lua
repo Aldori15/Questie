@@ -504,8 +504,63 @@ do
         return groups
     end
 
+    local done, limit, seconds = 0, 25, 3661
+    env.GetDailyQuestsCompleted = function() return done end
+    env.GetMaxDailyQuests = function() return limit end
+    env.GetQuestResetTime = function() return seconds end
+    env.QuestieCompat.GetQuestResetTime = env.GetQuestResetTime
     window:OpenSource({kind = "overview", title = "Overview"})
     drain(window)
+
+    local daily, count, reset, bar
+    for _, control in ipairs(native) do
+        if control.text == "Daily quests  0/25  (25 remaining)" then
+            count, daily = control, control:GetParent()
+        end
+    end
+    assert(daily and daily:IsShown(), "Overview shows the daily allowance without a bridge")
+    for _, control in ipairs(native) do
+        if control:GetParent() == daily then
+            if control.kind == "Frame" then bar = control end
+            if control ~= count and control.kind == "FontString" then reset = control end
+        end
+    end
+    equal(reset.text, "Resets in 01:01:01", "daily timer shows hours, minutes and seconds")
+    local fill
+    for _, control in ipairs(native) do
+        if control:GetParent() == bar and control.kind == "Texture" and not control:IsShown() then fill = control end
+    end
+    assert(fill, "empty daily bar hides the fill")
+    local function ResizeDaily(width, expected)
+        bar:SetWidth(width)
+        bar:Fire("OnSizeChanged", width, 6)
+        assert(fill:IsShown(), "nonzero progress remains visible")
+        equal(fill:GetWidth(), expected, "fill tracks the resized bar immediately")
+    end
+    done = 1
+    daily:Fire("OnUpdate", 1)
+    ResizeDaily(1000, 40)
+    ResizeDaily(500, 20)
+    ResizeDaily(800, 32)
+    done, seconds = 17, 3660
+    daily:Fire("OnUpdate", 0.5)
+    equal(fill:GetWidth(), 32, "daily refresh is throttled")
+    daily:Fire("OnUpdate", 0.5)
+    equal(count.text, "Daily quests  17/25  (8 remaining)", "turn-ins update while Overview stays open")
+    equal(fill:GetWidth(), 544, "daily bar follows native progress")
+    equal(reset.text, "Resets in 01:01:00", "reset countdown ticks")
+    done, limit, seconds = 20, 20, 0
+    daily:Fire("OnUpdate", 1)
+    equal(count.text, "Daily quests  20/20  (0 remaining)", "uses reported cap")
+    equal(fill:GetWidth(), 800, "bar adjusts to cap")
+    ResizeDaily(600, 600)
+    done, seconds = 0, 86400
+    daily:Fire("OnUpdate", 1)
+    equal(fill:IsShown(), false, "daily rollover clears the bar")
+    equal(reset.text, "Resets in 24:00:00", "rollover uses the next reset")
+    env.GetQuestResetTime = nil
+    daily:Fire("OnUpdate", 1)
+    equal(reset.text, "", "missing timer leaves the daily count visible")
     local worker
     for _, candidate in ipairs(native) do
         if candidate:GetParent() == window and candidate:GetScript("OnUpdate") then worker = candidate end
@@ -535,6 +590,8 @@ do
     equal(FindRow("group:1").completionBar.text.text, "2/3", "completed quest refreshes the Overview without reopening")
     assert(FindRow("group:1")):Fire("OnClick")
     drain(window)
+    equal(daily:IsShown(), false, "daily progress only appears on Overview")
+    env.GetDailyQuestsCompleted, env.GetMaxDailyQuests, env.QuestieCompat.GetQuestResetTime = nil, nil, nil
     equal(FindRow("zone:40").completionBar.text.text, "2/3", "zone uses its own quest membership")
     equal(FindRow("zone:12").completionBar.text.text, "1/1", "completed zone shows a full bar")
     window:OpenSource({kind = "all", id = 0, title = "All Quests"})
