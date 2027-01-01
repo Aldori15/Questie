@@ -22,6 +22,7 @@ local translations = {Quest = "Localized quest", Complete = "Localized complete"
 setmetatable(loader:ImportModule("l10n"), {__call = function(_, key) return translations[key] or key end})
 env.Questie.Colorize = function(_, text) return text end
 local name, quest, state = nil, nil, 0
+db.GetQuestMinLevel = function(id) return db.QueryQuestSingle(id, "requiredLevel") end
 db.QueryQuestSingle = function(_, field)
     if field == "name" then return name end
     if field == "questLevel" or field == "requiredLevel" then return 10 end

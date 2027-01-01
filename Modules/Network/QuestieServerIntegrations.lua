@@ -5,6 +5,7 @@ local Event = QuestieLoader:ImportModule("QuestieEvent")
 local Blacklist = QuestieLoader:ImportModule("QuestieQuestBlacklist")
 
 local previousQuestStateKey = "unknown"
+local previousMinLevels
 local previousQuestgiverStateKeys = {}
 local previousSpawnStateKey = "unknown"
 local previousPhaseStateKey = "unknown"
@@ -219,6 +220,15 @@ function Integrations:Refresh()
     end
     Event.RefreshSeasonalVendors()
     changed = darkmoonChanged or changed
+    local minLevels = Server:GetQuestMinLevelKey()
+    if minLevels ~= previousMinLevels then
+        local available = QuestieLoader:ImportModule("AvailableQuests")
+        available.ResetLevelRequirementCache()
+        QuestieLoader:ImportModule("QuestieDB").RefreshQuestMinLevels(previousMinLevels, minLevels)
+        if Questie.started then available.RefreshVisibleAvailableIcons() end
+        previousMinLevels = minLevels
+        changed = true
+    end
     changed = RefreshQuestStates() or changed
     changed = RefreshQuestgivers() or changed
     changed = RefreshWintergraspSpawns() or changed

@@ -277,6 +277,26 @@ _QuestieDB.questCache = {}; -- stores quest objects so they dont need to be rege
 _QuestieDB.npcCache = {};
 _QuestieDB.questStartCache = {};
 
+-- Keep character-specific levels out of the generated database and requirement cache.
+function QuestieDB.GetQuestMinLevel(questId, query)
+    local override = QuestieServer.GetQuestMinLevel and QuestieServer:GetQuestMinLevel(questId)
+    if override then return override end
+    return (query or QuestieDB.QueryQuestSingle)(questId, "requiredLevel")
+end
+
+function QuestieDB.RefreshQuestMinLevels(previous, current)
+    -- Existing pins and tracked quests hold references to these objects.
+    local function refresh(cache)
+        for id, quest in pairs(cache) do
+            if (previous and previous[id]) ~= (current and current[id]) then
+                quest.level, quest.requiredLevel = QuestieLib.GetEffectiveQuestLevel(id)
+            end
+        end
+    end
+    refresh(_QuestieDB.questCache)
+    refresh(_QuestieDB.questStartCache)
+end
+
 -- Event NPCs can move when a live holiday overrides the calendar location.
 function QuestieDB.InvalidateNPC(npcId)
     _QuestieDB.npcCache[npcId] = nil
@@ -1803,7 +1823,7 @@ function QuestieDB.IsDoableVerbose(questId, debugPrint, returnText, returnBrief)
 
     -- only present in verbose.
     -- IsDoable has its own logic that varies based on player settings for quest visibility
-    local requiredLevel = queryRequirements(questId, "requiredLevel")
+    local requiredLevel = QuestieDB.GetQuestMinLevel(questId, queryRequirements)
     if (requiredLevel and (UnitLevel("player") < requiredLevel)) then
         local msg = "Player level is too low for quest " .. questId
         if returnText and returnBrief then

@@ -559,7 +559,7 @@ function QuestDetailsFrame:Draw(container, quest)
 
     QuestieJourneyUtils:Spacer(container)
 
-    local requiredLevel = QuestieDB.QueryQuestSingle(quest.Id, "requiredLevel") or 1
+    local requiredLevel = QuestieDB.GetQuestMinLevel(quest.Id) or 1
     local requirements, explained = _BuildRequirements(quest, requiredLevel)
     local eligibilityText, shouldShowDoableLabel, reason = QuestieDB.IsDoableVerbose(quest.Id, false, true, true)
     if shouldShowDoableLabel and not explained[reason] then

@@ -2,7 +2,7 @@
 local QuestieServer = QuestieLoader:CreateModule("QuestieServer")
 local Integrations = QuestieLoader:ImportModule("QuestieServerIntegrations")
 
-local PREFIX, PROTOCOL_VERSION = "QSTSVR", "22"
+local PREFIX, PROTOCOL_VERSION = "QSTSVR", "23"
 
 -- Shared with the correction generators. Decisions apply to the current area,
 -- never to every location in these zones. Keep the module's profiles in sync.
@@ -54,6 +54,7 @@ local CAPABILITIES = {
     [12] = "QUESTXP", [13] = "QUESTREP", [14] = "QUESTMONEY",
     [15] = "QUESTDISABLES", [16] = "QUESTGIVERS", [17] = "QUESTGIVERTEMPLATES",
     [18] = "QUESTCONDITIONS",
+    [19] = "QUESTMINLEVELS",
 }
 
 local function Split(value, separator)
@@ -598,6 +599,15 @@ local function SameLiveQuests(left, right, pooled)
     return true
 end
 
+-- Only changed minimums are transmitted. Zero is a valid override.
+function QuestieServer:GetQuestMinLevel(id)
+    if snapshot and snapshot.minLevels and Fresh() then return snapshot.minLevels[id] end
+end
+
+function QuestieServer:GetQuestMinLevelKey()
+    if Fresh() then return snapshot.minLevels end
+end
+
 local function QuestStates()
     if not Fresh() then questStateCache = nil; return nil end
     local caps = snapshot.caps
@@ -687,6 +697,7 @@ local function ParseRows(batch)
         phaseVisibility = {}, reputationFactions = {}, conditionQuests = {}}
     local count, reputationFactionCount, giverCount, templateCount = 0, 0, 0, 0
     local conditionCount, activeCount, selectedCount = 0, 0, 0
+    local minCount, lastMinId, minRows = 0, 0, 0
     local activeEvents, selectedQuests = {}, {}
     if batch.reuseCatalog then CopySharedState(catalog.state, result) end
     local common = {}
@@ -801,6 +812,23 @@ local function ParseRows(batch)
                 result.giverSpawns[id] = result.giverSpawns[id] or {}
                 result.giverSpawns[id][spawnId] = result.giverSpawns[id][spawnId] == true or active
                 giverCount = giverCount + 1
+            elseif kind == "P" and result.caps.QUESTMINLEVELS and fields[2] == "MIN_COUNT"
+                and #fields == 3 and not result.minCount then
+                result.minCount = Integer(fields[3], 32768)
+                if not result.minCount then return nil end
+            elseif kind == "L" and result.caps.QUESTMINLEVELS and #fields == 2 then
+                minRows = minRows + 1
+                if minRows > 256 then return nil end
+                result.minLevels = result.minLevels or {}
+                for _, range in ipairs(Split(fields[2], ",")) do
+                    local first, last, level = range:match("^(%d+)%-(%d+)=(%d+)$")
+                    first, last, level = Integer(first, 4294967295), Integer(last, 4294967295), Integer(level, 255)
+                    if not first or not last or not level or first <= lastMinId or last < first then return nil end
+                    minCount = minCount + last - first + 1
+                    if minCount > 32768 then return nil end
+                    for questId = first, last do result.minLevels[questId] = level end
+                    lastMinId = last
+                end
             elseif kind == "P" and result.caps.QUESTCONDITIONS and fields[2] == "QC_COUNT"
                 and #fields == 3 and result.conditionCount == nil then
                 result.conditionCount = Integer(fields[3], 512)
@@ -877,6 +905,10 @@ local function ParseRows(batch)
     end
     batch.catalogState = common
     if result.caps.QUESTCONDITIONS and result.conditionCount ~= conditionCount then return nil end
+    if result.caps.QUESTMINLEVELS and result.minCount ~= minCount then return nil end
+    if result.minLevels and snapshot and SameLiveQuests(result.minLevels, snapshot.minLevels) then
+        result.minLevels = snapshot.minLevels
+    end
     if result.caps.QUESTXP and not result.questXP then return nil end
     if result.caps.QUESTMONEY and not result.questMoney then return nil end
     if result.caps.QUESTREP and (not result.questReputation
@@ -967,6 +999,8 @@ local function PrintQuestStatus(id)
     local disabled = QuestieServer:IsQuestDisabled(id)
     local status = disabled == nil and "disable status unknown" or (disabled and "disabled" or "not disabled")
     if QuestieServer:IsQuestConditionRestricted(id) then status = status .. ", blocked by server conditions" end
+    local minimum = QuestieServer:GetQuestMinLevel(id)
+    if minimum then status = status .. ", minimum level override " .. minimum end
     Questie:Print("[Server bridge] Quest " .. id .. ": " .. status)
 
     local complete = Questie.db.char and Questie.db.char.complete
@@ -1429,6 +1463,11 @@ function QuestieServer:Initialize()
         if command:match("^%s*patrol%s*$") then self:PrintPatrolStatus(); return end
         if command:match("^%s*xp%s*$") then self:PrintXPStatus(); return end
         if command:match("^%s*money%s*$") then self:PrintMoneyStatus(); return end
+        if command:match("^%s*levels%s*$") then
+            local count = self:HasCapability("QUESTMINLEVELS") and snapshot.minCount
+            Questie:Print("[Server bridge] Minimum quest levels: " .. (count and (count .. " override(s)") or "unavailable"))
+            return
+        end
         if command:match("^%s*conditions%s*$") then
             local ids = self:GetConditionRestrictedQuests()
             Questie:Print("[Server bridge] Quest conditions: " .. (ids and (#ids .. " restricted quest(s): " .. table.concat(ids, ", ")) or "unknown/unavailable"))
@@ -1458,7 +1497,7 @@ function QuestieServer:Initialize()
         if questId and questId > 0 then PrintQuestStatus(questId); return end
         local id = Integer(command:match("^%s*pool%s+(%d+)%s*$"), 4294967295)
         if id and id > 0 then self:PrintStatus(id); return end
-        Questie:Print("[Server bridge] Usage: /qserver, /qserver quest <quest ID>, /qserver giver <NPC ID>, /qserver pool <pool ID>, /qserver wintergrasp, /qserver icc, /qserver resets, /qserver phases, /qserver patrol [NPC ID], /qserver xp, /qserver rep [faction ID], or /qserver money")
+        Questie:Print("[Server bridge] Usage: /qserver, /qserver quest <quest ID>, /qserver levels, /qserver giver <NPC ID>, /qserver pool <pool ID>, /qserver wintergrasp, /qserver icc, /qserver resets, /qserver phases, /qserver patrol [NPC ID], /qserver xp, /qserver rep [faction ID], or /qserver money")
     end
     Request()
 end

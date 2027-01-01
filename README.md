@@ -30,7 +30,7 @@ See the [module setup instructions](https://github.com/Aldori15/mod-questie-brid
 Install matching addon and module builds, then log in or `/reload`. Run `/qserver` to check the connection;
 `/qserver xp`, `/qserver rep [faction ID]`, and `/qserver money` show reward rates.
 `/qserver giver <NPC ID>` reports the global template restriction and unavailable local spawns.
-The module README lists the other diagnostic commands.
+`/qserver levels` counts minimum quest level overrides on servers using scaling modules.
 
 Server rate changes appear within a few seconds; rehover or reopen the reward display to refresh it.
 Rewards are estimates: server rounding, caps, or custom rules can affect the final amount awarded.
@@ -42,7 +42,7 @@ taking precedence locally. Other valid starters, objectives, and turn-ins remain
 Enable **Available Scourge Invasion Quests** or **Available Sun's Reach Quests** to show those quest sets.
 The bridge is optional. Missing, disabled, or expired server information restores Questie's usual behavior.
 
-Bridge features require matching protocol **22** addon and module builds. Older bridges retain
+Bridge features require matching protocol **23** addon and module builds. Older bridges retain
 normal static Questie behavior. Stable catalogs are reused while event activity, progress,
 and player state update separately; `/qserver` shows versions and catalog reuse.
 

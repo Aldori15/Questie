@@ -1,7 +1,7 @@
 -- Run from the addon directory with Lua 5.2+; no client or server is required.
 -- Exercise the production receiver and integrations with a simulated addon channel.
 local tests = 0
-local PROTOCOL = "22"
+local PROTOCOL = "23"
 local FUTURE_PROTOCOL = tostring(tonumber(PROTOCOL) + 1)
 local function wire(kind)
     return (kind or "") .. "~" .. PROTOCOL .. "~"
@@ -15,7 +15,7 @@ end
 local wireCapabilities = {
     "EVENTS", "VALUES", "SCOURGE", "QUELDANAS", "KALUAK", "HEARTBEAT",
     "QUESTPOOLS", "WINTERGRASP", "ICC", "RESETS", "PHASES", "PATROLS",
-    "QUESTXP", "QUESTREP", "QUESTMONEY", "QUESTDISABLES", "QUESTGIVERS", "QUESTGIVERTEMPLATES", "QUESTCONDITIONS",
+    "QUESTXP", "QUESTREP", "QUESTMONEY", "QUESTDISABLES", "QUESTGIVERS", "QUESTGIVERTEMPLATES", "QUESTCONDITIONS", "QUESTMINLEVELS",
 }
 local function encodeCaps(names)
     local mask = 0
@@ -1658,6 +1658,7 @@ modules.QuestieLib.GetEffectiveQuestLevel = function() return 70 end
 modules.QuestieLib.GetRaceString = function() return "" end
 modules.QuestieLib.GetClassString = function() return "" end
 modules.QuestieDB.DoableStates = {LEVEL_TOO_LOW = 26}
+modules.QuestieDB.GetQuestMinLevel = function() return 70 end
 modules.QuestieDB.QueryQuestSingle = function(_, field)
     if field == "requiredLevel" or field == "questLevel" then return 70 end
 end
@@ -3544,13 +3545,13 @@ do
         caps[name] = nil
         equal(next(caps), nil, "one bit decodes to exactly one capability")
     end
-    local all = assert(decode("0007FFFF"))
+    local all = assert(decode("000FFFFF"))
     for _, name in ipairs(wireCapabilities) do equal(all[name], true, "full mask includes " .. name) end
     equal(next(assert(decode("00000000"))), nil, "zero mask has no capabilities")
     for _, mask in ipairs({"", "0", "0000000", "000000000", "0x000020", "0000002a", "0000000G",
         " 00000020", "00000020 ", "-0000020", "EVENTS,HEARTBEAT", ".00000020", "00000020.",
         "00000020..00000001", "00000020.00000000", "00000000.00000000",
-        "00000000.00000000.00000000.00000000.00000001", "00080000", "80000000",
+        "00000000.00000000.00000000.00000000.00000001", "00100000", "80000000",
         "00000000.00000001", "00000000.00000000.00000000.80000000"}) do
         equal(decode(mask), nil, "malformed or unknown mask rejected: " .. mask)
     end
@@ -3577,7 +3578,7 @@ do
         "P:SERVER_TIME:1900000000", "P:PHASE_CONTEXT:0:12:1:12", "P:QG_CONTEXT:0:12", "P:QGT_COUNT:1", "N:823",
         "P:QUEST_XP:1065353216:1065353216:1065353216:80",
         "P:QUEST_REP:1065353216:1065353216:0:1065353216:51:0",
-        "P:QUEST_MONEY:1065353216:1065353216:80", "P:QC_COUNT:0"}
+        "P:QUEST_MONEY:1065353216:1065353216:80", "P:QC_COUNT:0", "P:MIN_COUNT:0"}
     state.reply(rows, table.concat(wireCapabilities, ","))
     for _, name in ipairs(wireCapabilities) do
         equal(state.server:HasCapability(name), true, "all-capability snapshot retains " .. name)
@@ -4650,6 +4651,52 @@ do
     equal(#state.prints, count, "ignore late reply")
     state.elapse(13)
     equal(state.server:IsQuestDisabled(8551), nil, "quest replies cannot renew snapshots")
+    tests = tests + 1
+end
+
+do
+    local state = setup()
+    availabilitySetup(state)
+    local db, server = state.modules.QuestieDB, state.server
+    local caps = "QUESTMINLEVELS,HEARTBEAT"
+    local function level() return db.GetQuestMinLevel(783, function() return 12 end) end
+    state.modules.QuestieLib.GetEffectiveQuestLevel = function() return 20, level(), 0 end
+    local full, starter = {requiredLevel = 12}, {requiredLevel = 12}
+    db.private.questCache[783], db.private.questStartCache[784] = full, starter
+    state.modules.AvailableQuests.levelRequirementCache.stale = true
+    equal(level(), 12, "static fallback before subscription")
+    local rows = {"L:783-784=5,786-786=0", "L:800-800=80", "P:MIN_COUNT:4"}
+    state.reply(rows, caps)
+    equal(level(), 5, "lowered server level wins over static data")
+    equal(full.requiredLevel, 5, "cached quest updates in place")
+    equal(starter.requiredLevel, 5, "cached starter updates in place")
+    equal(state.modules.AvailableQuests.levelRequirementCache.stale, nil, "live levels clear the map filter cache")
+    equal(server:GetQuestMinLevel(784), 5, "inclusive range")
+    equal(server:GetQuestMinLevel(785), nil, "range gap retains static data")
+    equal(server:GetQuestMinLevel(786), 0, "zero override")
+    equal(server:GetQuestMinLevel(800), 80, "higher requirement")
+    state.env.SlashCmdList.QUESTIESERVER("levels")
+    assert(printed(state, "[Server bridge] Minimum quest levels: 4 override(s)"))
+    local refreshes = state.refreshes()
+    state.reply(rows, caps, nil, nil, nil, {reuse = true})
+    equal(state.refreshes(), refreshes, "unchanged minimums do not redraw")
+    for _, invalid in ipairs({{}, {"L:783-783=1"}, {"L:783-783=256", "P:MIN_COUNT:1"},
+        {"L:783-784=1,784-784=2", "P:MIN_COUNT:3"}, {"L:0-0=5", "P:MIN_COUNT:1"},
+        {"L:1-4294967295=2", "P:MIN_COUNT:1"}, {"L:784-783=1", "P:MIN_COUNT:0"},
+        {"L:783-783=3", "P:MIN_COUNT:2"}, {"P:MIN_COUNT:0", "P:MIN_COUNT:0"}}) do
+        state.reply(invalid, caps)
+        equal(level(), 5, "invalid minimum levels preserve previous complete state")
+    end
+    state.reply({"P:MIN_COUNT:0"}, caps)
+    equal(level(), 12, "empty override set restores static level")
+    assert(state.refreshes() > refreshes, "removing overrides refreshes availability")
+    state.reply(rows, caps)
+    state.reply({}, "HEARTBEAT")
+    equal(level(), 12, "disabled feature restores static data")
+    state.reply(rows, caps)
+    state.advance(31)
+    equal(level(), 12, "expired snapshot restores static data")
+    equal(starter.requiredLevel, 12, "expiration restores cached starter level")
     tests = tests + 1
 end
 

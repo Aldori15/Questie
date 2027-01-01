@@ -275,7 +275,7 @@ end
 ---@return Level requiredLevel
 ---@return Level requiredMaxLevel
 function QuestieLib.GetEffectiveQuestLevel(questId, playerLevel)
-    local questLevel, requiredLevel = QuestieDB.QueryQuestSingle(questId, "questLevel"), QuestieDB.QueryQuestSingle(questId, "requiredLevel")
+    local questLevel, requiredLevel = QuestieDB.QueryQuestSingle(questId, "questLevel"), QuestieDB.GetQuestMinLevel(questId)
     if (questLevel == -1) then
         local level = playerLevel or QuestiePlayer.GetPlayerLevel();
         if (requiredLevel > level) then

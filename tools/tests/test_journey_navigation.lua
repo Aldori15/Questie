@@ -122,6 +122,7 @@ player.HasRequiredClass = function(class) return class ~= 4 end
 db.GetQuestUnlocks = noop
 db.GetQuestChainSuccessor = function(id) return db.QueryQuestSingle(id, "nextQuestInChain") or 0 end
 db.GetQuest = function(id) return {Id = id, name = "Quest " .. id, level = 80} end
+db.GetQuestMinLevel = function(id) return db.QueryQuestSingle(id, "requiredLevel") end
 db.QueryQuestSingle = function(_, key)
     if key == "requiredLevel" or key == "questLevel" then return 80 end
     if key == "name" then return "Quest" end
