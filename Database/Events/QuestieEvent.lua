@@ -548,6 +548,59 @@ _SetPreEventQuestState = function(isActive)
     end
 end
 
+-- Both stock events repeat every 365 days, so leap days shift their dates.
+-- The existing midnight refresh handles later days. Only arm a timer for
+-- transitions remaining today. Both final windows close before the 2030 cutoff.
+local function WinterWindow(now, schedule)
+    if not now or not now.year or not now.monthDay or not now.hour or now.year < 2021 or now.year > 2030
+        or (now.month ~= 12 and now.month ~= 1) then
+        return false
+    end
+
+    -- Round noon-to-noon differences to ignore local DST, then use realm minutes.
+    local anchor = time({year = 2021, month = schedule.month, day = schedule.day, hour = 12})
+    local today = time({year = now.year, month = now.month, day = now.monthDay, hour = 12})
+    local days = math.floor((today - anchor) / 86400 + 0.5)
+    local minute = now.hour * 60 + (now.minute or 0)
+    local elapsed = days * 1440 + minute - schedule.hour * 60
+    local period = 365 * 1440
+    local phase = elapsed % period
+    local active = elapsed >= 0 and phase < schedule.durationMinutes
+    local remaining = active and schedule.durationMinutes - phase or period - phase
+    if minute + remaining < 1440 then return active, remaining * 60 + 1 end
+    return active
+end
+
+local winterQuests, winterTimers = {}, {}
+local function UpdateWinterEvent(eventId, now, winterVeilActive)
+    local schedule = QuestieEventQuests.winterSchedules[eventId]
+    local active, delay = WinterWindow(now, schedule)
+    if schedule.requiresWinterVeil and not winterVeilActive then
+        active, delay = false, nil
+    end
+    local changed = false
+    for id in pairs(winterQuests[eventId]) do
+        changed = SetEventQuestState(id, active) or changed
+    end
+    if delay and not winterTimers[eventId] then
+        winterTimers[eventId] = C_Timer.After(delay, function()
+            winterTimers[eventId] = nil
+            if UpdateWinterEvent(eventId, C_DateAndTime.GetCurrentCalendarTime(), winterVeilActive) then
+                _RefreshAvailableQuests()
+            end
+        end)
+    end
+    return changed
+end
+
+local function UpdateWinterQuests(now, winterVeilActive)
+    local changed = false
+    for eventId in pairs(winterQuests) do
+        changed = UpdateWinterEvent(eventId, now, winterVeilActive) or changed
+    end
+    return changed
+end
+
 _SchedulePreEventQuestRefresh = function(currentDate)
     if _QuestieEvent.preEventQuestRefreshTimer or (not currentDate) or (not currentDate.hour) then
         return
@@ -562,12 +615,17 @@ _SchedulePreEventQuestRefresh = function(currentDate)
     _QuestieEvent.preEventQuestRefreshTimer = C_Timer.After((minutesUntilMidnight * 60) + 1, function()
         _QuestieEvent.preEventQuestRefreshTimer = nil
 
-        local _, upcomingEvents, _, calendarAvailable = _GetActiveCalendarEvents()
+        local activeEvents, upcomingEvents, _, calendarAvailable = _GetActiveCalendarEvents()
         if calendarAvailable then
             _SetPreEventQuestState(upcomingEvents["Stranglethorn Fishing Extravaganza"] == true)
         end
 
-        _SchedulePreEventQuestRefresh(C_DateAndTime.GetCurrentCalendarTime())
+        local now = C_DateAndTime.GetCurrentCalendarTime()
+        -- All stock event 6 dates fall within the static Winter Veil fallback.
+        if UpdateWinterQuests(now, not calendarAvailable or activeEvents["Winter Veil"] == true) then
+            _RefreshAvailableQuests()
+        end
+        _SchedulePreEventQuestRefresh(now)
     end)
 end
 
@@ -839,13 +897,18 @@ function QuestieEvent:Load(isFinalPass)
         local isActiveTimedQuest = isPreEventQuest
             or (not CALENDAR_EVENT_TIME_WINDOWS[eventName])
             or _IsCalendarEventQuestActiveNow(eventName, currentDate)
-        if isActiveEvent
+        local eventId = questData[5]
+        if QuestieEventQuests.winterSchedules[eventId] then
+            winterQuests[eventId] = winterQuests[eventId] or {}
+            winterQuests[eventId][questId] = true
+        elseif isActiveEvent
             and isActiveTimedQuest
             and _WithinDates(startDay, startMonth, endDay, endMonth) then
             addedActiveQuest = SetEventQuestState(questId, true) or addedActiveQuest
         end
     end
 
+    addedActiveQuest = UpdateWinterQuests(currentDate, activeEvents["Winter Veil"] == true) or addedActiveQuest
     _SchedulePreEventQuestRefresh(currentDate)
 
     for eventName, isActive in pairs(activeEvents) do

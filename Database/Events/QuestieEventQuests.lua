@@ -4,6 +4,13 @@ local QuestieEventQuests = QuestieLoader:CreateModule("QuestieEventQuests")
 local WINTER_VEIL_GIFTS_EVENT_ID = 52
 local NEW_YEAR_EVENT_ID = 6
 
+-- Stock AzerothCore game_event rows, anchored in 2021. Only the operator
+-- needs Winter Veil (2) to spawn. Event 52 spawns the presents directly.
+QuestieEventQuests.winterSchedules = {
+    [NEW_YEAR_EVENT_ID] = {month = 1, day = 1, hour = 7, durationMinutes = 120, requiresWinterVeil = true},
+    [WINTER_VEIL_GIFTS_EVENT_ID] = {month = 12, day = 25, hour = 6, durationMinutes = 11700},
+}
+
 -- Each row contains the event name, quest ID, optional start and end dates (day/month),
 -- and an optional AzerothCore event ID.
 function QuestieEventQuests:Load()
@@ -702,19 +709,19 @@ function QuestieEventQuests:Load()
         {"Winter Veil", 7061}, -- The Feast of Winter Veil
         {"Winter Veil", 7062}, -- The Reason for the Season
         {"Winter Veil", 7063}, -- The Feast of Winter Veil
-        {"Winter Veil", 8744, "25/12", "2/1", WINTER_VEIL_GIFTS_EVENT_ID}, -- A Carefully Wrapped Present
+        {"Winter Veil", 8744, nil, nil, WINTER_VEIL_GIFTS_EVENT_ID}, -- A Carefully Wrapped Present
         {"Winter Veil", 8746}, -- Metzen the Reindeer
         {"Winter Veil", 8762}, -- Metzen the Reindeer
         {"Winter Veil", 8763}, -- The Hero of the Day
-        {"Winter Veil", 8768, "25/12", "2/1", WINTER_VEIL_GIFTS_EVENT_ID}, -- A Gaily Wrapped Present
-        {"Winter Veil", 8769, "25/12", "2/1", WINTER_VEIL_GIFTS_EVENT_ID}, -- A Ticking Present
-        {"Winter Veil", 8788, "25/12", "2/1", WINTER_VEIL_GIFTS_EVENT_ID}, -- A Gently Shaken Gift
+        {"Winter Veil", 8768, nil, nil, WINTER_VEIL_GIFTS_EVENT_ID}, -- A Gaily Wrapped Present
+        {"Winter Veil", 8769, nil, nil, WINTER_VEIL_GIFTS_EVENT_ID}, -- A Ticking Present
+        {"Winter Veil", 8788, nil, nil, WINTER_VEIL_GIFTS_EVENT_ID}, -- A Gently Shaken Gift
         {"Winter Veil", 8799}, -- The Hero of the Day
-        {"Winter Veil", 8803, "25/12", "2/1", WINTER_VEIL_GIFTS_EVENT_ID}, -- A Festive Gift
+        {"Winter Veil", 8803, nil, nil, WINTER_VEIL_GIFTS_EVENT_ID}, -- A Festive Gift
         {"Winter Veil", 8827}, -- Winter's Presents
         {"Winter Veil", 8828}, -- Winter's Presents
-        {"Winter Veil", 8860, "31/12", "1/1", NEW_YEAR_EVENT_ID}, -- New Year Celebrations!
-        {"Winter Veil", 8861, "31/12", "1/1", NEW_YEAR_EVENT_ID}, -- New Year Celebrations!
-        {"Winter Veil", 13966, "25/12", "2/1", WINTER_VEIL_GIFTS_EVENT_ID}, -- A Winter Veil Gift
+        {"Winter Veil", 8860, nil, nil, NEW_YEAR_EVENT_ID}, -- New Year Celebrations!
+        {"Winter Veil", 8861, nil, nil, NEW_YEAR_EVENT_ID}, -- New Year Celebrations!
+        {"Winter Veil", 13966, nil, nil, WINTER_VEIL_GIFTS_EVENT_ID}, -- A Winter Veil Gift
     }
 end

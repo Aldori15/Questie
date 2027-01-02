@@ -878,8 +878,8 @@ do
     local registrations = {
         [8827] = {name = "Winter Veil"},
         [8828] = {name = "Winter Veil"},
-        [8744] = {name = "Winter Veil", startDate = "25/12", endDate = "2/1", eventId = 52},
-        [8860] = {name = "Winter Veil", startDate = "31/12", endDate = "1/1", eventId = 6},
+        [8744] = {name = "Winter Veil", eventId = 52},
+        [8860] = {name = "Winter Veil", eventId = 6},
         [100001] = {name = "Winter Veil", startDate = "25/12", endDate = "2/1"},
     }
 
@@ -1731,6 +1731,128 @@ do
     equal(event.eventQuests, nil, "final calendar pass releases registration rows")
     equal(event.GetServerQuestRegistrations()[8788].eventId, 52, "server metadata survives calendar cleanup")
     equal(event.private.announcedEvents["Lunar Festival"], true, "unlisted year retains the calendar fallback")
+    tests = tests + 1
+end
+
+do
+    -- Issue #192: Winter Veil alone does not enable New Year Celebrations.
+    local s = setup()
+    local env, event = s.env, s.modules.QuestieEvent
+    local now = {year = 2027, month = 1, monthDay = 1, hour = 14, minute = 0}
+    local timers, redraws = {}, 0
+    env.time = os.time
+    env.strsplit = function(_, value) return value:match("(%d+)/(%d+)") end
+    env.QuestieCompat.C_DateAndTime = {GetCurrentCalendarTime = function() return now end}
+    env.QuestieCompat.C_Timer = {After = function(delay, callback)
+        assert(not timers[delay], "duplicate boundary timer")
+        timers[delay] = function()
+            timers[delay] = nil
+            callback()
+        end
+        return callback
+    end}
+    env.CalendarGetNumDayEvents = function() return 1 end
+    env.CalendarGetHolidayInfo = function() return "Feast of Winter Veil", "", "" end
+    env.Questie.db.profile.announceWorldEvents = false
+    env.Questie.started = true
+    s.modules.QuestieCorrections = {hiddenQuests = {}}
+    s.modules.QuestieJourney = {RefreshQuestZoneData = function() end}
+    s.modules.AvailableQuests = {CalculateAndDrawAll = function() redraws = redraws + 1 end}
+    event.private = {}
+    assert(loadfile("Database/Events/QuestieEventQuests.lua", "t", env))()
+    assert(loadfile("Database/Events/QuestieEvent.lua", "t", env))()
+    local function check(active, label)
+        for _, id in ipairs({8860, 8861}) do
+            equal(event:IsEventActiveForQuest(id), active, label)
+            equal(s.modules.QuestieCorrections.hiddenQuests[id] == true, not active, label)
+        end
+        equal(event:IsEventActiveForQuest(8827), true, "Winter's Presents stays available")
+    end
+    local gifts = {8744, 8768, 8769, 8788, 8803, 13966}
+    local function checkGifts(active, label)
+        for _, id in ipairs(gifts) do
+            equal(event:IsEventActiveForQuest(id), active, label .. " " .. id)
+            equal(s.modules.QuestieCorrections.hiddenQuests[id] == true, not active, label .. " visibility " .. id)
+        end
+    end
+    event:Load(false)
+    check(false, "January 1 afternoon")
+    checkGifts(false, "January 1 afternoon after gift despawn")
+    local live = {}
+    for _, id in ipairs(gifts) do live[id] = true end
+    event.SetServerQuestStates(live)
+    checkGifts(true, "live gifts override stock schedule")
+    event.SetServerQuestStates({})
+    checkGifts(false, "offline restores gift schedule")
+    event.SetServerQuestStates({[8860] = true, [8861] = true})
+    check(true, "live event overrides stock dates")
+    event.SetServerQuestStates({})
+    check(false, "disconnect restores stock window")
+    now.year, now.month, now.monthDay, now.hour, now.minute = 2026, 12, 24, 5, 59
+    event:Load(false)
+    checkGifts(false, "before gift spawn")
+    now.hour, now.minute = 6, 0
+    timers[61]()
+    checkGifts(true, "gifts spawn December 24 at 06:00")
+    check(false, "gifts do not enable New Year")
+    local inactive = {}
+    for _, id in ipairs(gifts) do inactive[id] = false end
+    event.SetServerQuestStates(inactive)
+    checkGifts(false, "live gift closure")
+    event.SetServerQuestStates({})
+    checkGifts(true, "offline restores active gifts")
+    now.year, now.month, now.monthDay, now.hour, now.minute = 2027, 1, 1, 8, 59
+    event:Load(false)
+    checkGifts(true, "gifts survive year rollover")
+    now.hour, now.minute = 9, 0
+    timers[61]()
+    checkGifts(false, "gifts close January 1 at 09:00")
+    now.month, now.monthDay, now.hour, now.minute = 12, 31, 6, 59
+    event:Load(false)
+    event:Load(true)
+    check(false, "before event 6")
+    redraws = 0
+    now.hour, now.minute = 7, 0
+    timers[61]()
+    check(true, "December 31 at 07:00 after calendar cleanup")
+    checkGifts(true, "both events can be active together")
+    event.SetServerQuestStates({[8860] = false, [8861] = false})
+    check(false, "live inactive wins")
+    event.SetServerQuestStates({})
+    check(true, "active fallback restored")
+    now.hour = 9
+    timers[7201]()
+    check(false, "December 31 at 09:00")
+    checkGifts(true, "New Year ending leaves gifts available")
+    equal(redraws, 2, "one redraw at each change")
+
+    -- A session crossing midnight must arm the next window even after the
+    -- loader has released the quest rows. The 2028 leap day shifts it again.
+    now.year, now.monthDay, now.hour = 2028, 30, 0
+    timers[10 * 3600 + 1]()
+    check(false, "midnight before the shifted window")
+    now.hour = 7
+    timers[7 * 3600 + 1]()
+    check(true, "December 30, 2028 after leap day")
+    now.hour = 9
+    timers[7201]()
+    now.hour = 7
+    env.CalendarGetNumDayEvents = function() return 0 end
+    event.eventQuests = s.modules.QuestieEventQuests:Load()
+    event:Load(true)
+    checkGifts(true, "event 52 spawns gifts independently of the holiday calendar")
+    equal(event:IsEventActiveForQuest(8860), false, "the operator requires Winter Veil")
+    now.year, now.monthDay, now.hour, now.minute = 2030, 31, 8, 59
+    event.eventQuests = s.modules.QuestieEventQuests:Load()
+    event:Load(true)
+    checkGifts(true, "last minute of final stock gift window")
+    now.hour, now.minute = 9, 0
+    timers[61]()
+    checkGifts(false, "last stock gift window ends at 09:00")
+    now.year, now.monthDay = 2031, 25
+    event.eventQuests = s.modules.QuestieEventQuests:Load()
+    event:Load(true)
+    checkGifts(false, "no recurrence beyond the stock event end date")
     tests = tests + 1
 end
 
